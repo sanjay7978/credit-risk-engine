@@ -21,3 +21,4 @@ data/processed/
 # Local secrets
 .env
 .env.*
+.matplotlib-cache/

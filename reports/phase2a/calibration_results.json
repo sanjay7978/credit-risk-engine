@@ -1,0 +1,16 @@
+{
+  "validation_rows": 46127,
+  "method": "sigmoid_platt_scaling",
+  "base_model_artifact": "models/candidate/xgboost_model.joblib",
+  "calibration_fit_split": "validation",
+  "raw": {
+    "brier_score": 0.21881701052188873,
+    "roc_auc": 0.6927196736100261,
+    "pr_auc": 0.17400912667223128
+  },
+  "calibrated": {
+    "brier_score": 0.07106830875310108,
+    "roc_auc": 0.6927196736100261,
+    "pr_auc": 0.17400912667223128
+  }
+}
