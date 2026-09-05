@@ -1,0 +1,211 @@
+# Credit Risk Engine API Documentation (Phase 3)
+
+The Phase 3 API provides a RESTful interface for the **Explainable Credit Risk & Loan Default Decision Engine**, connecting client applications to the trained, calibrated, and explainable ML decision pipeline.
+
+```text
+HTTP Client (React UI / cURL)
+        |
+        v
+FastAPI Backend (backend/main.py)
+        |  Pydantic Validation (backend/schemas.py)
+        v
+Prediction Interface: assess_applicant() (src/predict.py)
+        |
+        +---> Phase 1 Preprocessing & Candidate XGBoost (Raw Score)
+        +---> Phase 2A Platt Calibrator (Calibrated Probability of Default)
+        +---> Phase 2A TreeSHAP Explainer (Local Feature Attributions)
+        +---> Phase 2B Reason Code Layer (Human-Readable Explanations)
+        +---> Phase 2B Decision Policy (Risk Category & Lending Action)
+        |
+        v
+JSON Assessment Response
+```
+
+---
+
+## 1. Base URL & Ports
+
+* Default Local API Address: `http://localhost:8000`
+* Interactive OpenAPI Documentation: `http://localhost:8000/docs`
+* ReDoc Documentation: `http://localhost:8000/redoc`
+
+---
+
+## 2. Endpoints
+
+### 2.1 Health Check
+
+Verifies that the API service is alive and accessible.
+
+* **Endpoint:** `GET /health`
+* **Response Status:** `200 OK`
+* **Response Body:**
+  ```json
+  {
+    "status": "ok"
+  }
+  ```
+
+---
+
+### 2.2 Applicant Presets
+
+Returns authentic, un-fabricated loan applicant profiles extracted directly from the Home Credit Default Risk dataset (`application_train.csv`) representing distinct risk profiles.
+
+* **Endpoint:** `GET /presets`
+* **Response Status:** `200 OK`
+* **Available Presets:**
+  * `low_risk`: Row 1 (low default likelihood $\approx 4.45\%$ PD $\to$ `APPROVE`)
+  * `medium_risk`: Row 0 (moderate default likelihood $\approx 15.43\%$ PD $\to$ `MANUAL_REVIEW`)
+  * `high_risk`: Row 16 (high default likelihood $\approx 24.22\%$ PD $\to$ `REJECT`)
+
+---
+
+### 2.3 Assess Applicant
+
+Evaluates an applicant's raw application-time information, generating a calibrated Probability of Default (PD), risk category, illustrative lending decision, and non-causal adverse action reason codes.
+
+* **Endpoint:** `POST /assess`
+* **Request Content-Type:** `application/json`
+* **Response Status:** `200 OK` (or `422 Unprocessable Entity` on validation failure)
+
+#### Request Body Structure
+
+The request payload accepts all 50 features defined in `RAW_FEATURES` plus an optional application ID:
+
+| Field | Type | Required | Description / Constraints |
+|---|---|---|---|
+| `SK_ID_CURR` | `int` | Optional (default: `100000`) | Unique loan application identifier |
+| `AMT_INCOME_TOTAL` | `float` | **Yes** | Total annual income ($> 0$) |
+| `AMT_CREDIT` | `float` | **Yes** | Requested loan credit amount ($> 0$) |
+| `AMT_ANNUITY` | `float` | Optional (`null`) | Loan payment annuity ($\ge 0$) |
+| `AMT_GOODS_PRICE` | `float` | Optional (`null`) | Price of consumer goods ($\ge 0$) |
+| `NAME_CONTRACT_TYPE` | `string` | **Yes** | `"Cash loans"` or `"Revolving loans"` |
+| `NAME_INCOME_TYPE` | `string` | **Yes** | `"Working"`, `"Commercial associate"`, `"Pensioner"`, etc. |
+| `OCCUPATION_TYPE` | `string` | Optional (`null`) | Occupation category (e.g. `"Laborers"`, `"Core staff"`) |
+| `ORGANIZATION_TYPE` | `string` | **Yes** | Employer organization category |
+| `DAYS_EMPLOYED` | `float` | **Yes** | Negative days employed or `365243` sentinel |
+| `CNT_CHILDREN` | `int` | Optional (default: `0`) | Number of children ($\ge 0$) |
+| `CNT_FAM_MEMBERS` | `float` | Optional (default: `1.0`) | Family members count ($\ge 1.0$) |
+| `FLAG_OWN_CAR` | `string` | **Yes** | `"Y"` or `"N"` |
+| `OWN_CAR_AGE` | `float` | Optional (`null`) | Vehicle age in years ($\ge 0$) |
+| `FLAG_OWN_REALTY` | `string` | **Yes** | `"Y"` or `"N"` |
+| `NAME_HOUSING_TYPE` | `string` | **Yes** | Housing situation (e.g. `"House / apartment"`) |
+| `NAME_TYPE_SUITE` | `string` | Optional (`null`) | Suite type (e.g. `"Unaccompanied"`) |
+| `WEEKDAY_APPR_PROCESS_START` | `string` | **Yes** | Day application started (e.g. `"MONDAY"`) |
+| `HOUR_APPR_PROCESS_START` | `int` | Optional (default: `10`) | Hour application started ($0 \le h \le 23$) |
+| `REGION_POPULATION_RELATIVE` | `float` | Optional (default: `0.02`) | Population density ratio ($\ge 0$) |
+| `DAYS_LAST_PHONE_CHANGE` | `float` | Optional (`null`) | Days since phone change ($\le 0$) |
+| `FLAG_EMP_PHONE`, `FLAG_WORK_PHONE`, etc. | `int` | Optional (`0` or `1`) | Contact verification flags |
+| `FLAG_DOCUMENT_2` through `21` | `int` | Optional (`0` or `1`) | Identity and document verification flags |
+| `AMT_REQ_CREDIT_BUREAU_*` | `float` | Optional (`null`) | Bureau inquiry counts across hour, day, week, month, qtr, year |
+
+#### Example cURL Request
+
+```bash
+curl -X POST http://localhost:8000/assess \
+  -H "Content-Type: application/json" \
+  -d '{
+    "SK_ID_CURR": 100002,
+    "NAME_CONTRACT_TYPE": "Cash loans",
+    "AMT_INCOME_TOTAL": 202500.0,
+    "AMT_CREDIT": 406597.5,
+    "AMT_ANNUITY": 24700.5,
+    "AMT_GOODS_PRICE": 351000.0,
+    "NAME_INCOME_TYPE": "Working",
+    "OCCUPATION_TYPE": "Laborers",
+    "ORGANIZATION_TYPE": "Business Entity Type 3",
+    "DAYS_EMPLOYED": -637.0,
+    "CNT_CHILDREN": 0,
+    "CNT_FAM_MEMBERS": 1.0,
+    "FLAG_OWN_CAR": "N",
+    "OWN_CAR_AGE": null,
+    "FLAG_OWN_REALTY": "Y",
+    "NAME_HOUSING_TYPE": "House / apartment",
+    "NAME_TYPE_SUITE": "Unaccompanied",
+    "WEEKDAY_APPR_PROCESS_START": "WEDNESDAY",
+    "HOUR_APPR_PROCESS_START": 10,
+    "REGION_POPULATION_RELATIVE": 0.018801,
+    "FLAG_EMP_PHONE": 1,
+    "FLAG_WORK_PHONE": 0,
+    "FLAG_PHONE": 1,
+    "FLAG_EMAIL": 0,
+    "DAYS_LAST_PHONE_CHANGE": -1134.0,
+    "FLAG_DOCUMENT_3": 1
+  }'
+```
+
+#### Example Response Body
+
+```json
+{
+  "model_version": "xgboost_calibrated_v1",
+  "raw_probability": 0.653118908405304,
+  "pd": 0.15429095656953706,
+  "risk_category": "MEDIUM",
+  "decision": "MANUAL_REVIEW",
+  "reason_codes": [
+    {
+      "feature": "employment_years",
+      "direction": "increases_risk",
+      "shap_value": 0.23986762762069702,
+      "reason": "Shorter employment tenure contributed to higher predicted risk."
+    },
+    {
+      "feature": "AMT_GOODS_PRICE",
+      "direction": "increases_risk",
+      "shap_value": 0.227944016456604,
+      "reason": "The goods price of the loan contributed to higher predicted risk."
+    },
+    {
+      "feature": "NAME_INCOME_TYPE_Working",
+      "direction": "increases_risk",
+      "shap_value": 0.07723952829837799,
+      "reason": "Income type categorization as working contributed to higher predicted risk."
+    },
+    {
+      "feature": "goods_to_credit",
+      "direction": "decreases_risk",
+      "shap_value": -0.07454019784927368,
+      "reason": "A higher goods-to-credit ratio contributed to lower predicted risk."
+    },
+    {
+      "feature": "FLAG_PHONE",
+      "direction": "decreases_risk",
+      "shap_value": -0.06742395460605621,
+      "reason": "The model associated this feature with lower predicted risk."
+    },
+    {
+      "feature": "FLAG_WORK_PHONE",
+      "direction": "decreases_risk",
+      "shap_value": -0.06343257427215576,
+      "reason": "Presence of a verified work phone contributed to lower predicted risk."
+    }
+  ],
+  "policy": {
+    "policy_version": "illustrative_policy_v1",
+    "thresholds": {
+      "approve_threshold": 0.1,
+      "review_threshold": 0.2
+    }
+  }
+}
+```
+
+---
+
+## 3. Error Handling & Status Codes
+
+| HTTP Status | Condition | Example Response |
+|---|---|---|
+| `200 OK` | Assessment completed successfully | Full `AssessmentResponse` JSON |
+| `422 Unprocessable Entity` | Schema or domain constraint validation failed | `{"detail": "Validation failed for applicant data: AMT_INCOME_TOTAL must be positive"}` |
+| `500 Internal Server Error` | Unexpected backend or engine exception | `{"detail": "An error occurred during risk assessment: ..."}` |
+
+---
+
+## 4. Architectural Safeguards
+
+1. **Prediction != Explanation != Decision:** The API computes risk, calibration, and explainability in distinct layers. Decisions are determined exclusively by calibrated PD evaluated against policy thresholds.
+2. **Strictly Non-Causal Explanations:** Reason codes articulate directional feature attributions (*"contributed to higher/lower predicted risk"*), avoiding invalid causal statements.
+3. **Illustrative Governance:** Decision thresholds (`0.10` and `0.20`) are illustrative demonstration settings and not regulatory lending rules.
