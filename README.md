@@ -2,7 +2,7 @@
 
 An end-to-end AI/ML portfolio project for estimating **Probability of Default (PD)** at loan origination, explaining model predictions, and converting risk estimates into an illustrative lending decision.
 
-> **Current status:** Phase 2 Complete — Calibration, Explainability & Decision Engine  
+> **Current status:** Phase 3 Complete — FastAPI Backend & React Decision Dashboard  
 > **Dataset:** Home Credit Default Risk (public dataset)  
 > **Scope:** Portfolio/research MVP, not a production banking system.
 
@@ -298,16 +298,37 @@ The frontend is a presentation layer. Core ML logic remains in the backend/model
 
 ### Status
 
-- [ ] FastAPI application
-- [ ] Input validation
-- [ ] `/health`
-- [ ] `/assess`
-- [ ] `/metrics`
-- [ ] React application
-- [ ] Applicant form
-- [ ] Risk result page
-- [ ] Metrics page
-- [ ] End-to-end browser test
+- [x] FastAPI application (`backend/main.py`)
+- [x] Input validation (`backend/schemas.py`)
+- [x] `/health` endpoint
+- [x] `/assess` endpoint
+- [x] `/presets` authentic dataset profiles
+- [x] React application (`frontend/`)
+- [x] Applicant form with financial, demographic & employment fields
+- [x] Risk result & decision banner (`APPROVE` / `MANUAL_REVIEW` / `REJECT`)
+- [x] TreeSHAP reason codes display with non-causal language
+- [x] Full test suite (38 automated unit & API integration tests)
+
+### How to Run Locally
+
+#### 1. Start FastAPI Backend
+```bash
+PYTHONPATH=. .venv/bin/uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
+```
+API Documentation will be accessible at `http://localhost:8000/docs`.
+
+#### 2. Start React Frontend
+```bash
+cd frontend
+npm install
+npm run dev
+```
+Open `http://localhost:5173` in your browser.
+
+#### 3. Run Test Suite
+```bash
+PYTHONPATH=. .venv/bin/pytest -v
+```
 
 ---
 
@@ -599,7 +620,8 @@ credit-risk-engine/
 │   ├── modeling_strategy.md
 │   ├── calibration.md
 │   ├── explainability.md
-│   └── decision_engine.md
+│   ├── decision_engine.md
+│   └── api.md
 │
 ├── reports/
 │   ├── phase1/
@@ -615,11 +637,22 @@ credit-risk-engine/
 │   ├── test_explain.py
 │   ├── test_decision.py
 │   ├── test_reason_codes.py
-│   └── test_predict.py
+│   ├── test_predict.py
+│   └── test_api.py
 │
 ├── backend/
+│   ├── main.py
+│   ├── schemas.py
+│   ├── presets.json
+│   └── requirements.txt
 │
 ├── frontend/
+│   ├── src/
+│   │   ├── App.jsx
+│   │   ├── presets.js
+│   │   └── index.css
+│   ├── index.html
+│   └── package.json
 │
 ├── README.md
 ├── requirements.txt
