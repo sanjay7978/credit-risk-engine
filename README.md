@@ -2,7 +2,7 @@
 
 An end-to-end AI/ML portfolio project for estimating **Probability of Default (PD)** at loan origination, explaining model predictions, and converting risk estimates into an illustrative lending decision.
 
-> **Current status:** Phase 1 — Core ML Engine  
+> **Current status:** Phase 2 Complete — Calibration, Explainability & Decision Engine  
 > **Dataset:** Home Credit Default Risk (public dataset)  
 > **Scope:** Portfolio/research MVP, not a production banking system.
 
@@ -236,15 +236,15 @@ The numerical values above are illustrative only.
 
 ### Status
 
-- [ ] Calibration implemented
-- [ ] Calibration curve created
-- [ ] SHAP implemented
-- [ ] Global explanation created
-- [ ] Local explanation created
-- [ ] Reason codes created
-- [ ] Risk bands defined
-- [ ] Cost assumptions documented
-- [ ] Decision policy implemented
+- [x] Calibration implemented
+- [x] Calibration curve created
+- [x] SHAP implemented
+- [x] Global explanation created
+- [x] Local explanation created
+- [x] Reason codes created
+- [x] Risk bands defined
+- [x] Cost assumptions documented
+- [x] Decision policy implemented
 
 ---
 
@@ -569,26 +569,53 @@ credit-risk-engine/
 │   ├── 01_data_understanding.ipynb
 │   ├── 02_feature_engineering.ipynb
 │   ├── 03_model_training.ipynb
-│   └── 04_model_evaluation.ipynb
+│   ├── 04_model_evaluation.ipynb
+│   ├── 05_probability_calibration.ipynb
+│   └── 06_shap_explainability.ipynb
 │
 ├── src/
 │   ├── validation.py
 │   ├── preprocessing.py
 │   ├── features.py
 │   ├── train.py
-│   └── evaluate.py
+│   ├── evaluate.py
+│   ├── calibration.py
+│   ├── explain.py
+│   ├── reason_codes.py
+│   ├── decision.py
+│   └── predict.py
 │
 ├── models/
 │   ├── baseline/
-│   └── candidate/
+│   ├── candidate/
+│   ├── platt_calibrator.joblib
+│   ├── calibrated_xgboost_predictor.joblib
+│   └── model_metadata.json
 │
 ├── docs/
 │   ├── problem_definition.md
 │   ├── data_dictionary.md
 │   ├── leakage_analysis.md
-│   └── modeling_strategy.md
+│   ├── modeling_strategy.md
+│   ├── calibration.md
+│   ├── explainability.md
+│   └── decision_engine.md
+│
+├── reports/
+│   ├── phase1/
+│   └── phase2a/
 │
 ├── tests/
+│   ├── conftest.py
+│   ├── test_validation.py
+│   ├── test_preprocessing.py
+│   ├── test_features.py
+│   ├── test_train.py
+│   ├── test_calibration.py
+│   ├── test_explain.py
+│   ├── test_decision.py
+│   ├── test_reason_codes.py
+│   └── test_predict.py
 │
 ├── backend/
 │
