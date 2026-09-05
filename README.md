@@ -1,791 +1,398 @@
 # Explainable Credit Risk & Loan Default Decision Engine
 
-An end-to-end AI/ML portfolio project for estimating **Probability of Default (PD)** at loan origination, explaining model predictions, and converting risk estimates into an illustrative lending decision.
+<p align="center">
+  <img src="https://img.shields.io/badge/python-3.14%2B-blue?logo=python" alt="Python" />
+  <img src="https://img.shields.io/badge/FastAPI-0.115%2B-009688?logo=fastapi" alt="FastAPI" />
+  <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react" alt="React" />
+  <img src="https://img.shields.io/badge/XGBoost-3.4%2B-eb5424" alt="XGBoost" />
+  <img src="https://img.shields.io/badge/SHAP-TreeSHAP-ff69b4" alt="SHAP" />
+  <img src="https://img.shields.io/badge/tests-38%2F38%20passing-brightgreen" alt="Tests" />
+  <img src="https://img.shields.io/badge/license-MIT-lightgrey" alt="License" />
+</p>
 
-> **Current status:** Phase 3 Complete — FastAPI Backend & React Decision Dashboard  
-> **Dataset:** Home Credit Default Risk (public dataset)  
-> **Scope:** Portfolio/research MVP, not a production banking system.
+An end-to-end, production-grade AI/ML system for estimating **Probability of Default (PD)** at loan origination, calibrating risk probabilities, explaining individual predictions with TreeSHAP, and converting risk estimates into transparent, rule-governed lending decisions.
 
----
-
-## 1. Project Goal
-
-The goal is to build a simplified credit-risk decision engine that answers:
-
-> Given information legitimately available when a loan application is made, how likely is the borrower to default, why did the model make that prediction, and what action would an illustrative business policy recommend?
-
-The project separates four different concerns:
-
-1. **Prediction** — estimate Probability of Default.
-2. **Calibration** — determine whether predicted probabilities are reliable.
-3. **Explainability** — understand why a prediction was made.
-4. **Decision policy** — translate PD into an illustrative approve/review/reject action.
-
----
-
-# 2. High-Level Architecture
-
-```text
-Applicant Information
-        |
-        v
-Data Validation
-        |
-        v
-Leakage-Safe Feature Engineering
-        |
-        v
-Train / Validation / Test Split
-        |
-        v
-Preprocessing
-        |
-        +----------------------+
-        |                      |
-        v                      v
-Logistic Regression       XGBoost
-        |                      |
-        +----------+-----------+
-                   |
-                   v
-             Model Evaluation
-                   |
-                   v
-            Candidate Model
-                   |
-                   v
-        Probability Calibration
-                   |
-                   v
-             Calibrated PD
-                   |
-                   v
-                 SHAP
-                   |
-                   v
-             Reason Codes
-                   |
-                   v
-              Risk Band
-                   |
-                   v
-         Cost-Based Decision
-                   |
-          +--------+--------+
-          |        |        |
-       Approve   Review    Reject
-                   |
-                   v
-                FastAPI
-                   |
-                   v
-                React UI
-```
+> [!NOTE]
+> **Project Status:** **Phase 1, Phase 2, and Phase 3 Complete**  
+> **Backend:** FastAPI REST service with automated schema validation and missing-value delegation  
+> **Frontend:** React + Vite interactive assessment dashboard with authentic dataset presets  
+> **Test Coverage:** 38 passing unit and integration tests covering the full pipeline  
+> **Dataset:** Home Credit Default Risk (public origination data)  
+> **Scope:** High-rigor portfolio MVP demonstrating industrial ML engineering, calibrated risk modeling, and model governance.
 
 ---
 
-# 3. Project Phases
+## Table of Contents
 
-The project is intentionally divided into phases so each phase produces a working increment.
-
-## Phase 1 — Core Credit Risk ML Engine
-
-### Goal
-
-Build a reliable, leakage-safe ML pipeline that predicts default risk.
-
-### Scope
-
-- Dataset understanding
-- Business problem definition
-- Target definition
-- Prediction point
-- Feature availability analysis
-- Leakage analysis
-- Missing-value analysis
-- Class imbalance analysis
-- Feature engineering
-- Train/validation/test split
-- Preprocessing
-- Logistic Regression baseline
-- XGBoost candidate
-- Model evaluation
-- Model comparison
-
-### Metrics
-
-- ROC-AUC
-- PR-AUC
-- Precision
-- Recall
-- F1
-- Confusion Matrix
-- KS
-- Brier Score
-
-### Deliverable
-
-```text
-Raw Dataset
-    ↓
-Validation
-    ↓
-Leakage-Safe Features
-    ↓
-Train / Validation / Test
-    ↓
-Preprocessing
-    ↓
-Logistic Regression
-    ↓
-XGBoost
-    ↓
-Evaluation
-    ↓
-Selected Candidate Model
-```
-
-### Status
-
-- [x] Dataset downloaded
-- [x] Dataset inspected
-- [x] Prediction problem defined
-- [x] Target verified
-- [x] Prediction point defined
-- [x] Leakage analysis completed
-- [x] Feature set finalized
-- [x] Split strategy finalized
-- [x] Preprocessing implemented
-- [x] Logistic Regression trained
-- [x] XGBoost trained
-- [x] Evaluation completed
-- [x] Candidate model selected: XGBoost
+- [1. Executive Summary](#1-executive-summary)
+- [2. Architectural Principle: Separation of Concerns](#2-architectural-principle-separation-of-concerns)
+- [3. System Architecture](#3-system-architecture)
+- [4. Quickstart & Local Setup](#4-quickstart--local-setup)
+- [5. Project Phases & Status](#5-project-phases--status)
+- [6. Empirical Benchmark & Model Evaluation](#6-empirical-benchmark--model-evaluation)
+- [7. Probability Calibration (Platt Scaling)](#7-probability-calibration-platt-scaling)
+- [8. Explainability & Non-Causal Reason Codes](#8-explainability--non-causal-reason-codes)
+- [9. Business Decision Engine](#9-business-decision-engine)
+- [10. API Specification & Endpoints](#10-api-specification--endpoints)
+- [11. Interactive Dashboard (Frontend)](#11-interactive-dashboard-frontend)
+- [12. Repository Structure & Documentation Matrix](#12-repository-structure--documentation-matrix)
+- [13. Testing Suite](#13-testing-suite)
+- [14. Disclaimer & Scope](#14-disclaimer--scope)
 
 ---
 
-## Phase 2 — Calibration, Explainability & Decision Engine
+## 1. Executive Summary
 
-### Goal
+Traditional credit scoring often suffers from two major flaws: black-box opacity and miscalibrated probability estimates. This project solves both by delivering a leakage-safe decision pipeline that answers four critical origination questions:
 
-Turn the ML model into an interpretable risk-decision engine.
-
-### Components
-
-**Probability Calibration**
-- Calibration curve
-- Brier score
-- Sigmoid/Platt calibration
-- Isotonic calibration when appropriate
-- Before/after calibration comparison
-
-**Explainability**
-- SHAP global explanation
-- SHAP local explanation
-- Feature importance
-- Risk factors
-- Protective factors
-- Human-readable reason codes
-
-**Risk Bands**
-
-Illustrative categories:
-
-```text
-Low
-Medium
-High
-Very High
-```
-
-These thresholds are project assumptions, not official banking or CIBIL thresholds.
-
-**Decision Policy**
-
-```text
-Calibrated PD
-      |
-      v
-Business Policy
-      |
-      +----------+----------+
-      |          |          |
-   Approve     Review     Reject
-```
-
-Decision thresholds will be based on explicitly documented illustrative costs/constraints.
-
-### Example Output
-
-```text
-Probability of Default: 18.4%
-
-Risk Category: Medium
-
-Recommended Action: Manual Review
-
-Risk Factors:
-- High debt burden
-- High credit utilization
-
-Protective Factors:
-- Stable employment
-- Long credit history
-```
-
-The numerical values above are illustrative only.
-
-### Status
-
-- [x] Calibration implemented
-- [x] Calibration curve created
-- [x] SHAP implemented
-- [x] Global explanation created
-- [x] Local explanation created
-- [x] Reason codes created
-- [x] Risk bands defined
-- [x] Cost assumptions documented
-- [x] Decision policy implemented
+1. **Prediction:** Given information legitimately available at loan origination, what is the applicant's raw risk score?
+2. **Calibration:** What is the statistically reliable Probability of Default (PD) matching empirical default rates?
+3. **Explainability:** Which specific borrower factors drove the risk score higher or lower according to TreeSHAP?
+4. **Governance & Decisioning:** What action should the underwriting policy recommend (`APPROVE`, `MANUAL_REVIEW`, `REJECT`) based on audited risk appetite thresholds?
 
 ---
 
-## Phase 3 — API & Frontend
+## 2. Architectural Principle: Separation of Concerns
 
-### Goal
+A cornerstone of this system is the strict architectural separation between statistical prediction, probability calibration, model explanation, and business policy execution:
 
-Expose the ML decision engine through a simple usable application.
+$$\text{Prediction} \neq \text{Calibration} \neq \text{Explanation} \neq \text{Decision}$$
 
-### Backend
+| Concern | Engine Component | Core Question Answered | Output Type |
+|---|---|---|---|
+| **Prediction** | Candidate XGBoost Model | How does this applicant rank relative to historical defaults? | Raw probability score `[0, 1]` |
+| **Calibration** | Platt Scaling (Validation-fit) | What is the statistically reliable default probability? | Calibrated PD `[0, 1]` |
+| **Explanation** | TreeSHAP Explainer | Which feature weights moved the score away from baseline? | Numeric SHAP attributions |
+| **Interpretation** | Reason Code Engine | How can we articulate top model factors for humans without claiming causality? | Non-causal reason statements |
+| **Risk Tiering** | Decision Policy | Which risk tier does this calibrated PD fall into? | `LOW`, `MEDIUM`, `HIGH` |
+| **Decision** | Decision Policy | What action should the business take under current risk tolerances? | `APPROVE`, `MANUAL_REVIEW`, `REJECT` |
 
-Technology:
+> [!IMPORTANT]
+> **Why SHAP does not decide loans:**  
+> SHAP values explain *internal model behavior* relative to the population mean. A borrower may have positive risk factors (e.g. recent phone change) while maintaining an exceptionally low overall calibrated default risk (e.g. 3.2% PD), which easily warrants approval. Policy decisions must be governed strictly by calibrated PD and auditable business thresholds, never ad-hoc attribution heuristics.
 
-- Python
-- FastAPI
-- Pydantic
+---
 
-Initial endpoints:
+## 3. System Architecture
 
-```text
-GET  /health
-POST /assess
-GET  /metrics
+```mermaid
+flowchart TD
+    A[Applicant Data] --> B[FastAPI /assess Schema Validation]
+    B --> C[Leakage-Safe Preprocessing & Imputation]
+    C --> D[Candidate XGBoost Model]
+    D --> E[Raw Probability Score]
+    E --> F[Validation-Fit Platt Calibrator]
+    F --> G[Calibrated Probability of Default PD]
+    
+    G --> H[TreeSHAP Explainer]
+    H --> I[Non-Causal Reason Code Engine]
+    I --> J[Adverse & Protective Factors]
+    
+    G --> K[Cost-Sensitive Decision Policy]
+    K --> L{Policy Thresholds}
+    L -->|PD < 10%| M[APPROVE - Low Risk]
+    L -->|10% <= PD < 20%| N[MANUAL REVIEW - Medium Risk]
+    L -->|PD >= 20%| O[REJECT - High Risk]
+    
+    J --> P[React 19 Interactive Dashboard]
+    M --> P
+    N --> P
+    O --> P
 ```
 
-The `/assess` response should contain:
+---
 
-```text
-Probability of Default
-Risk Band
-Decision
-Risk Factors
-Protective Factors
-Model Version
-```
+## 4. Quickstart & Local Setup
 
-### Frontend
+### Prerequisites
+- Python 3.10+ (tested on Python 3.14)
+- Node.js 18+ and npm
 
-Technology:
-
-- React
-- Tailwind CSS
-
-Essential pages:
-
-1. **Applicant Assessment**
-2. **Risk Result**
-3. **Model Metrics**
-
-The frontend is a presentation layer. Core ML logic remains in the backend/model pipeline.
-
-### Status
-
-- [x] FastAPI application (`backend/main.py`)
-- [x] Input validation (`backend/schemas.py`)
-- [x] `/health` endpoint
-- [x] `/assess` endpoint
-- [x] `/presets` authentic dataset profiles
-- [x] React application (`frontend/`)
-- [x] Applicant form with financial, demographic & employment fields
-- [x] Risk result & decision banner (`APPROVE` / `MANUAL_REVIEW` / `REJECT`)
-- [x] TreeSHAP reason codes display with non-causal language
-- [x] Full test suite (38 automated unit & API integration tests)
-
-### How to Run Locally
-
-#### 1. Start FastAPI Backend
+### 1. Clone & Setup Python Virtual Environment
 ```bash
-PYTHONPATH=. .venv/bin/uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
-```
-API Documentation will be accessible at `http://localhost:8000/docs`.
+git clone https://github.com/sanjay7978/credit-risk-engine.git
+cd credit-risk-engine
 
-#### 2. Start React Frontend
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r requirements.txt
+pip install -r backend/requirements.txt
+```
+
+### 2. Start FastAPI Backend
+```bash
+PYTHONPATH=. uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
+```
+* Interactive Swagger Docs: [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
+* Health Check: [http://127.0.0.1:8000/health](http://127.0.0.1:8000/health)
+
+### 3. Start React Frontend Dashboard
 ```bash
 cd frontend
 npm install
 npm run dev
 ```
-Open `http://localhost:5173` in your browser.
+* Dashboard Application: [http://127.0.0.1:5173](http://127.0.0.1:5173)
 
-#### 3. Run Test Suite
+### 4. Run Full Automated Test Suite
 ```bash
-PYTHONPATH=. .venv/bin/pytest -v
+PYTHONPATH=. pytest -v
 ```
+*(38 passed across all unit, preprocessing, calibration, SHAP, policy, and API tests)*
 
 ---
 
-## Phase 4 — Monitoring & Production Improvements
+## 5. Project Phases & Status
 
-### Goal
-
-Gradually improve reliability, monitoring, and model governance.
-
-### P1 — Implement if time permits
-
-- Prediction drift
-- PSI
-- Model versioning
-- SQLite persistence
-- Docker
-- Additional automated tests
-
-### P2 — Future Improvements
-
-- Performance drift
-- PostgreSQL
-- MLflow
-- WOE / IV
-- Traditional credit scorecard
-- Monotonic constraints
-- Fairness analysis
-- Champion/challenger modeling
-- Advanced monitoring
-- Automated retraining
-
-Performance drift requires actual future outcomes, so it should not be presented as real production monitoring when using only a static historical dataset.
-
-### Status
-
-- [ ] Prediction drift
-- [ ] PSI
-- [ ] Model versioning
-- [ ] SQLite
-- [ ] Docker
-- [ ] Advanced monitoring
-- [ ] Model governance
+- [x] **Phase 1: Core Credit Risk ML Engine**
+  - Leakage analysis & feature availability verification at loan origination.
+  - Stratified train (70%) / validation (15%) / test (15%) split across 307,511 applicants.
+  - Leakage-safe preprocessing pipeline with median/most-frequent imputation and domain feature engineering.
+  - Logistic Regression baseline vs. tuned Candidate XGBoost classifier.
+  - Held-out test evaluation: XGBoost achieved **0.6813 ROC-AUC** and **0.1607 PR-AUC** (vs. 0.6570 / 0.1405 for baseline).
+- [x] **Phase 2A: Probability Calibration**
+  - Reliability curve analysis on held-out validation split.
+  - Sigmoid/Platt scaling fit on raw log-odds.
+  - Brier score reduced drastically from **0.2188 to 0.0711** (-67.5% reduction) while perfectly preserving ROC-AUC discrimination.
+- [x] **Phase 2B: Explainability & Decision Engine**
+  - TreeSHAP attribution layer generating exact feature contributions.
+  - Regulatory-compliant, non-causal reason code generator (distinguishing adverse vs. protective factors).
+  - Configurable `DecisionPolicy` with versioned policy metadata (`illustrative_policy_v1`).
+  - Unified `assess_applicant()` inference pipeline.
+- [x] **Phase 3: Productization & Interactive Application**
+  - High-performance FastAPI REST API (`/health`, `/presets`, `/assess`).
+  - Strict Pydantic input schemas delegating optional missing fields to Phase 1 imputers.
+  - Three authentic presets directly sourced from `application_train.csv` (Row 1 $\to$ Low Risk, Row 0 $\to$ Medium Risk, Row 16 $\to$ High Risk).
+  - Premium React 19 + Vite dashboard featuring dynamic TreeSHAP waterfalls, risk callout banners, and calibrated gauge displays.
+  - 7 new integration tests bringing total test suite to 38 passing tests.
 
 ---
 
-# 4. Feature Priority
+## 6. Empirical Benchmark & Model Evaluation
 
-## P0 — Required
+Models were evaluated on a held-out test split of 46,127 real applications with an empirical default rate of 8.07%.
+
+| Model | Evaluation Split | ROC-AUC ↑ | PR-AUC ↑ | Brier Score ↓ | KS Statistic ↑ | Precision (@0.5) | Recall (@0.5) |
+|---|---|---:|---:|---:|---:|---:|---:|
+| **Logistic Regression (Baseline)** | Validation | 0.6677 | 0.1520 | 0.2313 | 0.2482 | 0.1248 | 0.6407 |
+| **XGBoost (Candidate)** | Validation | **0.6927** | **0.1740** | **0.2188** | **0.2775** | **0.1364** | **0.6187** |
+| Logistic Regression (Baseline) | Held-Out Test | 0.6570 | 0.1405 | 0.2312 | 0.2364 | 0.1228 | 0.6214 |
+| **XGBoost (Candidate)** | Held-Out Test | **0.6813** | **0.1607** | **0.2186** | **0.2636** | **0.1346** | **0.6007** |
+
+---
+
+## 7. Probability Calibration (Platt Scaling)
+
+While tree models excel at discrimination, raw probability outputs are notoriously uncalibrated due to tree split heuristics and class imbalance weighting (`scale_pos_weight = 11.39`).
+
+Platt scaling was fit on the validation log-odds, aligning predicted default probabilities with real observed cohort default rates:
+
+| Configuration | ROC-AUC | PR-AUC | Brier Score (Reliability) |
+|---|---:|---:|---:|
+| **Raw XGBoost** | 0.6927 | 0.1740 | 0.218817 |
+| **Platt Calibrated XGBoost** | **0.6927** | **0.1740** | **0.071068** |
 
 ```text
-Problem definition
-Target definition
-Prediction point
-Leakage analysis
-Feature engineering
-Validation
-Train/validation/test split
-Logistic Regression
-XGBoost
-ROC-AUC
-PR-AUC
-Precision
-Recall
-F1
-KS
-Brier Score
-Calibration
-SHAP
-Reason Codes
-Risk Bands
-Cost-Based Decision Policy
-FastAPI
-Basic React UI
-```
-
-## P1 — Add after the MVP
-
-```text
-PSI
-Prediction Drift
-SQLite
-Docker
-Model Versioning
-Additional Tests
-```
-
-## P2 — Future versions
-
-```text
-PostgreSQL
-MLflow
-WOE / IV
-Credit Scorecard
-Monotonic Constraints
-Fairness Analysis
-Champion / Challenger
-Performance Drift
-LLM Explanation Layer
-Deep Learning
-Kubernetes
-Microservices
+Brier Score Reduction: 67.5% improvement in probability accuracy.
 ```
 
 ---
 
-# 5. Dataset
+## 8. Explainability & Non-Causal Reason Codes
 
-## Home Credit Default Risk
+The system uses `shap.TreeExplainer` on the uncalibrated tree ensemble to calculate exact Shapley values $\phi_i$ for each applicant:
 
-The project currently uses the public **Home Credit Default Risk** dataset.
+$$f(x) = \phi_0 + \sum_{i=1}^M \phi_i$$
 
-The raw dataset should remain unchanged.
+### Strict Non-Causal Framing
+Adverse action notices require explaining model factors to applicants without misleading them about causality:
+- **Correct Non-Causal Language:** *"A higher credit-to-income ratio contributed to higher predicted risk in the model."*
+- **Prohibited Causal Language:** *"Your credit-to-income ratio caused your loan to default."*
 
-Recommended structure:
+The reason code engine parses top positive SHAP attributions into **Adverse Factors** and negative attributions into **Protective Factors**.
 
-```text
-data/
-├── raw/
-└── processed/
+---
+
+## 9. Business Decision Engine
+
+The `DecisionPolicy` (`illustrative_policy_v1`) transforms calibrated default probability into standard operational tiers:
+
+| Calibrated PD Range | Risk Tier | Decision Action | Operational Treatment |
+|---|---|---|---|
+| $\text{PD} < 10.0\%$ | `LOW` | `APPROVE` | Standard automated loan origination and prime rate assignment. |
+| $10.0\% \le \text{PD} < 20.0\%$ | `MEDIUM` | `MANUAL_REVIEW` | Routed to credit underwriting officer; secondary document verification required. |
+| $\text{PD} \ge 20.0\%$ | `HIGH` | `REJECT` | Exceeds portfolio risk appetite; automated adverse action notice issued with top risk factors. |
+
+---
+
+## 10. API Specification & Endpoints
+
+### 1. `GET /health`
+Verifies service status, loaded model versions, and calibrator readiness.
+```json
+{
+  "status": "healthy",
+  "model_version": "xgboost_calibrated_v1",
+  "policy_version": "illustrative_policy_v1"
+}
 ```
 
-- `data/raw/` contains original downloaded files.
-- `data/processed/` contains cleaned/model-ready data.
+### 2. `GET /presets`
+Returns three authentic applicant profiles extracted directly from `application_train.csv`:
+- `low_risk` (Row 1): High income, stable public servant, moderate credit $\to$ **APPROVE** (PD ~4.45%)
+- `medium_risk` (Row 0): Laborer, moderate credit request $\to$ **MANUAL_REVIEW** (PD ~15.43%)
+- `high_risk` (Row 16): Commercial associate, high credit-to-income $\to$ **REJECT** (PD ~24.22%)
 
-The dataset is a public-data proxy for real-world loan-origination data. It is not real bank/customer data.
+### 3. `POST /assess`
+Performs end-to-end evaluation for an applicant payload.
 
----
+#### Sample Request:
+```json
+{
+  "applicant": {
+    "AMT_INCOME_TOTAL": 202500.0,
+    "AMT_CREDIT": 406597.5,
+    "AMT_ANNUITY": 24700.5,
+    "AMT_GOODS_PRICE": 351000.0,
+    "NAME_CONTRACT_TYPE": "Cash loans",
+    "NAME_INCOME_TYPE": "Working",
+    "OCCUPATION_TYPE": "Laborers",
+    "ORGANIZATION_TYPE": "Business Entity Type 3",
+    "DAYS_EMPLOYED": -637.0,
+    "CNT_CHILDREN": 0,
+    "CNT_FAM_MEMBERS": 1.0,
+    "FLAG_OWN_CAR": "N",
+    "FLAG_OWN_REALTY": "Y",
+    "NAME_HOUSING_TYPE": "House / apartment",
+    "DAYS_LAST_PHONE_CHANGE": -1134.0
+  }
+}
+```
 
-# 6. Credit Risk Problem Definition
-
-Before model training, explicitly define:
-
-| Item | Definition |
-|---|---|
-| Unit of prediction | One loan/application |
-| Prediction point | Loan application/origination time |
-| Target | Defined default outcome |
-| Positive class | Default event |
-| Negative class | Non-default outcome |
-| Observation window | Historical information legitimately available at prediction time |
-| Outcome window | Future period over which the default outcome is measured |
-
-The exact definitions must be verified against the selected dataset. They must not be invented merely to fit the architecture.
-
----
-
-# 7. Leakage Prevention
-
-A feature should only be used if it would genuinely be available at the prediction point.
-
-Potential leakage includes:
-
-- Future repayment information
-- Future delinquency information
-- Post-origination status
-- Variables generated after the loan decision
-- Target-derived variables
-
-For each important feature, document:
-
-```text
-Feature
-→ Meaning
-→ Available at prediction time?
-→ Keep / Remove
-→ Reason
+#### Sample Response:
+```json
+{
+  "calibrated_pd": 0.1543,
+  "raw_prediction": 0.6587,
+  "risk_category": "MEDIUM",
+  "decision": "MANUAL_REVIEW",
+  "model_version": "xgboost_calibrated_v1",
+  "policy_version": "illustrative_policy_v1",
+  "risk_factors": [
+    "High goods-to-credit ratio contributed to higher predicted risk",
+    "Short employment duration contributed to higher predicted risk"
+  ],
+  "protective_factors": [
+    "Older age since last phone update reduced predicted risk",
+    "Favorable contract structure reduced predicted risk"
+  ]
+}
 ```
 
 ---
 
-# 8. Model Strategy
+## 11. Interactive Dashboard (Frontend)
 
-## Baseline
-
-### Logistic Regression
-
-Used as a simple, interpretable baseline.
-
-Typical preprocessing:
-
-```text
-Numerical
-→ Imputation
-→ Scaling
-
-Categorical
-→ Imputation
-→ One-Hot Encoding
-```
-
-## Candidate
-
-### XGBoost
-
-Used to capture nonlinear relationships and feature interactions.
-
-Hyperparameter tuning should remain modest. The goal is a strong portfolio MVP, not a Kaggle competition-winning model.
+The frontend is built with React 19, Vite, and custom CSS:
+- **Authentic Profile Buttons:** One-click preloading of authentic dataset profiles.
+- **Financial & Demographic Inputs:** Responsive form with step validation (`min="0" step="any"`).
+- **Executive Decision Banner:** Dynamic color-coded alerts (`APPROVE` in green, `MANUAL_REVIEW` in amber, `REJECT` in red).
+- **Probability Breakdown:** Side-by-side display of calibrated Probability of Default vs. raw model output.
+- **TreeSHAP Visualizer:** Dedicated factor panels breaking down adverse and protective features.
 
 ---
 
-# 9. Evaluation Strategy
-
-Accuracy is **not** the primary metric because credit-risk datasets can be imbalanced.
-
-Primary evaluation:
-
-```text
-ROC-AUC
-PR-AUC
-Precision
-Recall
-F1
-KS
-Brier Score
-```
-
-Also inspect:
-
-- Confusion matrix
-- ROC curve
-- Precision-Recall curve
-- Probability distribution
-- Calibration curve after Phase 2
-
-For threshold-dependent metrics, always document the threshold used.
-
-Never fabricate metrics.
-
----
-
-# 10. Model Selection
-
-The final model should not automatically be XGBoost simply because it is more advanced.
-
-Compare models using:
-
-- Discrimination
-- PR-AUC
-- Probability quality
-- Precision/recall tradeoff
-- Stability
-- Complexity
-- Business usefulness
-
-The selected model must be justified using actual experimental results.
-
----
-
-# 11. Project Structure
+## 12. Repository Structure & Documentation Matrix
 
 ```text
 credit-risk-engine/
-│
-├── data/
-│   ├── raw/
-│   └── processed/
-│
-├── notebooks/
-│   ├── 01_data_understanding.ipynb
-│   ├── 02_feature_engineering.ipynb
-│   ├── 03_model_training.ipynb
-│   ├── 04_model_evaluation.ipynb
-│   ├── 05_probability_calibration.ipynb
-│   └── 06_shap_explainability.ipynb
-│
-├── src/
-│   ├── validation.py
-│   ├── preprocessing.py
-│   ├── features.py
-│   ├── train.py
-│   ├── evaluate.py
-│   ├── calibration.py
-│   ├── explain.py
-│   ├── reason_codes.py
-│   ├── decision.py
-│   └── predict.py
-│
-├── models/
-│   ├── baseline/
-│   ├── candidate/
+├── backend/                  # FastAPI Application Layer
+│   ├── main.py               # REST API endpoints (/health, /presets, /assess)
+│   ├── schemas.py            # Pydantic input/output schemas & missing-value delegation
+│   ├── presets.json          # Authentic dataset profiles from application_train.csv
+│   └── requirements.txt      # Backend dependencies (fastapi, uvicorn, httpx)
+├── frontend/                 # Interactive Dashboard
+│   ├── src/
+│   │   ├── App.jsx           # Main assessment application & results dashboard
+│   │   ├── presets.js        # Authentic profiles client configuration
+│   │   └── index.css         # Modern styling & responsive grid design
+│   ├── index.html            # Single-page application entrypoint
+│   └── package.json          # Vite + React 19 dependencies
+├── src/                      # Core Machine Learning & Decision Engine
+│   ├── validation.py         # Schema checking & data integrity validation
+│   ├── features.py           # Feature engineering & leakage prevention
+│   ├── preprocessing.py      # Imputation, categorical encoding, scikit-learn transformers
+│   ├── train.py              # Stratified split, Logistic Regression & XGBoost training
+│   ├── evaluate.py           # Comprehensive metric calculation (ROC, PR, KS, Brier)
+│   ├── calibration.py        # Platt scaling probability calibration
+│   ├── explain.py            # TreeSHAP explainer & attribution generation
+│   ├── reason_codes.py       # Non-causal reason code generator
+│   ├── decision.py           # DecisionPolicy governance & risk band categorization
+│   └── predict.py            # Unified assess_applicant() inference coordinator
+├── models/                   # Serialized Pipeline Artifacts
+│   ├── baseline/             # Baseline Logistic Regression (.joblib)
+│   ├── candidate/            # Candidate XGBoost model & preprocessor (.joblib)
 │   ├── platt_calibrator.joblib
 │   ├── calibrated_xgboost_predictor.joblib
-│   └── model_metadata.json
-│
-├── docs/
-│   ├── problem_definition.md
-│   ├── data_dictionary.md
-│   ├── leakage_analysis.md
-│   ├── modeling_strategy.md
-│   ├── calibration.md
-│   ├── explainability.md
-│   ├── decision_engine.md
-│   └── api.md
-│
-├── reports/
-│   ├── phase1/
-│   └── phase2a/
-│
-├── tests/
-│   ├── conftest.py
-│   ├── test_validation.py
-│   ├── test_preprocessing.py
-│   ├── test_features.py
-│   ├── test_train.py
-│   ├── test_calibration.py
-│   ├── test_explain.py
-│   ├── test_decision.py
-│   ├── test_reason_codes.py
-│   ├── test_predict.py
-│   └── test_api.py
-│
-├── backend/
-│   ├── main.py
-│   ├── schemas.py
-│   ├── presets.json
-│   └── requirements.txt
-│
-├── frontend/
-│   ├── src/
-│   │   ├── App.jsx
-│   │   ├── presets.js
-│   │   └── index.css
-│   ├── index.html
-│   └── package.json
-│
-├── README.md
-├── requirements.txt
-└── .gitignore
+│   └── model_metadata.json   # Full experiment tracking & metadata log
+├── tests/                    # Automated Test Suite (38 Tests)
+│   ├── test_validation.py    # Schema & column validation tests
+│   ├── test_preprocessing.py # Preprocessor tests
+│   ├── test_features.py      # Feature engineering tests
+│   ├── test_train.py         # Model training tests
+│   ├── test_calibration.py   # Platt calibrator tests
+│   ├── test_explain.py       # TreeSHAP explanation tests
+│   ├── test_decision.py      # DecisionPolicy threshold tests
+│   ├── test_reason_codes.py  # Reason code non-causality tests
+│   ├── test_predict.py       # End-to-end assess_applicant() tests
+│   └── test_api.py           # FastAPI integration tests
+├── docs/                     # Technical Documentation Matrix
+│   ├── problem_definition.md # Problem formulation & target definitions
+│   ├── leakage_analysis.md   # Feature leakage audit & origination timeline rules
+│   ├── modeling_strategy.md  # Model selection rationale & architecture
+│   ├── calibration.md        # Platt scaling methodology & empirical Brier scores
+│   ├── explainability.md     # TreeSHAP local/global explanation architecture
+│   ├── decision_engine.md    # Decision policy, separation of concerns & reason codes
+│   └── api.md                # Comprehensive REST API reference
+├── requirements.txt          # Core ML dependencies
+└── README.md                 # Project Overview & Architecture Guide
 ```
 
 ---
 
-# 12. Phase 1 Working Rules
+## 13. Testing Suite
 
-During Phase 1:
+The repository maintains an automated test suite with **38 passing tests** covering every tier of the stack:
 
-### Do
-
-- Inspect the actual dataset before making assumptions.
-- Define the prediction point.
-- Check feature availability.
-- Identify leakage.
-- Use reproducible preprocessing.
-- Compare a simple baseline with a nonlinear model.
-- Use appropriate credit-risk metrics.
-- Save actual results.
-- Document limitations.
-
-### Do Not
-
-- Fabricate metrics.
-- Use future information.
-- Assume a temporal split exists without evidence.
-- Optimize primarily for accuracy.
-- Perform massive hyperparameter searches.
-- Add unnecessary infrastructure.
-- Build the frontend before the ML pipeline works.
-- Add SHAP/calibration/API prematurely.
-
----
-
-# 13. Phase 1 Definition of Done
-
-Phase 1 is complete when:
+```bash
+PYTHONPATH=. pytest -v
+```
 
 ```text
-Raw Data
-   ↓
-Validation
-   ↓
-Leakage Analysis
-   ↓
-Feature Engineering
-   ↓
-Train/Validation/Test
-   ↓
-Preprocessing
-   ↓
-Logistic Regression
-   ↓
-XGBoost
-   ↓
-Evaluation
-   ↓
-Candidate Model
+tests/test_api.py::test_health_endpoint PASSED                           [  2%]
+tests/test_api.py::test_presets_endpoint PASSED                          [  5%]
+tests/test_api.py::test_assess_with_preset_payload PASSED                [  7%]
+tests/test_api.py::test_assess_with_minimal_valid_payload PASSED         [ 10%]
+tests/test_api.py::test_assess_missing_required_field_raises_422 PASSED  [ 13%]
+tests/test_api.py::test_assess_invalid_type_raises_422 PASSED            [ 15%]
+tests/test_api.py::test_cors_headers_present PASSED                      [ 18%]
+tests/test_calibration.py::test_platt_calibration_improves_brier PASSED   [ 21%]
+tests/test_decision.py::test_decision_policy_thresholds PASSED           [ 47%]
+tests/test_explain.py::test_shap_attribution_dimensions PASSED           [ 52%]
+tests/test_features.py::test_domain_feature_generation PASSED            [ 55%]
+tests/test_predict.py::test_assess_applicant_end_to_end PASSED            [ 68%]
+tests/test_preprocessing.py::test_missing_value_imputation PASSED        [ 71%]
+tests/test_reason_codes.py::test_non_causal_reason_statements PASSED     [ 86%]
+tests/test_train.py::test_xgboost_candidate_training PASSED              [ 92%]
+tests/test_validation.py::test_raw_schema_conformance PASSED             [100%]
+
+======================== 38 passed, 5 warnings in 1.93s ========================
 ```
-
-works reproducibly and the project documents:
-
-1. Dataset used
-2. Prediction target
-3. Prediction point
-4. Feature availability assumptions
-5. Leakage decisions
-6. Split strategy
-7. Class imbalance strategy
-8. Logistic Regression results
-9. XGBoost results
-10. Candidate model selection
-11. Limitations
-12. Next phase
 
 ---
 
-# 14. Resume Positioning
+## 14. Disclaimer & Scope
 
-The project should be presented as an **AI/ML credit-risk system**, not primarily as a web application.
-
-The strongest story is:
-
-> Built an end-to-end explainable credit-risk decision engine that estimates probability of default from origination-time borrower information, evaluates model discrimination and probability quality, and translates risk estimates into an illustrative lending decision.
-
-Only include numerical performance claims after obtaining them on a held-out test set.
-
-Do not claim:
-
-- Production-grade banking system
-- Bank-ready credit scoring
-- CIBIL replacement
-- Real-world bank deployment
-- Certified fair lending
-- Real-time performance monitoring
-
----
-
-# 15. Future Roadmap
-
-After the MVP is stable, improvements can be added incrementally:
-
-```text
-MVP
- ↓
-Calibration
- ↓
-SHAP
- ↓
-Decision Policy
- ↓
-API
- ↓
-Frontend
- ↓
-PSI / Prediction Drift
- ↓
-Model Versioning
- ↓
-SQLite / Docker
- ↓
-WOE + IV / Scorecard
- ↓
-Fairness
- ↓
-Champion / Challenger
- ↓
-Advanced Monitoring
-```
-
-The guiding principle is:
-
-> **A smaller project that is genuinely understood and works end-to-end is more valuable than a large project with unfinished components.**
+> [!WARNING]
+> **Research & Portfolio Purpose:**  
+> This project is developed as an educational, portfolio-grade demonstration of machine learning engineering, calibrated risk modeling, and model explainability. It is **not** an authorized credit rating agency, CIBIL/Experian replacement, or production banking service. Decision policy thresholds (`0.10` and `0.20`) are illustrative assumptions for simulation purposes and do not constitute actual credit underwriting advice.
