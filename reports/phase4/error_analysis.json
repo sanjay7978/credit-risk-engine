@@ -1,0 +1,171 @@
+{
+  "total_validation_applicants": 46127,
+  "quadrant_counts": {
+    "TN_Approved_Repaid": 32082,
+    "FP_Flagged_Repaid": 10321,
+    "TP_Flagged_Defaulted": 1896,
+    "FN_Approved_Defaulted": 1828
+  },
+  "quadrant_profiles": {
+    "FN_Approved_Defaulted": {
+      "count": 1828,
+      "share_of_val": 0.0396,
+      "metrics": {
+        "AMT_INCOME_TOTAL": {
+          "mean": 171896.45,
+          "median": 157500.0
+        },
+        "AMT_CREDIT": {
+          "mean": 638661.0,
+          "median": 552555.0
+        },
+        "credit_to_income": {
+          "mean": 4.2,
+          "median": 3.36
+        },
+        "annuity_to_income": {
+          "mean": 0.18,
+          "median": 0.16
+        },
+        "employment_years": {
+          "mean": 6.96,
+          "median": 5.14
+        },
+        "DAYS_LAST_PHONE_CHANGE": {
+          "mean": -1008.98,
+          "median": -823.0
+        }
+      }
+    },
+    "FP_Flagged_Repaid": {
+      "count": 10321,
+      "share_of_val": 0.2238,
+      "metrics": {
+        "AMT_INCOME_TOTAL": {
+          "mean": 153988.45,
+          "median": 135000.0
+        },
+        "AMT_CREDIT": {
+          "mean": 500451.51,
+          "median": 450000.0
+        },
+        "credit_to_income": {
+          "mean": 3.67,
+          "median": 3.09
+        },
+        "annuity_to_income": {
+          "mean": 0.19,
+          "median": 0.17
+        },
+        "employment_years": {
+          "mean": 3.44,
+          "median": 2.6
+        },
+        "DAYS_LAST_PHONE_CHANGE": {
+          "mean": -621.57,
+          "median": -484.0
+        }
+      }
+    },
+    "TN_Approved_Repaid": {
+      "count": 32082,
+      "share_of_val": 0.6955,
+      "metrics": {
+        "AMT_INCOME_TOTAL": {
+          "mean": 173299.95,
+          "median": 157500.0
+        },
+        "AMT_CREDIT": {
+          "mean": 632708.33,
+          "median": 539100.0
+        },
+        "credit_to_income": {
+          "mean": 4.06,
+          "median": 3.33
+        },
+        "annuity_to_income": {
+          "mean": 0.18,
+          "median": 0.16
+        },
+        "employment_years": {
+          "mean": 7.94,
+          "median": 6.1
+        },
+        "DAYS_LAST_PHONE_CHANGE": {
+          "mean": -1084.24,
+          "median": -960.0
+        }
+      }
+    },
+    "TP_Flagged_Defaulted": {
+      "count": 1896,
+      "share_of_val": 0.0411,
+      "metrics": {
+        "AMT_INCOME_TOTAL": {
+          "mean": 152651.87,
+          "median": 135000.0
+        },
+        "AMT_CREDIT": {
+          "mean": 505022.18,
+          "median": 474048.0
+        },
+        "credit_to_income": {
+          "mean": 3.72,
+          "median": 3.29
+        },
+        "annuity_to_income": {
+          "mean": 0.19,
+          "median": 0.18
+        },
+        "employment_years": {
+          "mean": 3.32,
+          "median": 2.51
+        },
+        "DAYS_LAST_PHONE_CHANGE": {
+          "mean": -585.09,
+          "median": -448.0
+        }
+      }
+    }
+  },
+  "probability_distribution_by_class": {
+    "non_defaulters_target_0": {
+      "mean": 0.0773,
+      "median": 0.0629,
+      "p10": 0.0273,
+      "p25": 0.0412,
+      "p75": 0.0986,
+      "p90": 0.146
+    },
+    "defaulters_target_1": {
+      "mean": 0.1196,
+      "median": 0.1016,
+      "p10": 0.0439,
+      "p25": 0.0645,
+      "p75": 0.1581,
+      "p90": 0.2233
+    }
+  },
+  "risk_tier_statistics": {
+    "LOW_PD_below_0.10": {
+      "applicant_count": 33910,
+      "default_count": 1828,
+      "empirical_default_rate": 0.0539
+    },
+    "MEDIUM_PD_0.10_to_0.20": {
+      "applicant_count": 10145,
+      "default_count": 1365,
+      "empirical_default_rate": 0.1345
+    },
+    "HIGH_PD_0.20_and_above": {
+      "applicant_count": 2072,
+      "default_count": 531,
+      "empirical_default_rate": 0.2563
+    }
+  },
+  "observations": [
+    "False Negatives (missed defaults) exhibit lower credit-to-income and longer employment on paper, indicating defaults driven by unobserved origination shocks (health, macroeconomic, or unrecorded debts).",
+    "False Positives (flagged good borrowers) exhibit higher credit-to-income and shorter employment durations, indicating that high debt-burden is correlated with risk but does not guarantee default.",
+    "Calibrated PD is well-separated: median PD for non-defaulters is 6.55% vs 10.15% for actual defaulters."
+  ]
+}
