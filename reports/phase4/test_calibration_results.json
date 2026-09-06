@@ -1,0 +1,22 @@
+{
+  "dataset": "Home Credit Default Risk (application_train.csv)",
+  "split_evaluated": "test (untouched held-out split)",
+  "test_rows": 46127,
+  "test_defaults": 3724,
+  "test_default_rate": 0.08073362672621241,
+  "calibrator_fit_split": "validation (fitted during Phase 2A)",
+  "calibrator_refitted_on_test": false,
+  "raw_xgboost": {
+    "brier_score": 0.21862661838531494,
+    "roc_auc": 0.6813468190354871,
+    "pr_auc": 0.1607489982702535
+  },
+  "calibrated_xgboost": {
+    "brier_score": 0.07160987338275963,
+    "roc_auc": 0.6813468190354871,
+    "pr_auc": 0.1607489982702535
+  },
+  "brier_score_improvement_pct": 67.24558340075865,
+  "calibration_method": "sigmoid_platt_scaling",
+  "notes": "The test set was strictly held out and was NOT used to fit or tune the Platt calibrator. ROC-AUC and PR-AUC are identical between raw and calibrated models because Platt scaling is a strictly monotonic transformation that preserves rank ordering."
+}
