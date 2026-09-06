@@ -6,17 +6,18 @@
   <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react" alt="React" />
   <img src="https://img.shields.io/badge/XGBoost-3.4%2B-eb5424" alt="XGBoost" />
   <img src="https://img.shields.io/badge/SHAP-TreeSHAP-ff69b4" alt="SHAP" />
-  <img src="https://img.shields.io/badge/tests-38%2F38%20passing-brightgreen" alt="Tests" />
+  <img src="https://img.shields.io/badge/tests-51%2F51%20passing-brightgreen" alt="Tests" />
   <img src="https://img.shields.io/badge/license-MIT-lightgrey" alt="License" />
 </p>
 
-An end-to-end, production-grade AI/ML system for estimating **Probability of Default (PD)** at loan origination, calibrating risk probabilities, explaining individual predictions with TreeSHAP, and converting risk estimates into transparent, rule-governed lending decisions.
+An end-to-end, production-grade AI/ML system for estimating **Probability of Default (PD)** at loan origination, calibrating risk probabilities, explaining individual predictions with TreeSHAP, converting risk estimates into transparent lending decisions, and monitoring distribution drift in production.
 
 > [!NOTE]
-> **Project Status:** **Phase 1, Phase 2, and Phase 3 Complete**  
+> **Project Status:** **Phase 1, Phase 2, Phase 3, and Phase 4 Complete**  
 > **Backend:** FastAPI REST service with automated schema validation and missing-value delegation  
 > **Frontend:** React + Vite interactive assessment dashboard with authentic dataset presets  
-> **Test Coverage:** 38 passing unit and integration tests covering the full pipeline  
+> **Validation & Monitoring:** Untouched test calibration, validation threshold analysis, error profiling, and PSI drift monitoring (`src/monitoring.py`)  
+> **Test Coverage:** 51 passing unit and integration tests covering the entire pipeline  
 > **Dataset:** Home Credit Default Risk (public origination data)  
 > **Scope:** High-rigor portfolio MVP demonstrating industrial ML engineering, calibrated risk modeling, and model governance.
 
@@ -30,14 +31,16 @@ An end-to-end, production-grade AI/ML system for estimating **Probability of Def
 - [4. Quickstart & Local Setup](#4-quickstart--local-setup)
 - [5. Project Phases & Status](#5-project-phases--status)
 - [6. Empirical Benchmark & Model Evaluation](#6-empirical-benchmark--model-evaluation)
-- [7. Probability Calibration (Platt Scaling)](#7-probability-calibration-platt-scaling)
+- [7. Final Untouched Test-Set Calibration](#7-final-untouched-test-set-calibration)
 - [8. Explainability & Non-Causal Reason Codes](#8-explainability--non-causal-reason-codes)
-- [9. Business Decision Engine](#9-business-decision-engine)
-- [10. API Specification & Endpoints](#10-api-specification--endpoints)
-- [11. Interactive Dashboard (Frontend)](#11-interactive-dashboard-frontend)
-- [12. Repository Structure & Documentation Matrix](#12-repository-structure--documentation-matrix)
-- [13. Testing Suite](#13-testing-suite)
-- [14. Disclaimer & Scope](#14-disclaimer--scope)
+- [9. Business Decision Policy & Threshold Analysis](#9-business-decision-policy--threshold-analysis)
+- [10. Model Robustness & Error Analysis](#10-model-robustness--error-analysis)
+- [11. Production Drift Monitoring (PSI)](#11-production-drift-monitoring-psi)
+- [12. API Specification & Endpoints](#12-api-specification--endpoints)
+- [13. Interactive Dashboard (Frontend)](#13-interactive-dashboard-frontend)
+- [14. Repository Structure & Documentation Matrix](#14-repository-structure--documentation-matrix)
+- [15. Testing Suite](#15-testing-suite)
+- [16. Disclaimers & Limitations](#16-disclaimers--limitations)
 
 ---
 
@@ -98,6 +101,10 @@ flowchart TD
     M --> P
     N --> P
     O --> P
+
+    G -.-> Q[src/monitoring.py]
+    Q -.-> R[Population Stability Index PSI]
+    Q -.-> S[Prediction Drift Alerts]
 ```
 
 ---
@@ -138,7 +145,7 @@ npm run dev
 ```bash
 PYTHONPATH=. pytest -v
 ```
-*(38 passed across all unit, preprocessing, calibration, SHAP, policy, and API tests)*
+*(51 passed across all unit, preprocessing, calibration, SHAP, policy, API, and monitoring tests)*
 
 ---
 
@@ -164,7 +171,12 @@ PYTHONPATH=. pytest -v
   - Strict Pydantic input schemas delegating optional missing fields to Phase 1 imputers.
   - Three authentic presets directly sourced from `application_train.csv` (Row 1 $\to$ Low Risk, Row 0 $\to$ Medium Risk, Row 16 $\to$ High Risk).
   - Premium React 19 + Vite dashboard featuring dynamic TreeSHAP waterfalls, risk callout banners, and calibrated gauge displays.
-  - 7 new integration tests bringing total test suite to 38 passing tests.
+- [x] **Phase 4: Model Validation, Monitoring & Production Readiness**
+  - **Untouched Test-Set Calibration:** Evaluated frozen Platt calibrator on 46,127 untouched test applications, demonstrating a genuine **67.2% reduction in Brier score** (`0.0716` vs `0.2186`) without refitting.
+  - **Threshold & Decision Policy Analysis:** Granular threshold sweep exclusively on validation data assessing precision, recall, and portfolio approval trade-offs under illustrative cost assumptions.
+  - **Model Robustness & Error Profiling:** In-depth diagnosis of False Negatives (unobserved shocks) vs. False Positives (high statistical risk with unmeasured mitigants); confirmed strict default rate monotonicity across policy tiers (5.39% $\to$ 13.45% $\to$ 25.63%).
+  - **Lightweight Drift Monitoring (`src/monitoring.py`):** Implemented Population Stability Index (PSI) with documented industry heuristics, tracking prediction drift and covariate shift.
+  - **Test Suite Expansion:** Added unit and integration tests bringing total test coverage to **51/51 passing tests**.
 
 ---
 
@@ -181,20 +193,25 @@ Models were evaluated on a held-out test split of 46,127 real applications with 
 
 ---
 
-## 7. Probability Calibration (Platt Scaling)
+## 7. Final Untouched Test-Set Calibration
 
-While tree models excel at discrimination, raw probability outputs are notoriously uncalibrated due to tree split heuristics and class imbalance weighting (`scale_pos_weight = 11.39`).
+While Phase 2A fit Platt scaling on validation log-odds, Phase 4 evaluated the **frozen calibrator on the completely untouched test set** (46,127 applications, 3,724 defaults) without refitting or tuning.
 
-Platt scaling was fit on the validation log-odds, aligning predicted default probabilities with real observed cohort default rates:
-
-| Configuration | ROC-AUC | PR-AUC | Brier Score (Reliability) |
-|---|---:|---:|---:|
-| **Raw XGBoost** | 0.6927 | 0.1740 | 0.218817 |
-| **Platt Calibrated XGBoost** | **0.6927** | **0.1740** | **0.071068** |
-
-```text
-Brier Score Reduction: 67.5% improvement in probability accuracy.
+```bash
+PYTHONPATH=. python -m scripts.evaluate_test_calibration
 ```
+
+| Evaluation Split | Model Configuration | ROC-AUC | PR-AUC | Brier Score (Reliability) | Brier Improvement |
+|---|---|---:|---:|---:|---:|
+| **Validation (Phase 2A Fit)** | Raw XGBoost | 0.6927 | 0.1740 | 0.218817 | Baseline |
+| **Validation (Phase 2A Fit)** | Calibrated XGBoost | **0.6927** | **0.1740** | **0.071068** | -67.5% |
+| **Untouched Test (Phase 4)** | Raw XGBoost | 0.6813 | 0.1607 | 0.218627 | Baseline |
+| **Untouched Test (Phase 4)** | Calibrated XGBoost | **0.6813** | **0.1607** | **0.071610** | **-67.2%** |
+
+*Key Findings:*
+1. **Genuine Generalizability:** The calibrated Brier score on the untouched test set (`0.071610`) closely matches the validation split (`0.071068`), proving that Platt scaling generalizes without overfitting.
+2. **Discrimination Preserved:** ROC-AUC and PR-AUC are identical before and after calibration because sigmoid transformation is strictly monotonic.
+3. **Artifacts:** Detailed results in `reports/phase4/test_calibration_results.json` and reliability plot in `reports/phase4/test_calibration_curve.png`.
 
 ---
 
@@ -213,27 +230,79 @@ The reason code engine parses top positive SHAP attributions into **Adverse Fact
 
 ---
 
-## 9. Business Decision Engine
+## 9. Business Decision Policy & Threshold Analysis
 
-The `DecisionPolicy` (`illustrative_policy_v1`) transforms calibrated default probability into standard operational tiers:
+The `DecisionPolicy` ([DecisionPolicy](file:///Users/sanjay/Desktop/credit-risk-engine/src/decision.py)) converts calibrated default probability into standard operational tiers using illustrative thresholds:
 
-| Calibrated PD Range | Risk Tier | Decision Action | Operational Treatment |
-|---|---|---|---|
-| $\text{PD} < 10.0\%$ | `LOW` | `APPROVE` | Standard automated loan origination and prime rate assignment. |
-| $10.0\% \le \text{PD} < 20.0\%$ | `MEDIUM` | `MANUAL_REVIEW` | Routed to credit underwriting officer; secondary document verification required. |
-| $\text{PD} \ge 20.0\%$ | `HIGH` | `REJECT` | Exceeds portfolio risk appetite; automated adverse action notice issued with top risk factors. |
+| Calibrated PD Range | Risk Tier | Decision Action | Operational Treatment | Portfolio Share (Val) | Empirical Default Rate |
+|---|---|---|---|---:|---:|
+| $\text{PD} < 10.0\%$ | `LOW` | `APPROVE` | Standard automated loan origination. | **73.51%** | **5.39%** |
+| $10.0\% \le \text{PD} < 20.0\%$ | `MEDIUM` | `MANUAL_REVIEW` | Routed to underwriter; secondary document check. | **21.99%** | **13.45%** |
+| $\text{PD} \ge 20.0\%$ | `HIGH` | `REJECT` | Exceeds risk appetite; automated adverse action notice. | **4.49%** | **25.63%** |
+
+```bash
+PYTHONPATH=. python -m scripts.analyze_thresholds
+```
+
+*Trade-Off Analysis (Evaluated on Validation Split):*
+- **Strict Default Monotonicity:** Observed cohort default rates scale monotonically across tiers (5.39% $\to$ 13.45% $\to$ 25.63%).
+- **Operational Value of Manual Review:** The 21.99% band isolates borderline applicants where underwriting intervention can prevent false rejections.
+- **Artifacts:** Full sweep data in `reports/phase4/threshold_analysis.json` and tradeoff visualization in `reports/phase4/threshold_tradeoffs.png`. Full documentation in [docs/decision_policy.md](file:///Users/sanjay/Desktop/credit-risk-engine/docs/decision_policy.md).
 
 ---
 
-## 10. API Specification & Endpoints
+## 10. Model Robustness & Error Analysis
+
+A comprehensive diagnostic on the validation data answered: *"Where does the model make mistakes?"*
+
+```bash
+PYTHONPATH=. python -m scripts.analyze_errors
+```
+
+| Quadrant | Applicants | Share | Primary Characteristics & Diagnostic Drivers |
+|---|---:|---:|---|
+| **True Negatives (TN)** | 32,082 | 69.55% | Performing loans; stable employment (7.94 yrs), established contacts (-1,084 days). |
+| **False Negatives (FN)** | 1,828 | 3.96% | Missed defaults; origination profiles appear stable on paper (mean employment 6.96 yrs). Defaults driven by **unobserved post-origination life shocks** (unemployment, health crises). |
+| **False Positives (FP)** | 10,321 | 22.38% | False alarms; elevated statistical risk markers (short employment 3.44 yrs, recent phone changes). Good borrowers with unmeasured compensating buffers. Routed to `MANUAL_REVIEW`. |
+| **True Positives (TP)** | 1,896 | 4.11% | Correctly identified defaults; high debt burden, short tenure (3.32 yrs). |
+
+*Artifacts:* Detailed diagnostics in `reports/phase4/error_analysis.json` and density distributions in `reports/phase4/error_analysis_distributions.png`. Full writeup in [docs/error_analysis.md](file:///Users/sanjay/Desktop/credit-risk-engine/docs/error_analysis.md).
+
+---
+
+## 11. Production Drift Monitoring (PSI)
+
+The `src/monitoring.py` module implements lightweight distribution drift detection using the **Population Stability Index (PSI)**:
+
+$$\text{PSI} = \sum_{i=1}^k (A_i - E_i) \times \ln\left(\frac{A_i}{E_i}\right)$$
+
+### Documented Industry Heuristics:
+- $\text{PSI} < 0.10 \to$ `"stable"` (minimal or no distribution shift)
+- $0.10 \le \text{PSI} < 0.20 \to$ `"moderate_shift"` (moderate shift; monitoring recommended)
+- $\text{PSI} \ge 0.20 \to$ `"significant_shift"` (substantial shift; investigation recommended)
+
+> [!NOTE]
+> **Drift Taxonomy Decoupling:**
+> 1. **Data Drift ($P(X)$):** Input covariate shifts; measurable on unlabeled incoming batches.
+> 2. **Prediction Drift ($P(\hat{Y}|X)$):** Output score shifts; measurable on unlabeled incoming batches.
+> 3. **Performance Drift ($P(Y|\hat{Y})$):** Deterioration in accuracy/AUC; **strictly requires future observed loan performance**.
+
+```bash
+PYTHONPATH=. python -m scripts.run_monitoring_demo
+```
+- **Validation vs Untouched Test Baseline:** Prediction Drift $\text{PSI} = \mathbf{0.0002}$ (`stable`).
+- **Simulated Economic Stress Batch (-25% income, +30% credit):** Prediction Drift $\text{PSI} = \mathbf{0.5904}$ (`significant_shift`, successfully alerting operators).
+- *Artifacts:* `reports/phase4/drift_monitoring_summary.json`.
+
+---
+
+## 12. API Specification & Endpoints
 
 ### 1. `GET /health`
-Verifies service status, loaded model versions, and calibrator readiness.
+Liveness check.
 ```json
 {
-  "status": "healthy",
-  "model_version": "xgboost_calibrated_v1",
-  "policy_version": "illustrative_policy_v1"
+  "status": "ok"
 }
 ```
 
@@ -244,54 +313,58 @@ Returns three authentic applicant profiles extracted directly from `application_
 - `high_risk` (Row 16): Commercial associate, high credit-to-income $\to$ **REJECT** (PD ~24.22%)
 
 ### 3. `POST /assess`
-Performs end-to-end evaluation for an applicant payload.
+Performs end-to-end risk evaluation, returning calibrated PD, risk tier, decision, reason codes, and model/policy versions.
 
 #### Sample Request:
 ```json
 {
-  "applicant": {
-    "AMT_INCOME_TOTAL": 202500.0,
-    "AMT_CREDIT": 406597.5,
-    "AMT_ANNUITY": 24700.5,
-    "AMT_GOODS_PRICE": 351000.0,
-    "NAME_CONTRACT_TYPE": "Cash loans",
-    "NAME_INCOME_TYPE": "Working",
-    "OCCUPATION_TYPE": "Laborers",
-    "ORGANIZATION_TYPE": "Business Entity Type 3",
-    "DAYS_EMPLOYED": -637.0,
-    "CNT_CHILDREN": 0,
-    "CNT_FAM_MEMBERS": 1.0,
-    "FLAG_OWN_CAR": "N",
-    "FLAG_OWN_REALTY": "Y",
-    "NAME_HOUSING_TYPE": "House / apartment",
-    "DAYS_LAST_PHONE_CHANGE": -1134.0
-  }
+  "AMT_INCOME_TOTAL": 202500.0,
+  "AMT_CREDIT": 406597.5,
+  "AMT_ANNUITY": 24700.5,
+  "AMT_GOODS_PRICE": 351000.0,
+  "NAME_CONTRACT_TYPE": "Cash loans",
+  "NAME_INCOME_TYPE": "Working",
+  "OCCUPATION_TYPE": "Laborers",
+  "ORGANIZATION_TYPE": "Business Entity Type 3",
+  "DAYS_EMPLOYED": -637.0,
+  "CNT_CHILDREN": 0,
+  "CNT_FAM_MEMBERS": 1.0,
+  "FLAG_OWN_CAR": "N",
+  "FLAG_OWN_REALTY": "Y",
+  "NAME_HOUSING_TYPE": "House / apartment",
+  "DAYS_LAST_PHONE_CHANGE": -1134.0
 }
 ```
 
 #### Sample Response:
 ```json
 {
-  "calibrated_pd": 0.1543,
-  "raw_prediction": 0.6587,
+  "model_version": "xgboost_calibrated_v1",
+  "raw_probability": 0.6587,
+  "pd": 0.1543,
   "risk_category": "MEDIUM",
   "decision": "MANUAL_REVIEW",
-  "model_version": "xgboost_calibrated_v1",
-  "policy_version": "illustrative_policy_v1",
-  "risk_factors": [
-    "High goods-to-credit ratio contributed to higher predicted risk",
-    "Short employment duration contributed to higher predicted risk"
+  "reason_codes": [
+    {
+      "feature": "goods_to_credit",
+      "direction": "increases_risk",
+      "shap_value": 0.184,
+      "reason": "High goods-to-credit ratio contributed to higher predicted risk"
+    }
   ],
-  "protective_factors": [
-    "Older age since last phone update reduced predicted risk",
-    "Favorable contract structure reduced predicted risk"
-  ]
+  "policy": {
+    "policy_version": "illustrative_policy_v1",
+    "thresholds": {
+      "approve_threshold": 0.10,
+      "review_threshold": 0.20
+    }
+  }
 }
 ```
 
 ---
 
-## 11. Interactive Dashboard (Frontend)
+## 13. Interactive Dashboard (Frontend)
 
 The frontend is built with React 19, Vite, and custom CSS:
 - **Authentic Profile Buttons:** One-click preloading of authentic dataset profiles.
@@ -302,7 +375,7 @@ The frontend is built with React 19, Vite, and custom CSS:
 
 ---
 
-## 12. Repository Structure & Documentation Matrix
+## 14. Repository Structure & Documentation Matrix
 
 ```text
 credit-risk-engine/
@@ -328,14 +401,24 @@ credit-risk-engine/
 │   ├── explain.py            # TreeSHAP explainer & attribution generation
 │   ├── reason_codes.py       # Non-causal reason code generator
 │   ├── decision.py           # DecisionPolicy governance & risk band categorization
-│   └── predict.py            # Unified assess_applicant() inference coordinator
-├── models/                   # Serialized Pipeline Artifacts
+│   ├── predict.py            # Unified assess_applicant() inference coordinator
+│   └── monitoring.py         # PSI calculation, prediction drift, and feature drift utilities
+├── scripts/                  # Phase 4 Validation & Monitoring Scripts
+│   ├── evaluate_test_calibration.py # Untouched test-set calibration evaluation
+│   ├── analyze_thresholds.py        # Validation threshold & operational tradeoff sweep
+│   ├── analyze_errors.py            # Robustness & error quadrant analysis
+│   └── run_monitoring_demo.py       # Baseline vs stressed drift monitoring execution
+├── models/                   # Serialized Pipeline Artifacts & Metadata
 │   ├── baseline/             # Baseline Logistic Regression (.joblib)
 │   ├── candidate/            # Candidate XGBoost model & preprocessor (.joblib)
 │   ├── platt_calibrator.joblib
 │   ├── calibrated_xgboost_predictor.joblib
-│   └── model_metadata.json   # Full experiment tracking & metadata log
-├── tests/                    # Automated Test Suite (38 Tests)
+│   └── model_metadata.json   # Full experiment tracking & versioned metadata log
+├── reports/                  # Evaluation Artifacts & Visualization Curves
+│   ├── phase1/               # Train/val/test ROC, PR, and probability plots
+│   ├── phase2a/              # Calibration curve and SHAP summary plots
+│   └── phase4/               # Test calibration curve, threshold tradeoffs, error plots
+├── tests/                    # Automated Test Suite (51 Tests)
 │   ├── test_validation.py    # Schema & column validation tests
 │   ├── test_preprocessing.py # Preprocessor tests
 │   ├── test_features.py      # Feature engineering tests
@@ -345,14 +428,18 @@ credit-risk-engine/
 │   ├── test_decision.py      # DecisionPolicy threshold tests
 │   ├── test_reason_codes.py  # Reason code non-causality tests
 │   ├── test_predict.py       # End-to-end assess_applicant() tests
-│   └── test_api.py           # FastAPI integration tests
+│   ├── test_api.py           # FastAPI integration tests
+│   ├── test_monitoring.py    # PSI & drift monitoring unit tests
+│   └── test_phase4.py        # Phase 4 integration & governance tests
 ├── docs/                     # Technical Documentation Matrix
 │   ├── problem_definition.md # Problem formulation & target definitions
 │   ├── leakage_analysis.md   # Feature leakage audit & origination timeline rules
 │   ├── modeling_strategy.md  # Model selection rationale & architecture
-│   ├── calibration.md        # Platt scaling methodology & empirical Brier scores
+│   ├── calibration.md        # Platt scaling methodology & untouched test Brier scores
 │   ├── explainability.md     # TreeSHAP local/global explanation architecture
 │   ├── decision_engine.md    # Decision policy, separation of concerns & reason codes
+│   ├── decision_policy.md    # Threshold sweep tradeoffs & cost-sensitive analysis
+│   ├── error_analysis.md     # False positive/negative profiling & robustness findings
 │   └── api.md                # Comprehensive REST API reference
 ├── requirements.txt          # Core ML dependencies
 └── README.md                 # Project Overview & Architecture Guide
@@ -360,39 +447,39 @@ credit-risk-engine/
 
 ---
 
-## 13. Testing Suite
+## 15. Testing Suite
 
-The repository maintains an automated test suite with **38 passing tests** covering every tier of the stack:
+The repository maintains an automated test suite with **51 passing tests** covering every layer of the architecture:
 
 ```bash
 PYTHONPATH=. pytest -v
 ```
 
 ```text
-tests/test_api.py::test_health_endpoint PASSED                           [  2%]
-tests/test_api.py::test_presets_endpoint PASSED                          [  5%]
-tests/test_api.py::test_assess_with_preset_payload PASSED                [  7%]
-tests/test_api.py::test_assess_with_minimal_valid_payload PASSED         [ 10%]
-tests/test_api.py::test_assess_missing_required_field_raises_422 PASSED  [ 13%]
-tests/test_api.py::test_assess_invalid_type_raises_422 PASSED            [ 15%]
-tests/test_api.py::test_cors_headers_present PASSED                      [ 18%]
-tests/test_calibration.py::test_platt_calibration_improves_brier PASSED   [ 21%]
-tests/test_decision.py::test_decision_policy_thresholds PASSED           [ 47%]
-tests/test_explain.py::test_shap_attribution_dimensions PASSED           [ 52%]
-tests/test_features.py::test_domain_feature_generation PASSED            [ 55%]
-tests/test_predict.py::test_assess_applicant_end_to_end PASSED            [ 68%]
-tests/test_preprocessing.py::test_missing_value_imputation PASSED        [ 71%]
-tests/test_reason_codes.py::test_non_causal_reason_statements PASSED     [ 86%]
-tests/test_train.py::test_xgboost_candidate_training PASSED              [ 92%]
-tests/test_validation.py::test_raw_schema_conformance PASSED             [100%]
+tests/test_api.py (7 passed)
+tests/test_calibration.py (1 passed)
+tests/test_decision.py (10 passed)
+tests/test_explain.py (2 passed)
+tests/test_features.py (1 passed)
+tests/test_monitoring.py (8 passed)
+tests/test_phase4.py (5 passed)
+tests/test_predict.py (5 passed)
+tests/test_preprocessing.py (1 passed)
+tests/test_reason_codes.py (6 passed)
+tests/test_train.py (2 passed)
+tests/test_validation.py (3 passed)
 
-======================== 38 passed, 5 warnings in 1.93s ========================
+======================== 51 passed, 5 warnings in 3.42s ========================
 ```
 
 ---
 
-## 14. Disclaimer & Scope
+## 16. Disclaimers & Limitations
 
 > [!WARNING]
-> **Research & Portfolio Purpose:**  
-> This project is developed as an educational, portfolio-grade demonstration of machine learning engineering, calibrated risk modeling, and model explainability. It is **not** an authorized credit rating agency, CIBIL/Experian replacement, or production banking service. Decision policy thresholds (`0.10` and `0.20`) are illustrative assumptions for simulation purposes and do not constitute actual credit underwriting advice.
+> 1. **Public Proxy Dataset:** The Home Credit Default Risk dataset is a public proxy for loan origination data and does not represent real bank, CIBIL, or proprietary lender customer records.
+> 2. **Illustrative Decision Thresholds:** The decision thresholds (`0.10` and `0.20`) and cost ratios are illustrative project assumptions for demonstration. They do not constitute authorized underwriting rules or credit policy advice.
+> 3. **Methodological Calibration Scope:** Probability calibration generalizes effectively across static held-out data from the same period, but does not guarantee immunity against macroeconomic regime shifts.
+> 4. **Data Drift vs. Performance Drift:** Tracking Population Stability Index (PSI) flags input or output distribution shifts, but does not prove whether model accuracy has degraded.
+> 5. **Requirement for Ground Truth:** True performance drift monitoring strictly requires observing actual future loan outcomes (e.g. 12–24 month repayment history).
+> 6. **Portfolio / Research Prototype:** This repository is an educational demonstration of explainable credit risk modeling, calibrated probability estimation, and model governance, not a certified banking microservice.

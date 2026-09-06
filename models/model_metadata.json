@@ -1,5 +1,10 @@
 {
-  "phase": "Phase 1 - Core Credit Risk ML Engine",
+  "phase": "Phase 4 - Model Validation, Monitoring & Production Readiness",
+  "model_version": "xgboost_calibrated_v1",
+  "calibration_version": "platt_scaling_validation_v1",
+  "calibration_method": "sigmoid_platt_scaling",
+  "feature_pipeline_version": "phase1_features_v1",
+  "policy_version": "illustrative_policy_v1",
   "model_type": "xgboost",
   "target": "TARGET",
   "random_seed": 42,

@@ -1,0 +1,150 @@
+{
+  "evaluation_notes": "PSI thresholds of 0.10 and 0.20 are documented industry heuristics. Data and prediction drift can be tracked on unlabeled data, but performance drift requires future ground-truth default outcomes.",
+  "baseline_comparison_val_vs_test": {
+    "prediction_drift": {
+      "drift_type": "prediction_drift",
+      "metric": "PSI_and_location_shift",
+      "psi": 0.0002,
+      "status": "stable",
+      "interpretation": "Distribution is stable (PSI < 0.10); minimal or no shift detected.",
+      "reference_summary": {
+        "mean_pd": 0.0807,
+        "median_pd": 0.0652,
+        "count": 46127
+      },
+      "current_summary": {
+        "mean_pd": 0.0802,
+        "median_pd": 0.0646,
+        "count": 46127
+      },
+      "location_shift": {
+        "mean_delta": -0.0005,
+        "median_delta": -0.0006
+      }
+    },
+    "feature_drift": {
+      "drift_type": "data_drift",
+      "features_evaluated": 8,
+      "flagged_features": [],
+      "results": {
+        "AMT_INCOME_TOTAL": {
+          "psi": 0.0006,
+          "status": "stable",
+          "interpretation": "Distribution is stable (PSI < 0.10); minimal or no shift detected."
+        },
+        "AMT_CREDIT": {
+          "psi": 0.0006,
+          "status": "stable",
+          "interpretation": "Distribution is stable (PSI < 0.10); minimal or no shift detected."
+        },
+        "AMT_ANNUITY": {
+          "psi": 0.0005,
+          "status": "stable",
+          "interpretation": "Distribution is stable (PSI < 0.10); minimal or no shift detected."
+        },
+        "AMT_GOODS_PRICE": {
+          "psi": 0.0005,
+          "status": "stable",
+          "interpretation": "Distribution is stable (PSI < 0.10); minimal or no shift detected."
+        },
+        "credit_to_income": {
+          "psi": 0.0003,
+          "status": "stable",
+          "interpretation": "Distribution is stable (PSI < 0.10); minimal or no shift detected."
+        },
+        "annuity_to_income": {
+          "psi": 0.0003,
+          "status": "stable",
+          "interpretation": "Distribution is stable (PSI < 0.10); minimal or no shift detected."
+        },
+        "employment_years": {
+          "psi": 0.0005,
+          "status": "stable",
+          "interpretation": "Distribution is stable (PSI < 0.10); minimal or no shift detected."
+        },
+        "DAYS_LAST_PHONE_CHANGE": {
+          "psi": 0.001,
+          "status": "stable",
+          "interpretation": "Distribution is stable (PSI < 0.10); minimal or no shift detected."
+        }
+      }
+    }
+  },
+  "simulated_stress_scenario": {
+    "scenario_description": "Incoming batch with 25% lower income, 30% higher credit requested, and 50% shorter job tenure.",
+    "prediction_drift": {
+      "drift_type": "prediction_drift",
+      "metric": "PSI_and_location_shift",
+      "psi": 0.5904,
+      "status": "significant_shift",
+      "interpretation": "Significant distribution shift (PSI >= 0.20); investigation recommended.",
+      "reference_summary": {
+        "mean_pd": 0.0807,
+        "median_pd": 0.0652,
+        "count": 46127
+      },
+      "current_summary": {
+        "mean_pd": 0.1238,
+        "median_pd": 0.1094,
+        "count": 5000
+      },
+      "location_shift": {
+        "mean_delta": 0.043,
+        "median_delta": 0.0441
+      }
+    },
+    "feature_drift": {
+      "drift_type": "data_drift",
+      "features_evaluated": 8,
+      "flagged_features": [
+        "AMT_INCOME_TOTAL",
+        "AMT_CREDIT",
+        "credit_to_income",
+        "annuity_to_income",
+        "employment_years"
+      ],
+      "results": {
+        "AMT_INCOME_TOTAL": {
+          "psi": 0.6268,
+          "status": "significant_shift",
+          "interpretation": "Significant distribution shift (PSI >= 0.20); investigation recommended."
+        },
+        "AMT_CREDIT": {
+          "psi": 0.2347,
+          "status": "significant_shift",
+          "interpretation": "Significant distribution shift (PSI >= 0.20); investigation recommended."
+        },
+        "AMT_ANNUITY": {
+          "psi": 0.0007,
+          "status": "stable",
+          "interpretation": "Distribution is stable (PSI < 0.10); minimal or no shift detected."
+        },
+        "AMT_GOODS_PRICE": {
+          "psi": 0.0013,
+          "status": "stable",
+          "interpretation": "Distribution is stable (PSI < 0.10); minimal or no shift detected."
+        },
+        "credit_to_income": {
+          "psi": 0.5754,
+          "status": "significant_shift",
+          "interpretation": "Significant distribution shift (PSI >= 0.20); investigation recommended."
+        },
+        "annuity_to_income": {
+          "psi": 0.3032,
+          "status": "significant_shift",
+          "interpretation": "Significant distribution shift (PSI >= 0.20); investigation recommended."
+        },
+        "employment_years": {
+          "psi": 0.7444,
+          "status": "significant_shift",
+          "interpretation": "Significant distribution shift (PSI >= 0.20); investigation recommended."
+        },
+        "DAYS_LAST_PHONE_CHANGE": {
+          "psi": 0.0002,
+          "status": "stable",
+          "interpretation": "Distribution is stable (PSI < 0.10); minimal or no shift detected."
+        }
+      }
+    }
+  }
+}
