@@ -116,6 +116,7 @@ class PolicyInfo(BaseModel):
 class AssessmentResponse(BaseModel):
     """Structured decision engine output."""
 
+    assessment_id: str | None = Field(default=None, description="Unique audit identifier for the assessment")
     model_version: str
     raw_probability: float
     pd: float
@@ -123,3 +124,59 @@ class AssessmentResponse(BaseModel):
     decision: str
     reason_codes: list[ReasonCodeItem]
     policy: PolicyInfo
+
+
+class AssessmentHistoryItem(BaseModel):
+    """Summarized assessment audit item for ledger listing."""
+
+    assessment_id: str
+    created_at: str | None = None
+    raw_probability: float
+    calibrated_pd: float
+    risk_category: str
+    decision: str
+    model_version: str
+    policy_version: str
+
+
+class AssessmentHistoryResponse(BaseModel):
+    """Paginated list of historical credit assessments."""
+
+    items: list[AssessmentHistoryItem]
+    total_count: int
+    limit: int
+    offset: int
+
+
+class AssessmentDetailResponse(BaseModel):
+    """Complete historical assessment audit record including input snapshot and reason codes."""
+
+    id: int
+    assessment_id: str
+    created_at: str | None = None
+    applicant_data: dict[str, Any]
+    raw_probability: float
+    calibrated_pd: float
+    risk_category: str
+    decision: str
+    reason_codes: list[dict[str, Any]]
+    model_version: str
+    calibration_version: str
+    feature_pipeline_version: str
+    policy_version: str
+
+
+class BatchAssessmentRequest(BaseModel):
+    """Batch assessment request containing up to 100 applicants."""
+
+    applicants: list[ApplicantRequest] = Field(..., min_length=1, max_length=100)
+
+
+class BatchAssessmentResponse(BaseModel):
+    """Summary and itemized results of batch assessment."""
+
+    total_requested: int
+    total_successful: int
+    total_failed: int = 0
+    assessments: list[AssessmentResponse]
+    summary: dict[str, Any]

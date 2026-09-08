@@ -1,0 +1,131 @@
+{
+  "reference_group": "35-49",
+  "subgroup_metrics": {
+    "25-34": {
+      "count": 10841,
+      "share_of_population": 0.235,
+      "mean_calibrated_pd": 0.1001,
+      "actual_default_rate": 0.1065,
+      "approve_count": 6467,
+      "approve_rate": 0.5965,
+      "review_count": 3492,
+      "review_rate": 0.3221,
+      "reject_count": 882,
+      "reject_rate": 0.0814,
+      "fpr_rejected": 0.0659,
+      "fpr_flagged": 0.3737,
+      "fnr_approved": 0.3472
+    },
+    "35-49": {
+      "count": 17886,
+      "share_of_population": 0.3878,
+      "mean_calibrated_pd": 0.0812,
+      "actual_default_rate": 0.0823,
+      "approve_count": 12971,
+      "approve_rate": 0.7252,
+      "review_count": 4161,
+      "review_rate": 0.2326,
+      "reject_count": 754,
+      "reject_rate": 0.0422,
+      "fpr_rejected": 0.0341,
+      "fpr_flagged": 0.2544,
+      "fnr_approved": 0.4973
+    },
+    "50-64": {
+      "count": 14334,
+      "share_of_population": 0.3108,
+      "mean_calibrated_pd": 0.0635,
+      "actual_default_rate": 0.0582,
+      "approve_count": 12405,
+      "approve_rate": 0.8654,
+      "review_count": 1700,
+      "review_rate": 0.1186,
+      "reject_count": 229,
+      "reject_rate": 0.016,
+      "fpr_rejected": 0.0137,
+      "fpr_flagged": 0.1252,
+      "fnr_approved": 0.7134
+    },
+    "65+": {
+      "count": 1189,
+      "share_of_population": 0.0258,
+      "mean_calibrated_pd": 0.0465,
+      "actual_default_rate": 0.0336,
+      "approve_count": 1168,
+      "approve_rate": 0.9823,
+      "review_count": 19,
+      "review_rate": 0.016,
+      "reject_count": 2,
+      "reject_rate": 0.0017,
+      "fpr_rejected": 0.0009,
+      "fpr_flagged": 0.0174,
+      "fnr_approved": 0.975
+    },
+    "< 25": {
+      "count": 1877,
+      "share_of_population": 0.0407,
+      "mean_calibrated_pd": 0.1171,
+      "actual_default_rate": 0.1188,
+      "approve_count": 899,
+      "approve_rate": 0.479,
+      "review_count": 773,
+      "review_rate": 0.4118,
+      "reject_count": 205,
+      "reject_rate": 0.1092,
+      "fpr_rejected": 0.0955,
+      "fpr_flagged": 0.4933,
+      "fnr_approved": 0.2735
+    }
+  },
+  "disparate_impact": {
+    "25-34": {
+      "reference_group": "35-49",
+      "group_approve_rate": 0.5965,
+      "reference_approve_rate": 0.7252,
+      "disparate_impact_ratio": 0.8225,
+      "four_fifths_rule_pass": true,
+      "relative_rejection_ratio": 1.9289,
+      "relative_pd_ratio": 1.2328
+    },
+    "35-49": {
+      "reference_group": "35-49",
+      "group_approve_rate": 0.7252,
+      "reference_approve_rate": 0.7252,
+      "disparate_impact_ratio": 1.0,
+      "four_fifths_rule_pass": true,
+      "relative_rejection_ratio": 1.0,
+      "relative_pd_ratio": 1.0
+    },
+    "50-64": {
+      "reference_group": "35-49",
+      "group_approve_rate": 0.8654,
+      "reference_approve_rate": 0.7252,
+      "disparate_impact_ratio": 1.1933,
+      "four_fifths_rule_pass": true,
+      "relative_rejection_ratio": 0.3791,
+      "relative_pd_ratio": 0.782
+    },
+    "65+": {
+      "reference_group": "35-49",
+      "group_approve_rate": 0.9823,
+      "reference_approve_rate": 0.7252,
+      "disparate_impact_ratio": 1.3545,
+      "four_fifths_rule_pass": true,
+      "relative_rejection_ratio": 0.0403,
+      "relative_pd_ratio": 0.5727
+    },
+    "< 25": {
+      "reference_group": "35-49",
+      "group_approve_rate": 0.479,
+      "reference_approve_rate": 0.7252,
+      "disparate_impact_ratio": 0.6605,
+      "four_fifths_rule_pass": false,
+      "relative_rejection_ratio": 2.5877,
+      "relative_pd_ratio": 1.4421
+    }
+  },
+  "adversely_impacted_groups_under_80pct_rule": [
+    "< 25"
+  ],
+  "fair_lending_disclaimer": "Diagnostic demographic analysis for model risk management. Does not constitute legal Fair Lending certification or ECOA compliance."
+}
