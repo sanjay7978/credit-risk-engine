@@ -582,68 +582,63 @@ credit-risk-engine/
 
 ---
 
-## 24. What Should NOT Be Changed
-
-To maintain stability, integrity, and test compliance, the following architectural decisions should remain frozen:
-1. **Core Principle: Prediction $\neq$ Calibration $\neq$ Explanation $\neq$ Decision:** Never allow SHAP attributions or raw probabilities to directly determine approve/reject decisions. Decisions must strictly flow through calibrated PD and policy thresholds.
-2. **Frozen Model Artifacts:** `models/candidate/xgboost_model.joblib` and `models/platt_calibrator.joblib` must not be retrained or refit using test data.
-3. **Leakage Boundary:** Never re-introduce `TARGET`, `SK_ID_CURR`, post-origination tables, or high-missing housing blocks into model features.
+## 24. What Shou3. **Leakage Boundary:** Never re-introduce `TARGET`, `SK_ID_CURR`, post-origination tables, or high-missing housing blocks into model features.
 4. **Non-Causal Language:** Maintain non-causal framing (*"contributed to higher predicted risk"*) in reason codes; never assert real-world causality.
-5. **No Heavy Infrastructure:** Avoid introducing Kubernetes, Airflow, Spark, or Kafka; keep the architecture lightweight and locally reproducible.
+5. **Decoupled Architecture:** ML engine operates independently of PostgreSQL database; audit persistence runs post-decision with HTTP 503 fail-safe protection.
 
 ---
 
-## 25. Recommended Next Phase
+## 25. Phase 5 Implementation Summary (Complete)
 
-### Next Phase Name
+### Phase 5 Name
 **Phase 5: Governance, Persistence & Application Audit Logging**
 
-### Objective
-Transition the engine from a stateless research/demo prototype to an auditable system with SQLite applicant evaluation persistence, structured model governance cards, and formal demographic subgroup parity testing.
-
-### Why It Is Needed
-1. In commercial lending, regulatory frameworks (e.g. Fair Lending, SR 11-7 model risk management) require an immutable audit trail of every loan application, the exact model version used, the calibrated PD computed, and the specific reason codes issued.
-2. An auditable database enables historical drift tracking against incoming production records.
-3. Quantifying disparate impact across proxy groups (e.g. age tiers) provides essential interview talking points on responsible AI.
-
-### Proposed Tasks:
-1. Implement a lightweight local SQLite database (`data/audit_log.db`) using Python's built-in `sqlite3` or SQLAlchemy.
-2. Automatically persist every `/assess` invocation (applicant attributes, calibrated PD, risk tier, decision, reason codes, timestamp).
-3. Add a `/history` or `/audit` endpoint in FastAPI to query recent decisions.
-4. Conduct formal demographic subgroup parity and disparate impact analysis across age brackets.
-5. Create a comprehensive Model Card document (`docs/model_card.md`).
-
-### What Should NOT Be Done Yet:
-- Do not migrate to external cloud databases (AWS RDS, PostgreSQL) or Kubernetes.
-- Do not introduce LLM wrappers or complicated distributed message queues.
+### Completed Deliverables:
+1. **Containerized PostgreSQL 16 & Docker Compose**:
+   - Deployed `postgres:16-alpine` on mapped host port `5433` (resolving conflict with native macOS PostgreSQL).
+   - Configured named persistent Docker volume (`postgres_data`) and connection management in `docker-compose.yml`.
+   - Tracked `.env.example` template with production-grade credential isolation.
+2. **SQLAlchemy 2.0 ORM & Alembic Migration Engine**:
+   - Implemented connection pooling with pre-ping validation in `backend/database.py`.
+   - Created `assessment_audit` schema in `backend/models.py` tracking UUID `assessment_id`, UTC `created_at`, JSONB `applicant_data` snapshot, `calibrated_pd`, `risk_category`, `decision`, JSONB `reason_codes`, and pipeline version identifiers.
+   - Initialized and applied database migrations via `alembic` (`0001_create_assessment_audit_table`).
+3. **Audit History & Batch Processing Endpoints**:
+   - `POST /assess`: Augmented with transaction-safe audit logging. In accordance with banking compliance requirements, if database persistence fails, an HTTP 503 is returned to prevent untracked credit decisions.
+   - `GET /history`: Paginated ledger retrieval with optional filtering by decision and risk category.
+   - `GET /history/{assessment_id}`: Full snapshot inspection endpoint including raw applicant inputs and TreeSHAP feature attributions.
+   - `POST /assess/batch`: High-throughput batch assessment endpoint (up to 100 applicants) with itemized audit records and cohort summary metrics.
+4. **Demographic Fairness & Disparate Impact Evaluation**:
+   - Implemented `src/fairness.py` computing subgroup approval rates, default rates, FPR, FNR, and EEOC 4/5ths (80%) selection ratios across age cohorts (`< 25`, `25–34`, `35–49`, `50–64`, `65+` derived from `DAYS_BIRTH`).
+   - Generated `reports/phase5/fairness_analysis.json` and `reports/phase5/fairness_analysis.md`.
+5. **Standardized Model Card**:
+   - Authored `docs/model_card.md` covering model architecture, intended uses, limitations, Platt calibration metrics, TreeSHAP non-causal reason codes, and fair lending disclaimers.
+6. **React 19 Audit History Dashboard**:
+   - Added interactive navigation tabs ("New Assessment" vs "Audit History Ledger") in `frontend/src/App.jsx`.
+   - Integrated full-record audit inspection modal and filter controls.
 
 ---
 
 ## 26. Future Roadmap
 
-### P0 — High Value / Core Priorities (Phase 5)
-- SQLite local audit persistence for all evaluated applications.
-- Demographic subgroup parity and disparate impact analysis on age brackets.
-- Standardized Model Card documentation (`docs/model_card.md`).
-- Multi-applicant batch scoring endpoint (`POST /assess/batch`).
+### P0 — High Value / Core Priorities (Phase 6)
+- Credit Scorecard representation (scaling calibrated PD to classic FICO-style 300–850 scores with Points to Double Odds).
+- Weight of Evidence (WOE) and Information Value (IV) logistic scorecard baseline comparison.
 
 ### P1 — Medium Value / Industrial Polish
-- Docker containerization (`Dockerfile` and `docker-compose.yml` for backend + frontend).
-- Credit Scorecard representation (converting calibrated PD to standard 300–850 credit scores with Points to Double the Odds).
-- Weight of Evidence (WOE) and Information Value (IV) benchmark analysis.
+- Automated CI/CD pipeline running test suite and Alembic migrations on pull request.
+- Prometheus / Grafana metrics exporter for real-time PSI and decision distribution tracking.
 
 ### P2 — Optional / Advanced Explorations
 - Champion/Challenger automated traffic routing.
-- MLflow experiment and artifact tracking.
-- Real-time Prometheus metrics exporter for PSI.
+- MLflow model registry and artifact versioning integration.
 
 ---
 
 ## 27. Interview Understanding
 
 ### The 2-Minute Elevator Pitch
-> *"I built an explainable credit risk decision engine for retail loan origination using the Home Credit dataset. Rather than treating credit risk as a generic classification problem, my architecture strictly enforces the separation of concerns: Prediction is not Calibration, which is not Explanation, which is not Decision.*  
-> *I built a leakage-safe feature pipeline with domain ratios, trained an XGBoost model, and applied Platt scaling on validation log-odds to convert raw ranking scores into true probabilities of default, achieving a 67.2% reduction in Brier score on the completely untouched test set. I integrated TreeSHAP to generate mathematically exact attributions, translating them into regulatory-compliant, non-causal reason codes. Finally, a cost-sensitive decision policy categorizes loans into Low, Medium, and High risk tiers, routing borderline applicants to manual underwriting. The entire system is productized with a FastAPI backend, a React 19 dashboard, automated Population Stability Index (PSI) drift monitoring, and an automated test suite of 51 passing tests."*
+> *"I built an explainable credit risk decision engine for retail loan origination using the Home Credit dataset. Rather than treating credit risk as a generic classification problem, my architecture strictly enforces the separation of concerns: Prediction is not Calibration, which is not Explanation, which is not Decision, which is not Persistence.*  
+> *I built a leakage-safe feature pipeline with domain ratios, trained an XGBoost model, and applied Platt scaling on validation log-odds to convert raw ranking scores into true probabilities of default, achieving a 67.2% reduction in Brier score on the completely untouched test set. I integrated TreeSHAP to generate mathematically exact attributions, translating them into regulatory-compliant, non-causal reason codes. Finally, a cost-sensitive decision policy categorizes loans into Low, Medium, and High risk tiers, routing borderline applicants to manual underwriting. The entire system is productized with a FastAPI backend, a React 19 dashboard, PostgreSQL audit persistence with Alembic migrations, demographic fairness analysis across age cohorts under the EEOC 80% rule, and an automated test suite of 67 passing tests."*
 
 ### 10 Critical Technical Decisions & Rationale
 1. **Decision Policy Separated from SHAP:** SHAP explains model internals; lending decisions must be governed by calibrated default probability and auditable policy thresholds.
@@ -651,19 +646,11 @@ Transition the engine from a stateless research/demo prototype to an auditable s
 3. **67.2% Test Brier Score Reduction:** Validated calibrator generalization on 46,127 untouched test rows without refitting.
 4. **Stratified 70/15/15 Splitting:** Ensured consistent 8.07% default representation across train, validation, and test partitions.
 5. **Non-Causal Phrasing in Reason Codes:** Avoided false causal claims; reason codes describe statistical model attribution, not physical causation.
-6. **Creation of 6 Domain Ratios:** `credit_to_income`, `annuity_to_income`, and `goods_to_credit` captured essential underwriting signals without temporal leakage.
-7. **Exclusion of External Sources & Secondary Tables:** Prevented target leakage and unverified timing assumptions from raw data.
-8. **Manual Review Band ($0.10 \le \text{PD} < 0.20$):** Mitigated binary reject trade-offs by providing an operational tier for underwriter review.
-9. **Decoupling Data Drift from Performance Drift:** Addressed the reality that model performance drift cannot be monitored without future ground-truth labels.
-10. **Zero Heavy Infrastructure:** Kept the stack locally runnable and lightweight without Docker or external databases.
-
-### Challenging Interviewer Questions & Answers
-- **Q: Why didn't you use an out-of-time (OOT) test split?**  
-  *A: The public Home Credit dataset does not provide verified origination timestamps for applications. Imposing an artificial temporal split would have been fabricated. Stratified partitioning with a frozen seed ensured reproducibility.*
-- **Q: Why didn't you use SHAP values to directly decline loans?**  
-  *A: A borrower can have positive risk factors (e.g. recent phone change) while still having an exceptionally low overall calibrated PD (e.g. 3%), easily qualifying for a prime loan. Decisions must depend on aggregate risk, not isolated feature penalties.*
-- **Q: Why did ROC-AUC not change after Platt calibration?**  
-  *A: Platt scaling uses a monotonic sigmoid transformation on log-odds. Because monotonicity strictly preserves rank ordering, ROC-AUC and PR-AUC remain identical while probability reliability (Brier score) improves drastically.*
+6. **PostgreSQL Audit Ledger via Docker & Alembic:** Persisted every evaluated application with full applicant snapshots, TreeSHAP attributions, and version tracking.
+7. **HTTP 503 Fail-Safe Policy:** If audit logging fails, the system refuses to issue untracked loan decisions, enforcing regulatory compliance.
+8. **Exclusion of Protected Demographics from Features:** Direct demographic fields (`DAYS_BIRTH`, gender) are excluded from production features while evaluated diagnostically for disparate impact.
+9. **Demographic Subgroup Analysis on Age:** Discovered 0.660 selection ratio for younger applicants (<25), mirroring historical default risk (11.88%) and justifying a specialized manual review queue.
+10. **Comprehensive Test Suite (67 Tests):** Zero test regressions across database, API, ML inference, calibration, SHAP, and fairness modules.
 
 ---
 
@@ -671,13 +658,14 @@ Transition the engine from a stateless research/demo prototype to an auditable s
 
 The following bullet points are empirically verified and ready for professional use:
 
-- *Architected an explainable credit risk decision engine predicting loan default probability (PD) using XGBoost and TreeSHAP across 307,000+ loan applications.*
+- *Architected an explainable credit risk decision engine predicting loan default probability (PD) using XGBoost, Platt calibration, and TreeSHAP across 307,000+ loan applications.*
 - *Implemented Platt probability calibration on validation log-odds, achieving a **67.2% reduction in Brier score** (from 0.2186 to 0.0716) on a completely untouched test set of 46,127 applications while maintaining 0.6813 ROC-AUC.*
 - *Designed an auditable business decision policy establishing risk bands (Low < 10%, Medium 10–20%, High >= 20%) with monotonic empirical default escalation (5.39% $\to$ 13.45% $\to$ 25.63%).*
 - *Integrated TreeSHAP local attributions to generate regulatory-compliant, non-causal reason codes for adverse action and protective disclosures.*
 - *Productized an asynchronous FastAPI REST service and interactive React 19 dashboard, supporting authentic dataset presets and automated schema validation.*
-- *Engineered a production drift monitoring module utilizing Population Stability Index (PSI) to detect covariate shift and prediction probability distribution drift.*
-- *Authored a comprehensive test suite of 51 automated unit and integration tests covering preprocessing, calibration, SHAP, policy rules, and API endpoints.*
+- *Engineered an immutable PostgreSQL audit ledger managed via Alembic and Docker Compose, recording applicant snapshots, decision outcomes, and model versioning with 503 fail-safe enforcement.*
+- *Conducted demographic fairness and disparate impact evaluation across age cohorts under the EEOC 80% rule, documenting empirical selection ratios and governance protocols in a standardized Model Card.*
+- *Authored a comprehensive test suite of 67 automated unit and integration tests covering preprocessing, calibration, SHAP, policy rules, database persistence, history APIs, and demographic fairness.*
 
 ---
 
@@ -692,18 +680,20 @@ The following bullet points are empirically verified and ready for professional 
 - **Calibration:** Sigmoid / Platt scaling fit on validation split; Test Brier Score: **0.071610** (67.2% error reduction).
 - **SHAP:** TreeSHAP (`shap.TreeExplainer`) generating exact local attributions and non-causal reason codes.
 - **Risk Policy:** 3-Tier Policy (`illustrative_policy_v1`): `PD < 0.10` $\to$ APPROVE (5.39% default rate); `0.10 <= PD < 0.20` $\to$ MANUAL_REVIEW (13.45% default rate); `PD >= 0.20` $\to$ REJECT (25.63% default rate).
-- **Fairness:** Proxy attributes (`CODE_GENDER`, `DAYS_BIRTH`, etc.) excluded from feature set; formal parity metrics not implemented.
+- **Fairness:** Implemented in `src/fairness.py` & `scripts/run_fairness_analysis.py`; evaluated on age cohorts (<25, 25-34, 35-49, 50-64, 65+); documented in `reports/phase5/fairness_analysis.md`.
+- **Governance:** Comprehensive Model Card published in `docs/model_card.md` covering MRM principles.
 - **Robustness:** Evaluated on 46,127 untouched test rows; error profiling conducted across FN and FP quadrants; monotonic tier escalation verified.
-- **Backend:** FastAPI 0.115+ (`GET /health`, `GET /presets`, `POST /assess`) with Pydantic v2 validation.
-- **Frontend:** React 19 + Vite 8 interactive single-page application with authentic applicant presets and TreeSHAP charts.
-- **Database:** None (stateless in-memory execution).
+- **Backend:** FastAPI 0.115+ (`GET /health`, `GET /presets`, `POST /assess`, `GET /history`, `GET /history/{id}`, `POST /assess/batch`) with Pydantic v2 validation.
+- **Frontend:** React 19 + Vite 8 interactive single-page application with authentic applicant presets, TreeSHAP charts, and Audit History Ledger with detail inspection modal.
+- **Database:** PostgreSQL 16 Alpine via Docker Compose (host port 5433) with persistent volume; SQLAlchemy 2.0 ORM; Alembic migration tracking.
 - **Monitoring:** Implemented in `src/monitoring.py` via Population Stability Index (PSI); baseline validation vs test PSI: `0.0002` (stable); stressed batch PSI: `0.5904`.
-- **Deployment:** Local dev servers (Uvicorn port 8000, Vite port 5173); no Docker or cloud hosting yet.
-- **Current Phase:** **Phase 4 Complete** (51/51 automated tests passing).
-- **Next Recommended Phase:** **Phase 5: Governance, Persistence & Application Audit Logging** (Local SQLite persistence, model cards, and age-bracket fairness testing).
+- **Test Suite:** **67/67 automated tests passing** (100% pass rate).
+- **Current Phase:** **Phase 5 COMPLETE**.
+- **Next Recommended Phase:** **Phase 6: Scorecard Scaling, Benchmarks & Production Readiness**.
 
 ---
 
 ## 30. Source of Truth
 
-> **This document describes the repository as it exists at the time of generation (Commit `1833cb5`, September 2026). When future changes are made, this document should be updated.**
+> **This document describes the repository as it exists at the time of generation (Phase 5 Complete, September 2026). When future changes are made, this document should be updated.**
+

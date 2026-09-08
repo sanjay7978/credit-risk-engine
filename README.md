@@ -3,23 +3,26 @@
 <p align="center">
   <img src="https://img.shields.io/badge/python-3.14%2B-blue?logo=python" alt="Python" />
   <img src="https://img.shields.io/badge/FastAPI-0.115%2B-009688?logo=fastapi" alt="FastAPI" />
+  <img src="https://img.shields.io/badge/PostgreSQL-16-336791?logo=postgresql" alt="PostgreSQL" />
+  <img src="https://img.shields.io/badge/Docker-Compose-2496ED?logo=docker" alt="Docker" />
   <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react" alt="React" />
   <img src="https://img.shields.io/badge/XGBoost-3.4%2B-eb5424" alt="XGBoost" />
   <img src="https://img.shields.io/badge/SHAP-TreeSHAP-ff69b4" alt="SHAP" />
-  <img src="https://img.shields.io/badge/tests-51%2F51%20passing-brightgreen" alt="Tests" />
+  <img src="https://img.shields.io/badge/tests-67%2F67%20passing-brightgreen" alt="Tests" />
   <img src="https://img.shields.io/badge/license-MIT-lightgrey" alt="License" />
 </p>
 
-An end-to-end, production-grade AI/ML system for estimating **Probability of Default (PD)** at loan origination, calibrating risk probabilities, explaining individual predictions with TreeSHAP, converting risk estimates into transparent lending decisions, and monitoring distribution drift in production.
+An end-to-end, production-grade AI/ML system for estimating **Probability of Default (PD)** at loan origination, calibrating risk probabilities, explaining individual predictions with TreeSHAP, converting risk estimates into transparent lending decisions, logging immutable application audits to PostgreSQL, and monitoring distribution drift in production.
 
 > [!NOTE]
-> **Project Status:** **Phase 1, Phase 2, Phase 3, and Phase 4 Complete**  
-> **Backend:** FastAPI REST service with automated schema validation and missing-value delegation  
-> **Frontend:** React + Vite interactive assessment dashboard with authentic dataset presets  
-> **Validation & Monitoring:** Untouched test calibration, validation threshold analysis, error profiling, and PSI drift monitoring (`src/monitoring.py`)  
-> **Test Coverage:** 51 passing unit and integration tests covering the entire pipeline  
-> **Dataset:** Home Credit Default Risk (public origination data)  
-> **Scope:** High-rigor portfolio MVP demonstrating industrial ML engineering, calibrated risk modeling, and model governance.
+> **Project Status:** **Phase 1, Phase 2, Phase 3, Phase 4, and Phase 5 Complete**  
+> **Backend:** FastAPI REST service with automated schema validation, audit persistence, history APIs, and batch processing  
+> **Database:** PostgreSQL 16 Alpine containerized via Docker Compose with SQLAlchemy 2.0 ORM and Alembic migrations  
+> **Frontend:** React + Vite interactive assessment dashboard with authentic presets and Audit History Ledger with detail inspection  
+> **Governance:** Standardized Model Card (`docs/model_card.md`) and demographic fairness evaluation across age cohorts under the EEOC 80% rule  
+> **Test Coverage:** **67/67 passing unit and integration tests** (100% pass rate)  
+> **Dataset:** Home Credit Default Risk (public origination benchmark)  
+> **Scope:** High-rigor portfolio project demonstrating industrial ML engineering, calibrated risk modeling, and enterprise model governance.
 
 ---
 
@@ -36,11 +39,12 @@ An end-to-end, production-grade AI/ML system for estimating **Probability of Def
 - [9. Business Decision Policy & Threshold Analysis](#9-business-decision-policy--threshold-analysis)
 - [10. Model Robustness & Error Analysis](#10-model-robustness--error-analysis)
 - [11. Production Drift Monitoring (PSI)](#11-production-drift-monitoring-psi)
-- [12. API Specification & Endpoints](#12-api-specification--endpoints)
-- [13. Interactive Dashboard (Frontend)](#13-interactive-dashboard-frontend)
-- [14. Repository Structure & Documentation Matrix](#14-repository-structure--documentation-matrix)
-- [15. Testing Suite](#15-testing-suite)
-- [16. Disclaimers & Limitations](#16-disclaimers--limitations)
+- [12. Governance, Persistence & Demographic Fairness (Phase 5)](#12-governance-persistence--demographic-fairness-phase-5)
+- [13. API Specification & Endpoints](#13-api-specification--endpoints)
+- [14. Interactive Dashboard (Frontend)](#14-interactive-dashboard-frontend)
+- [15. Repository Structure & Documentation Matrix](#15-repository-structure--documentation-matrix)
+- [16. Testing Suite](#16-testing-suite)
+- [17. Disclaimers & Limitations](#17-disclaimers--limitations)
 
 ---
 
@@ -113,6 +117,7 @@ flowchart TD
 
 ### Prerequisites
 - Python 3.10+ (tested on Python 3.14)
+- Docker & Docker Compose
 - Node.js 18+ and npm
 
 ### 1. Clone & Setup Python Virtual Environment
@@ -126,14 +131,23 @@ pip install -r requirements.txt
 pip install -r backend/requirements.txt
 ```
 
-### 2. Start FastAPI Backend
+### 2. Start PostgreSQL Database & Apply Migrations
+```bash
+# Start Docker PostgreSQL container (mapped to host port 5433)
+docker compose up -d
+
+# Run Alembic migrations to create assessment_audit table
+PYTHONPATH=. alembic upgrade head
+```
+
+### 3. Start FastAPI Backend
 ```bash
 PYTHONPATH=. uvicorn backend.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 * Interactive Swagger Docs: [http://127.0.0.1:8000/docs](http://127.0.0.1:8000/docs)
 * Health Check: [http://127.0.0.1:8000/health](http://127.0.0.1:8000/health)
 
-### 3. Start React Frontend Dashboard
+### 4. Start React Frontend Dashboard
 ```bash
 cd frontend
 npm install
@@ -141,11 +155,16 @@ npm run dev
 ```
 * Dashboard Application: [http://127.0.0.1:5173](http://127.0.0.1:5173)
 
-### 4. Run Full Automated Test Suite
+### 5. Run Full Automated Test Suite
 ```bash
 PYTHONPATH=. pytest -v
 ```
-*(51 passed across all unit, preprocessing, calibration, SHAP, policy, API, and monitoring tests)*
+*(67 passed across unit, preprocessing, calibration, SHAP, policy, database, API, fairness, and monitoring tests)*
+
+### 6. Run Demographic Fairness Evaluation
+```bash
+PYTHONPATH=. python -m scripts.run_fairness_analysis
+```
 
 ---
 
@@ -177,6 +196,15 @@ PYTHONPATH=. pytest -v
   - **Model Robustness & Error Profiling:** In-depth diagnosis of False Negatives (unobserved shocks) vs. False Positives (high statistical risk with unmeasured mitigants); confirmed strict default rate monotonicity across policy tiers (5.39% $\to$ 13.45% $\to$ 25.63%).
   - **Lightweight Drift Monitoring (`src/monitoring.py`):** Implemented Population Stability Index (PSI) with documented industry heuristics, tracking prediction drift and covariate shift.
   - **Test Suite Expansion:** Added unit and integration tests bringing total test coverage to **51/51 passing tests**.
+- [x] **Phase 5: Governance, Persistence & Application Audit Logging**
+  - **Containerized PostgreSQL 16 & Docker Compose:** Official `postgres:16-alpine` running on host port `5433` with persistent volume and `.env.example` configuration.
+  - **SQLAlchemy 2.0 & Alembic Migrations:** Database connection pool with pre-ping validation and version-controlled migration scripts for the `assessment_audit` schema.
+  - **Audit Logging with 503 Fail-Safe Policy:** Persists every evaluated application with full applicant input snapshots, calibrated PD, decisions, TreeSHAP reason codes, and model versions. Returns HTTP 503 if database persistence fails.
+  - **Audit History & Batch APIs:** Implemented paginated `GET /history`, full snapshot `GET /history/{assessment_id}`, and multi-applicant `POST /assess/batch`.
+  - **Demographic Fairness Analysis:** Evaluated disparate impact across age cohorts (`<25`, `25–34`, `35–49`, `50–64`, `65+`) under the EEOC 80% rule (`src/fairness.py`, `reports/phase5/fairness_analysis.md`).
+  - **Standardized Model Card:** Published comprehensive Model Risk Management card (`docs/model_card.md`).
+  - **React 19 Audit History Ledger:** Built interactive audit ledger table with decision filtering and detail inspection modal.
+  - **Test Suite Expansion:** Added 16 new automated tests, achieving **67/67 passing tests** (100% pass rate).
 
 ---
 
@@ -296,7 +324,35 @@ PYTHONPATH=. python -m scripts.run_monitoring_demo
 
 ---
 
-## 12. API Specification & Endpoints
+## 12. Governance, Persistence & Demographic Fairness (Phase 5)
+
+### 1. Immutable Audit Ledger (PostgreSQL & Alembic)
+To comply with Model Risk Management (SR 11-7) and lending compliance standards, every credit decision must be immutably recorded:
+- **Containerized Infrastructure:** PostgreSQL 16 Alpine containerized via Docker Compose, mapped to host port `5433` (avoiding local port conflicts) with a named volume `postgres_data`.
+- **SQLAlchemy 2.0 ORM:** Connection pool with pre-ping validation in `backend/database.py`.
+- **Alembic Migrations:** Version-tracked schema migrations creating the `assessment_audit` table.
+- **Fail-Safe Policy (HTTP 503):** If database persistence fails, `/assess` returns an HTTP 503 (`DatabaseServiceError`) rather than silently dropping audit logs, ensuring unrecorded loan decisions are never issued.
+
+### 2. Demographic Fairness & Disparate Impact Evaluation
+Demographic attributes (e.g. `DAYS_BIRTH`, gender) are strictly excluded from the production feature set to prevent direct disparate treatment. In Phase 5, an exploratory bias evaluation was performed across age brackets derived from `DAYS_BIRTH` on the validation split (N=46,127) under the EEOC 80% (Four-Fifths) selection rule:
+
+| Age Cohort | Share | Mean PD | Default Rate | Approval Rate | Selection Ratio | 80% Rule Status |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| **< 25** | 4.1% | 11.71% | 11.88% | 47.9% | **0.660** | ⚠️ Adverse Impact (< 0.80) |
+| **25–34** | 23.5% | 10.01% | 10.65% | 59.7% | **0.823** |  PASS |
+| **35–49** *(Ref)* | 38.8% | 8.12% | 8.23% | 72.5% | **1.000** |  Reference Cohort |
+| **50–64** | 31.1% | 6.35% | 5.82% | 86.5% | **1.193** |  PASS |
+| **65+** | 2.6% | 4.65% | 3.36% | 98.2% | **1.355** |  PASS |
+
+- *Governance Takeaway:* Lower approval rates for `< 25` applicants mirror authentic higher empirical default rates (11.88% vs. 8.07% population baseline). To mitigate adverse impact, lenders should establish a second-look underwriter review queue for younger applicants.
+- *Artifacts:* `reports/phase5/fairness_analysis.json` and `reports/phase5/fairness_analysis.md`.
+
+### 3. Standardized Model Card
+Comprehensive model governance documentation published in [`docs/model_card.md`](docs/model_card.md), detailing intended domain, operational limits, benchmark metrics, Platt calibration curves, TreeSHAP non-causal attribution caveats, and fair lending disclaimers.
+
+---
+
+## 13. API Specification & Endpoints
 
 ### 1. `GET /health`
 Liveness check.
@@ -307,13 +363,10 @@ Liveness check.
 ```
 
 ### 2. `GET /presets`
-Returns three authentic applicant profiles extracted directly from `application_train.csv`:
-- `low_risk` (Row 1): High income, stable public servant, moderate credit $\to$ **APPROVE** (PD ~4.45%)
-- `medium_risk` (Row 0): Laborer, moderate credit request $\to$ **MANUAL_REVIEW** (PD ~15.43%)
-- `high_risk` (Row 16): Commercial associate, high credit-to-income $\to$ **REJECT** (PD ~24.22%)
+Returns authentic applicant profiles extracted directly from `application_train.csv` (Low, Medium, High risk).
 
 ### 3. `POST /assess`
-Performs end-to-end risk evaluation, returning calibrated PD, risk tier, decision, reason codes, and model/policy versions.
+Performs end-to-end risk evaluation, persists the audit record to PostgreSQL, and returns calibrated PD, risk tier, decision, reason codes, and the unique `assessment_id`.
 
 #### Sample Request:
 ```json
@@ -339,17 +392,18 @@ Performs end-to-end risk evaluation, returning calibrated PD, risk tier, decisio
 #### Sample Response:
 ```json
 {
+  "assessment_id": "8975df35-0d63-4013-9136-864a7fb5fde9",
   "model_version": "xgboost_calibrated_v1",
-  "raw_probability": 0.6587,
-  "pd": 0.1543,
-  "risk_category": "MEDIUM",
-  "decision": "MANUAL_REVIEW",
+  "raw_probability": 0.3586,
+  "pd": 0.0445,
+  "risk_category": "LOW",
+  "decision": "APPROVE",
   "reason_codes": [
     {
-      "feature": "goods_to_credit",
-      "direction": "increases_risk",
-      "shap_value": 0.184,
-      "reason": "High goods-to-credit ratio contributed to higher predicted risk"
+      "feature": "AMT_GOODS_PRICE",
+      "direction": "decreases_risk",
+      "shap_value": -0.2997,
+      "reason": "The goods price of the loan contributed to lower predicted risk."
     }
   ],
   "policy": {
@@ -362,36 +416,57 @@ Performs end-to-end risk evaluation, returning calibrated PD, risk tier, decisio
 }
 ```
 
+### 4. `GET /history`
+Returns paginated historical assessments from PostgreSQL with optional filtering by `decision` and `risk_category`.
+- Query parameters: `limit` (default 20), `offset` (default 0), `decision`, `risk_category`.
+
+### 5. `GET /history/{assessment_id}`
+Returns complete audit snapshot for a single assessment including the input data payload and TreeSHAP reason codes.
+
+### 6. `POST /assess/batch`
+Evaluates up to 100 applicants in a single transaction, persists all records to PostgreSQL, and returns aggregate cohort metrics.
+
 ---
 
-## 13. Interactive Dashboard (Frontend)
+## 14. Interactive Dashboard (Frontend)
 
 The frontend is built with React 19, Vite, and custom CSS:
-- **Authentic Profile Buttons:** One-click preloading of authentic dataset profiles.
-- **Financial & Demographic Inputs:** Responsive form with step validation (`min="0" step="any"`).
-- **Executive Decision Banner:** Dynamic color-coded alerts (`APPROVE` in green, `MANUAL_REVIEW` in amber, `REJECT` in red).
-- **Probability Breakdown:** Side-by-side display of calibrated Probability of Default vs. raw model output.
-- **TreeSHAP Visualizer:** Dedicated factor panels breaking down adverse and protective features.
+- **New Assessment Tab:**
+  - One-click loading of authentic dataset profiles.
+  - Interactive multi-field applicant form with validation.
+  - Executive decision banner with risk category badge and unique `Audit ID`.
+  - Calibrated PD vs. raw score side-by-side display.
+  - TreeSHAP visualizer breaking down adverse and protective attribution factors.
+- **Audit History Ledger Tab:**
+  - Live table of historical loan assessments loaded from PostgreSQL.
+  - Filter by decision (`All`, `APPROVE`, `MANUAL_REVIEW`, `REJECT`) and instant refresh.
+  - Interactive "Inspect Record" modal displaying the applicant input snapshot, exact TreeSHAP attributions, and pipeline metadata.
 
 ---
 
-## 14. Repository Structure & Documentation Matrix
+## 15. Repository Structure & Documentation Matrix
 
 ```text
 credit-risk-engine/
+├── docker-compose.yml        # PostgreSQL 16 Alpine container configuration (port 5433)
+├── alembic.ini               # Alembic migration configuration
+├── alembic/                  # Database migration versions
+│   └── versions/             # Migration version scripts (assessment_audit table)
 ├── backend/                  # FastAPI Application Layer
-│   ├── main.py               # REST API endpoints (/health, /presets, /assess)
-│   ├── schemas.py            # Pydantic input/output schemas & missing-value delegation
+│   ├── main.py               # REST API (/health, /presets, /assess, /history, /assess/batch)
+│   ├── schemas.py            # Pydantic input/output, history, and batch schemas
+│   ├── database.py           # SQLAlchemy 2.0 engine, SessionLocal & get_db dependency
+│   ├── models.py             # AssessmentAudit ORM table model
 │   ├── presets.json          # Authentic dataset profiles from application_train.csv
-│   └── requirements.txt      # Backend dependencies (fastapi, uvicorn, httpx)
+│   └── requirements.txt      # Backend dependencies (fastapi, sqlalchemy, psycopg, alembic)
 ├── frontend/                 # Interactive Dashboard
 │   ├── src/
-│   │   ├── App.jsx           # Main assessment application & results dashboard
+│   │   ├── App.jsx           # Assessment form & Audit History Ledger with inspect modal
 │   │   ├── presets.js        # Authentic profiles client configuration
 │   │   └── index.css         # Modern styling & responsive grid design
 │   ├── index.html            # Single-page application entrypoint
 │   └── package.json          # Vite + React 19 dependencies
-├── src/                      # Core Machine Learning & Decision Engine
+├── src/                      # Core Machine Learning & Governance Engine
 │   ├── validation.py         # Schema checking & data integrity validation
 │   ├── features.py           # Feature engineering & leakage prevention
 │   ├── preprocessing.py      # Imputation, categorical encoding, scikit-learn transformers
@@ -402,12 +477,14 @@ credit-risk-engine/
 │   ├── reason_codes.py       # Non-causal reason code generator
 │   ├── decision.py           # DecisionPolicy governance & risk band categorization
 │   ├── predict.py            # Unified assess_applicant() inference coordinator
-│   └── monitoring.py         # PSI calculation, prediction drift, and feature drift utilities
-├── scripts/                  # Phase 4 Validation & Monitoring Scripts
+│   ├── monitoring.py         # PSI calculation, prediction drift, and feature drift utilities
+│   └── fairness.py           # Subgroup metrics, disparate impact & 80% rule evaluation
+├── scripts/                  # Evaluation, Monitoring & Fairness Scripts
 │   ├── evaluate_test_calibration.py # Untouched test-set calibration evaluation
 │   ├── analyze_thresholds.py        # Validation threshold & operational tradeoff sweep
 │   ├── analyze_errors.py            # Robustness & error quadrant analysis
-│   └── run_monitoring_demo.py       # Baseline vs stressed drift monitoring execution
+│   ├── run_monitoring_demo.py       # Baseline vs stressed drift monitoring execution
+│   └── run_fairness_analysis.py     # Age-cohort fairness & disparate impact evaluation
 ├── models/                   # Serialized Pipeline Artifacts & Metadata
 │   ├── baseline/             # Baseline Logistic Regression (.joblib)
 │   ├── candidate/            # Candidate XGBoost model & preprocessor (.joblib)
@@ -417,8 +494,9 @@ credit-risk-engine/
 ├── reports/                  # Evaluation Artifacts & Visualization Curves
 │   ├── phase1/               # Train/val/test ROC, PR, and probability plots
 │   ├── phase2a/              # Calibration curve and SHAP summary plots
-│   └── phase4/               # Test calibration curve, threshold tradeoffs, error plots
-├── tests/                    # Automated Test Suite (51 Tests)
+│   ├── phase4/               # Test calibration curve, threshold tradeoffs, error plots
+│   └── phase5/               # Fairness analysis JSON and Markdown report
+├── tests/                    # Automated Test Suite (67 Tests)
 │   ├── test_validation.py    # Schema & column validation tests
 │   ├── test_preprocessing.py # Preprocessor tests
 │   ├── test_features.py      # Feature engineering tests
@@ -430,7 +508,11 @@ credit-risk-engine/
 │   ├── test_predict.py       # End-to-end assess_applicant() tests
 │   ├── test_api.py           # FastAPI integration tests
 │   ├── test_monitoring.py    # PSI & drift monitoring unit tests
-│   └── test_phase4.py        # Phase 4 integration & governance tests
+│   ├── test_phase4.py        # Phase 4 integration & governance tests
+│   ├── test_database.py      # PostgreSQL connection & AssessmentAudit tests
+│   ├── test_history_api.py   # GET /history and GET /history/{id} tests
+│   ├── test_batch_api.py     # POST /assess/batch integration tests
+│   └── test_fairness.py      # Demographic fairness & 80% rule unit tests
 ├── docs/                     # Technical Documentation Matrix
 │   ├── problem_definition.md # Problem formulation & target definitions
 │   ├── leakage_analysis.md   # Feature leakage audit & origination timeline rules
@@ -440,6 +522,7 @@ credit-risk-engine/
 │   ├── decision_engine.md    # Decision policy, separation of concerns & reason codes
 │   ├── decision_policy.md    # Threshold sweep tradeoffs & cost-sensitive analysis
 │   ├── error_analysis.md     # False positive/negative profiling & robustness findings
+│   ├── model_card.md         # Standardized Model Card adhering to MRM principles
 │   └── api.md                # Comprehensive REST API reference
 ├── requirements.txt          # Core ML dependencies
 └── README.md                 # Project Overview & Architecture Guide
@@ -447,9 +530,9 @@ credit-risk-engine/
 
 ---
 
-## 15. Testing Suite
+## 16. Testing Suite
 
-The repository maintains an automated test suite with **51 passing tests** covering every layer of the architecture:
+The repository maintains an automated test suite with **67 passing tests** covering every layer of the architecture:
 
 ```bash
 PYTHONPATH=. pytest -v
@@ -457,10 +540,14 @@ PYTHONPATH=. pytest -v
 
 ```text
 tests/test_api.py (7 passed)
+tests/test_batch_api.py (3 passed)
 tests/test_calibration.py (1 passed)
+tests/test_database.py (3 passed)
 tests/test_decision.py (10 passed)
 tests/test_explain.py (2 passed)
+tests/test_fairness.py (5 passed)
 tests/test_features.py (1 passed)
+tests/test_history_api.py (5 passed)
 tests/test_monitoring.py (8 passed)
 tests/test_phase4.py (5 passed)
 tests/test_predict.py (5 passed)
@@ -469,12 +556,12 @@ tests/test_reason_codes.py (6 passed)
 tests/test_train.py (2 passed)
 tests/test_validation.py (3 passed)
 
-======================== 51 passed, 5 warnings in 3.42s ========================
+======================== 67 passed, 5 warnings in 2.99s ========================
 ```
 
 ---
 
-## 16. Disclaimers & Limitations
+## 17. Disclaimers & Limitations
 
 > [!WARNING]
 > 1. **Public Proxy Dataset:** The Home Credit Default Risk dataset is a public proxy for loan origination data and does not represent real bank, CIBIL, or proprietary lender customer records.
@@ -482,7 +569,7 @@ tests/test_validation.py (3 passed)
 > 3. **Methodological Calibration Scope:** Probability calibration generalizes effectively across static held-out data from the same period, but does not guarantee immunity against macroeconomic regime shifts.
 > 4. **Data Drift vs. Performance Drift:** Tracking Population Stability Index (PSI) flags input or output distribution shifts, but does not prove whether model accuracy has degraded.
 > 5. **Requirement for Ground Truth:** True performance drift monitoring strictly requires observing actual future loan outcomes (e.g. 12–24 month repayment history).
-> 6. **Portfolio / Research Prototype:** This repository is an educational demonstration of explainable credit risk modeling, calibrated probability estimation, and model governance, not a certified banking microservice.
-
+> 6. **Fair Lending Notice:** Demographic subgroup analysis and disparate impact ratios are exploratory model governance diagnostics and do not constitute formal regulatory fair lending certification under ECOA/Regulation B.
+> 7. **Portfolio / Research Prototype:** This repository is an educational demonstration of explainable credit risk modeling, calibrated probability estimation, and model governance, not an authorized banking microservice.
 
 BY R.SANJAY
