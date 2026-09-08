@@ -483,3 +483,6 @@ tests/test_validation.py (3 passed)
 > 4. **Data Drift vs. Performance Drift:** Tracking Population Stability Index (PSI) flags input or output distribution shifts, but does not prove whether model accuracy has degraded.
 > 5. **Requirement for Ground Truth:** True performance drift monitoring strictly requires observing actual future loan outcomes (e.g. 12–24 month repayment history).
 > 6. **Portfolio / Research Prototype:** This repository is an educational demonstration of explainable credit risk modeling, calibrated probability estimation, and model governance, not a certified banking microservice.
+
+
+BY R.SANJAY
