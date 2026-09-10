@@ -563,11 +563,13 @@ credit-risk-engine/
 | **Phase 2B: Decision Engine** | **COMPLETE** | Non-causal reason code engine, configurable `DecisionPolicy`, separation of concerns, `assess_applicant()` unified pipeline. |
 | **Phase 3: Productization** | **COMPLETE** | FastAPI REST endpoints (`/health`, `/presets`, `/assess`), authentic presets from `application_train.csv`, React 19 dashboard, automated API tests. |
 | **Phase 4: Validation & Monitoring**| **COMPLETE** | Untouched test calibration evaluation (-67.2% Brier score), validation threshold analysis, error analysis (FN vs FP), PSI drift monitoring (`src/monitoring.py`), test suite expanded to 51 tests. |
+| **Phase 5: Governance & Persistence**| **COMPLETE** | PostgreSQL 16 audit ledger, SQLAlchemy 2.0 ORM, Alembic migrations, demographic fairness analysis across age cohorts under EEOC 80% rule, standardized Model Card, test suite expanded to 67 tests. |
+| **Phase 6: Counterfactual & What-If**| **COMPLETE** | What-if simulation pipeline, deterministic actionable counterfactual search, policy boundary visualizer, in-memory execution without DB audit pollution, non-causal scenario framing, benchmarked ~11-15ms warm search latency, test suite expanded to 85 tests. |
 
 ### Operational State Breakdown:
-- **Fully Working:** ML training, evaluation, calibration, TreeSHAP attributions, non-causal reason codes, decision policy, unified inference, FastAPI backend, React dashboard, drift monitoring (PSI), 51 automated tests.
-- **Partially Working:** Fairness analysis (protected variables excluded from features, but no formal subgroup parity tests executed).
-- **Missing / Not Implemented:** Persistent database (PostgreSQL/SQLite), MLflow tracking, Docker containerization, dynamic champion/challenger traffic routing, asynchronous job queues.
+- **Fully Working:** ML training, evaluation, calibration, TreeSHAP attributions, non-causal reason codes, decision policy, unified inference, FastAPI backend, React dashboard, drift monitoring (PSI), PostgreSQL audit ledger, demographic fairness analysis, What-If simulation (`/assess/simulate`), Counterfactual search (`/assess/counterfactual`), 85 automated tests.
+- **Partially Working:** Fairness analysis (protected variables excluded from features, evaluated on age cohorts; additional demographic attributes pending multi-source datasets).
+- **Missing / Not Implemented:** MLflow tracking, dynamic champion/challenger traffic routing, asynchronous job queues.
 
 ---
 
@@ -618,9 +620,51 @@ credit-risk-engine/
 
 ---
 
-## 26. Future Roadmap
+## 26. Phase 6 Implementation Summary: Counterfactual & What-If Credit Decision Intelligence
 
-### P0 — High Value / Core Priorities (Phase 6)
+### Phase 6 Name
+**Phase 6: Counterfactual & What-If Credit Decision Intelligence**
+
+### Completed Deliverables:
+1. **Core Counterfactual Engine (`src/counterfactual.py`)**:
+   - **Actionable Feature Scope:** Restricted strictly to borrower- and contract-actionable variables: `AMT_CREDIT`, `AMT_INCOME_TOTAL`, `AMT_ANNUITY`, `DAYS_EMPLOYED`, and `AMT_GOODS_PRICE`. Protected attributes (`DAYS_BIRTH`, gender, family status) and external bureau scores are immutable.
+   - **`DAYS_EMPLOYED` Conversion Pipeline:** Employment duration is manipulated in real-world Employment Years and converted via `DAYS_EMPLOYED = -years * 365.25` before being passed through the existing production `build_features()` function. Derived ratios (`credit_to_income`, `annuity_to_income`, `goods_to_credit`, `employment_years`, `employment_missing`) are recalculated dynamically without logic duplication.
+   - **Efficient Batched Inference:** Pre-generates candidate parameter grids and evaluates candidates in vectorized batches through the exact production inference pipeline: `validation -> build_features() -> ColumnTransformer -> XGBoost -> Platt calibrator -> DecisionPolicy`. Avoids redundant per-candidate transformer re-runs.
+   - **Normalized Relative Distance Metric ($D$):**
+     $$D(x, x') = \sum_{j \in \text{modified}} \frac{|x_j' - x_j|}{x_j}$$
+     Candidate solutions are ranked deterministically by minimal total relative change, breaking ties by lowest simulated calibrated PD.
+   - **Deterministic Grid Search:** Explores 1-variable variations (±5% to ±35%) and 2-variable coordinate combinations (credit reduction + income expansion, credit reduction + annuity reduction).
+   - **Strict Non-Causal Framing & Mandatory Disclaimer:**
+     - Counterfactual outputs are strictly termed **"potential model-based scenario changes"** (never presented as causal advice, instructions, or approval guarantees).
+     - Mandatory disclaimer rendered across all responses and UI displays:
+       *"Model-based scenario only; not a causal recommendation or guarantee of approval."*
+   - **Benchmarked Empirical Latency:**
+     - Warm cache / in-memory candidate evaluation over 41 candidates executes in **~11–15 ms** on standard workstation hardware (overall 10-run mean of ~103 ms including initial unpickling and warm-up). No unverified latency promises are asserted.
+
+2. **Audit Isolation Architecture**:
+   - What-If simulations (`POST /assess/simulate`) and Counterfactual searches (`POST /assess/counterfactual`) operate purely in-memory.
+   - Verified that neither simulation nor counterfactual calls write records to the PostgreSQL `assessment_audit` ledger. Audit logging is strictly reserved for permanent `/assess` decisions.
+
+3. **REST API Exposure (`backend/main.py` & `backend/schemas.py`)**:
+   - `POST /assess/simulate`: Accepts `base_applicant` and `modifications` dict, returning original PD, simulated PD, PD delta ($\Delta \text{PD}$), decision shift flags, threshold-crossing descriptions, and derived financial ratio deltas.
+   - `POST /assess/counterfactual`: Accepts `base_applicant`, `target_decision` (`APPROVE` or `MANUAL_REVIEW`), `step_pct`, and `max_pct`. Returns feasibility status, scenario PD, normalized distance $D$, candidates evaluated count, itemized potential scenario changes, and mandatory non-causal disclaimer.
+
+4. **Interactive React 19 Frontend Enhancements (`frontend/src/App.jsx` & `frontend/src/index.css`)**:
+   - **Policy Boundary Visualizer:** Segmented horizontal gauge rendering Approve (<10%), Manual Review (10%–20%), and Adverse (>20%) policy zones with synchronized pins for Current Calibrated PD, Simulated PD, and Counterfactual Target PD.
+   - **What-If Scenario Simulator:** Interactive input sliders/fields for Credit, Income, Annuity, Employment Years, and Goods Price, featuring live comparison badges, ratio deltas, and glowing policy threshold-crossing notifications.
+   - **Model-Based Counterfactual Analysis Panel:** Target tier selector, grid search execution, itemized table of "potential model-based scenario changes", one-click "Apply Scenario to What-If Simulator" action, and prominent mandatory disclaimer banner.
+
+5. **Automated Testing Suite (Expanded to 85 Tests)**:
+   - Added `tests/test_whatif.py` (7 tests): Validates ratio re-computation, employment conversion, threshold crossing detection, non-actionable feature rejection, negative monetary value validation, and audit database non-pollution.
+   - Added `tests/test_counterfactual.py` (6 tests): Tests feasible candidate generation, distance ranking, target tier achievement, already-in-tier handling, non-causal phrasing compliance, and mandatory disclaimer inclusion.
+   - Added `tests/test_phase6_api.py` (5 tests): End-to-end FastAPI endpoint integration testing for simulate and counterfactual routes.
+   - **100% test pass rate across all 85 tests.**
+
+---
+
+## 27. Future Roadmap
+
+### P0 — High Value / Core Priorities
 - Credit Scorecard representation (scaling calibrated PD to classic FICO-style 300–850 scores with Points to Double Odds).
 - Weight of Evidence (WOE) and Information Value (IV) logistic scorecard baseline comparison.
 
@@ -634,27 +678,27 @@ credit-risk-engine/
 
 ---
 
-## 27. Interview Understanding
+## 28. Interview Understanding
 
 ### The 2-Minute Elevator Pitch
-> *"I built an explainable credit risk decision engine for retail loan origination using the Home Credit dataset. Rather than treating credit risk as a generic classification problem, my architecture strictly enforces the separation of concerns: Prediction is not Calibration, which is not Explanation, which is not Decision, which is not Persistence.*  
-> *I built a leakage-safe feature pipeline with domain ratios, trained an XGBoost model, and applied Platt scaling on validation log-odds to convert raw ranking scores into true probabilities of default, achieving a 67.2% reduction in Brier score on the completely untouched test set. I integrated TreeSHAP to generate mathematically exact attributions, translating them into regulatory-compliant, non-causal reason codes. Finally, a cost-sensitive decision policy categorizes loans into Low, Medium, and High risk tiers, routing borderline applicants to manual underwriting. The entire system is productized with a FastAPI backend, a React 19 dashboard, PostgreSQL audit persistence with Alembic migrations, demographic fairness analysis across age cohorts under the EEOC 80% rule, and an automated test suite of 67 passing tests."*
+> *"I built an explainable credit risk decision engine for retail loan origination using the Home Credit dataset. Rather than treating credit risk as a generic classification problem, my architecture strictly enforces the separation of concerns: Prediction is not Calibration, which is not Explanation, which is not Decision, which is not Persistence, which is not Counterfactual Simulation.*  
+> *I built a leakage-safe feature pipeline with domain ratios, trained an XGBoost model, and applied Platt scaling on validation log-odds to convert raw ranking scores into true probabilities of default, achieving a 67.2% reduction in Brier score on the untouched test set. I integrated TreeSHAP to generate mathematically exact attributions, translating them into regulatory-compliant, non-causal reason codes. A cost-sensitive decision policy categorizes loans into Low, Medium, and High risk tiers, routing borderline applicants to manual underwriting. To empower underwriters and applicants with scenario intelligence, I built an actionable what-if simulator and a deterministic counterfactual search engine that finds minimal parameter changes under a normalized distance metric, running in ~11-15ms on warm cache without polluting audit records. The entire system is productized with FastAPI, React 19, PostgreSQL audit persistence with Alembic migrations, demographic fairness analysis across age cohorts under the EEOC 80% rule, and an automated test suite of 85 passing tests."*
 
 ### 10 Critical Technical Decisions & Rationale
 1. **Decision Policy Separated from SHAP:** SHAP explains model internals; lending decisions must be governed by calibrated default probability and auditable policy thresholds.
 2. **Platt Calibration on Validation Split:** Tree models with scale_pos_weight distort probabilities; calibration aligns outputs with empirical default rates without test-set leakage.
 3. **67.2% Test Brier Score Reduction:** Validated calibrator generalization on 46,127 untouched test rows without refitting.
 4. **Stratified 70/15/15 Splitting:** Ensured consistent 8.07% default representation across train, validation, and test partitions.
-5. **Non-Causal Phrasing in Reason Codes:** Avoided false causal claims; reason codes describe statistical model attribution, not physical causation.
-6. **PostgreSQL Audit Ledger via Docker & Alembic:** Persisted every evaluated application with full applicant snapshots, TreeSHAP attributions, and version tracking.
-7. **HTTP 503 Fail-Safe Policy:** If audit logging fails, the system refuses to issue untracked loan decisions, enforcing regulatory compliance.
-8. **Exclusion of Protected Demographics from Features:** Direct demographic fields (`DAYS_BIRTH`, gender) are excluded from production features while evaluated diagnostically for disparate impact.
-9. **Demographic Subgroup Analysis on Age:** Discovered 0.660 selection ratio for younger applicants (<25), mirroring historical default risk (11.88%) and justifying a specialized manual review queue.
-10. **Comprehensive Test Suite (67 Tests):** Zero test regressions across database, API, ML inference, calibration, SHAP, and fairness modules.
+5. **Non-Causal Phrasing Everywhere:** Avoided false causal claims; reason codes and counterfactuals describe statistical model attribution and "potential model-based scenario changes" with mandatory disclaimers.
+6. **In-Memory What-If & Counterfactual Isolation:** Simulation requests never create PostgreSQL audit records; audit ledgers are reserved strictly for binding `/assess` decisions.
+7. **Vectorized Batched Candidate Inference:** Evaluates counterfactual candidate grids in unified matrix batches through the full feature pipeline in ~11–15ms.
+8. **Normalized Relative Distance Metric ($D$):** Normalizes changes across disparate scales (e.g. $10,000 credit change vs 2-year employment shift) to ensure minimal real-world burden.
+9. **Exclusion of Protected Demographics from Actionable Search:** Protected attributes (age, gender, family status) are strictly immutable; only borrower- and loan-level terms can be varied.
+10. **Comprehensive Test Suite (85 Tests):** 100% passing test coverage across database, API, ML inference, calibration, SHAP, fairness, what-if simulation, and counterfactual search.
 
 ---
 
-## 28. Resume Claims
+## 29. Resume Claims
 
 The following bullet points are empirically verified and ready for professional use:
 
@@ -662,14 +706,15 @@ The following bullet points are empirically verified and ready for professional 
 - *Implemented Platt probability calibration on validation log-odds, achieving a **67.2% reduction in Brier score** (from 0.2186 to 0.0716) on a completely untouched test set of 46,127 applications while maintaining 0.6813 ROC-AUC.*
 - *Designed an auditable business decision policy establishing risk bands (Low < 10%, Medium 10–20%, High >= 20%) with monotonic empirical default escalation (5.39% $\to$ 13.45% $\to$ 25.63%).*
 - *Integrated TreeSHAP local attributions to generate regulatory-compliant, non-causal reason codes for adverse action and protective disclosures.*
-- *Productized an asynchronous FastAPI REST service and interactive React 19 dashboard, supporting authentic dataset presets and automated schema validation.*
+- *Engineered a deterministic counterfactual search engine and what-if simulation pipeline evaluating actionable applicant scenarios under a normalized distance metric in ~11–15ms on warm cache, enforcing non-causal disclaimers and database audit isolation.*
+- *Productized an asynchronous FastAPI REST service and interactive React 19 dashboard featuring authentic presets, dynamic policy boundary gauges, and interactive scenario simulators.*
 - *Engineered an immutable PostgreSQL audit ledger managed via Alembic and Docker Compose, recording applicant snapshots, decision outcomes, and model versioning with 503 fail-safe enforcement.*
 - *Conducted demographic fairness and disparate impact evaluation across age cohorts under the EEOC 80% rule, documenting empirical selection ratios and governance protocols in a standardized Model Card.*
-- *Authored a comprehensive test suite of 67 automated unit and integration tests covering preprocessing, calibration, SHAP, policy rules, database persistence, history APIs, and demographic fairness.*
+- *Authored a comprehensive test suite of 85 automated unit and integration tests covering preprocessing, calibration, SHAP, policy rules, database persistence, history APIs, demographic fairness, and counterfactual intelligence.*
 
 ---
 
-## 29. Exact Current State Summary
+## 30. Exact Current State Summary
 
 ## CURRENT STATE SNAPSHOT
 
@@ -680,20 +725,21 @@ The following bullet points are empirically verified and ready for professional 
 - **Calibration:** Sigmoid / Platt scaling fit on validation split; Test Brier Score: **0.071610** (67.2% error reduction).
 - **SHAP:** TreeSHAP (`shap.TreeExplainer`) generating exact local attributions and non-causal reason codes.
 - **Risk Policy:** 3-Tier Policy (`illustrative_policy_v1`): `PD < 0.10` $\to$ APPROVE (5.39% default rate); `0.10 <= PD < 0.20` $\to$ MANUAL_REVIEW (13.45% default rate); `PD >= 0.20` $\to$ REJECT (25.63% default rate).
+- **Scenario Intelligence:** What-If Simulator and Deterministic Counterfactual Search (`src/counterfactual.py`) with batched inference (~11–15ms warm), normalized relative distance ranking, in-memory execution, and strict non-causal disclaimers.
 - **Fairness:** Implemented in `src/fairness.py` & `scripts/run_fairness_analysis.py`; evaluated on age cohorts (<25, 25-34, 35-49, 50-64, 65+); documented in `reports/phase5/fairness_analysis.md`.
 - **Governance:** Comprehensive Model Card published in `docs/model_card.md` covering MRM principles.
 - **Robustness:** Evaluated on 46,127 untouched test rows; error profiling conducted across FN and FP quadrants; monotonic tier escalation verified.
-- **Backend:** FastAPI 0.115+ (`GET /health`, `GET /presets`, `POST /assess`, `GET /history`, `GET /history/{id}`, `POST /assess/batch`) with Pydantic v2 validation.
-- **Frontend:** React 19 + Vite 8 interactive single-page application with authentic applicant presets, TreeSHAP charts, and Audit History Ledger with detail inspection modal.
+- **Backend:** FastAPI 0.115+ (`GET /health`, `GET /presets`, `POST /assess`, `GET /history`, `GET /history/{id}`, `POST /assess/batch`, `POST /assess/simulate`, `POST /assess/counterfactual`) with Pydantic v2 validation.
+- **Frontend:** React 19 + Vite 8 interactive single-page application with authentic applicant presets, TreeSHAP charts, Audit History Ledger, Policy Boundary Visualizer, What-If Simulator, and Counterfactual Panel.
 - **Database:** PostgreSQL 16 Alpine via Docker Compose (host port 5433) with persistent volume; SQLAlchemy 2.0 ORM; Alembic migration tracking.
 - **Monitoring:** Implemented in `src/monitoring.py` via Population Stability Index (PSI); baseline validation vs test PSI: `0.0002` (stable); stressed batch PSI: `0.5904`.
-- **Test Suite:** **67/67 automated tests passing** (100% pass rate).
-- **Current Phase:** **Phase 5 COMPLETE**.
-- **Next Recommended Phase:** **Phase 6: Scorecard Scaling, Benchmarks & Production Readiness**.
+- **Test Suite:** **85/85 automated tests passing** (100% pass rate).
+- **Current Phase:** **Phase 6 COMPLETE**.
 
 ---
 
-## 30. Source of Truth
+## 31. Source of Truth
 
-> **This document describes the repository as it exists at the time of generation (Phase 5 Complete, September 2026). When future changes are made, this document should be updated.**
+> **This document describes the repository as it exists at the time of generation (Phase 6 Complete, September 2026). When future changes are made, this document should be updated.**
+
 

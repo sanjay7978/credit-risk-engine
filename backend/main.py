@@ -24,14 +24,19 @@ from backend.schemas import (
     AssessmentResponse,
     BatchAssessmentRequest,
     BatchAssessmentResponse,
+    CounterfactualRequest,
+    CounterfactualResponse,
+    SimulationRequest,
+    SimulationResponse,
 )
+from src.counterfactual import find_counterfactual, simulate_scenario
 from src.predict import assess_applicant
 from src.validation import DataValidationError
 
 app = FastAPI(
     title="Explainable Credit Risk & Loan Default Decision Engine",
-    description="Enterprise API serving calibrated default probability, local TreeSHAP reason codes, policy decisions, and audit persistence.",
-    version="1.1.0",
+    description="Enterprise API serving calibrated default probability, local TreeSHAP reason codes, policy decisions, audit persistence, What-If simulation, and counterfactual decision intelligence.",
+    version="1.2.0",
 )
 
 # Enable CORS for local web development
@@ -308,6 +313,66 @@ def assess_batch(
     }
 
 
+@app.post(
+    "/assess/simulate",
+    response_model=SimulationResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Simulate What-If scenario by modifying applicant variables",
+)
+def simulate(request: SimulationRequest) -> dict[str, Any]:
+    """Simulate loan risk prediction under hypothetical applicant modifications.
+
+    Evaluates the scenario through the exact production pipeline (validation ->
+    build_features -> ColumnTransformer -> XGBoost -> Platt calibration -> DecisionPolicy).
+    Does NOT write to the audit database (exploratory scenario).
+    """
+    try:
+        applicant_dict = request.applicant.to_applicant_dict()
+        modifications_dict = request.modifications.model_dump(exclude_none=True)
+        return simulate_scenario(applicant_dict, modifications_dict)
+    except (DataValidationError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Simulation validation failed: {exc}",
+        ) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"An error occurred during what-if simulation: {exc}",
+        ) from exc
+
+
+@app.post(
+    "/assess/counterfactual",
+    response_model=CounterfactualResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Discover minimal-change counterfactual scenario toward a target decision tier",
+)
+def counterfactual(request: CounterfactualRequest) -> dict[str, Any]:
+    """Search for minimal, actionable, model-based scenario changes to achieve target decision.
+
+    Deterministic search over actionable variables (credit, income, annuity, employment).
+    Does NOT write to the audit database. Includes mandatory non-causal disclaimer.
+    """
+    try:
+        applicant_dict = request.applicant.to_applicant_dict()
+        return find_counterfactual(
+            applicant_dict,
+            target_decision=request.target_decision,
+        )
+    except (DataValidationError, ValueError) as exc:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail=f"Counterfactual validation failed: {exc}",
+        ) from exc
+    except Exception as exc:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail=f"An error occurred during counterfactual search: {exc}",
+        ) from exc
+
+
 if __name__ == "__main__":
     import uvicorn
     uvicorn.run("backend.main:app", host="0.0.0.0", port=8000, reload=True)
+

@@ -180,3 +180,85 @@ class BatchAssessmentResponse(BaseModel):
     total_failed: int = 0
     assessments: list[AssessmentResponse]
     summary: dict[str, Any]
+
+
+# ==============================================================================
+# Phase 6: What-If Loan Simulator & Counterfactual Explanation Schemas
+# ==============================================================================
+
+class SimulationModifications(BaseModel):
+    """Actionable modifications for What-If scenario simulation."""
+
+    AMT_CREDIT: float | None = Field(default=None, gt=0, description="Hypothetical loan credit amount")
+    AMT_INCOME_TOTAL: float | None = Field(default=None, gt=0, description="Hypothetical total annual income")
+    AMT_ANNUITY: float | None = Field(default=None, ge=0, description="Hypothetical loan annuity amount")
+    DAYS_EMPLOYED: float | None = Field(default=None, description="Hypothetical days employed (negative or 365243 sentinel)")
+    employment_years: float | None = Field(default=None, ge=0, description="Hypothetical employment duration in years")
+    AMT_GOODS_PRICE: float | None = Field(default=None, ge=0, description="Hypothetical goods price")
+
+
+class SimulationRequest(BaseModel):
+    """Request payload for What-If loan risk simulation."""
+
+    applicant: ApplicantRequest
+    modifications: SimulationModifications
+
+
+class SimulationChangeItem(BaseModel):
+    """Individual parameter change in a simulation."""
+
+    feature: str
+    original_value: Any
+    scenario_value: Any
+    description: str | None = None
+
+
+class SimulationSummary(BaseModel):
+    """Summarized risk outcome for an applicant scenario."""
+
+    pd: float
+    raw_probability: float
+    risk_category: str
+    decision: str
+
+
+class SimulationResponse(BaseModel):
+    """Comparative evaluation of original vs scenario risk."""
+
+    original: SimulationSummary
+    scenario: SimulationSummary
+    changes: list[SimulationChangeItem]
+    threshold_crossed: bool
+    decision_change: str
+    policy: PolicyInfo
+    disclaimer: str
+
+
+class CounterfactualRequest(BaseModel):
+    """Request payload for minimal-change counterfactual explanation search."""
+
+    applicant: ApplicantRequest
+    target_decision: str = Field(default="APPROVE", description="Target decision tier: 'APPROVE' or 'MANUAL_REVIEW'")
+
+
+class CounterfactualChangeItem(BaseModel):
+    """Individual actionable modification discovered by counterfactual search."""
+
+    feature: str
+    original_value: Any
+    new_value: Any
+    pct_change: float | None = None
+    description: str
+
+
+class CounterfactualResponse(BaseModel):
+    """Counterfactual explanation with potential model-based scenario changes."""
+
+    status: str = Field(..., description="'scenario_found', 'no_feasible_scenario', or 'already_in_target_tier'")
+    current: SimulationSummary
+    counterfactual: SimulationSummary | None = None
+    changes: list[CounterfactualChangeItem]
+    distance: float | None = None
+    policy: PolicyInfo
+    disclaimer: str
+

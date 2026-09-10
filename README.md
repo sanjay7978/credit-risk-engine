@@ -8,19 +8,20 @@
   <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react" alt="React" />
   <img src="https://img.shields.io/badge/XGBoost-3.4%2B-eb5424" alt="XGBoost" />
   <img src="https://img.shields.io/badge/SHAP-TreeSHAP-ff69b4" alt="SHAP" />
-  <img src="https://img.shields.io/badge/tests-67%2F67%20passing-brightgreen" alt="Tests" />
+  <img src="https://img.shields.io/badge/tests-85%2F85%20passing-brightgreen" alt="Tests" />
   <img src="https://img.shields.io/badge/license-MIT-lightgrey" alt="License" />
 </p>
 
-An end-to-end, production-grade AI/ML system for estimating **Probability of Default (PD)** at loan origination, calibrating risk probabilities, explaining individual predictions with TreeSHAP, converting risk estimates into transparent lending decisions, logging immutable application audits to PostgreSQL, and monitoring distribution drift in production.
+An end-to-end, production-grade AI/ML system for estimating **Probability of Default (PD)** at loan origination, calibrating risk probabilities, explaining individual predictions with TreeSHAP, converting risk estimates into transparent lending decisions, logging immutable application audits to PostgreSQL, simulating candidate scenarios, searching actionable counterfactuals, and monitoring distribution drift in production.
 
 > [!NOTE]
-> **Project Status:** **Phase 1, Phase 2, Phase 3, Phase 4, and Phase 5 Complete**  
-> **Backend:** FastAPI REST service with automated schema validation, audit persistence, history APIs, and batch processing  
+> **Project Status:** **Phase 1, Phase 2, Phase 3, Phase 4, Phase 5, and Phase 6 Complete**  
+> **Backend:** FastAPI REST service with automated schema validation, audit persistence, history APIs, batch processing, What-If simulation, and Counterfactual search  
 > **Database:** PostgreSQL 16 Alpine containerized via Docker Compose with SQLAlchemy 2.0 ORM and Alembic migrations  
-> **Frontend:** React + Vite interactive assessment dashboard with authentic presets and Audit History Ledger with detail inspection  
+> **Frontend:** React + Vite interactive dashboard with authentic presets, Audit Ledger, Policy Boundary Visualizer, What-If Simulator, and Counterfactual Panel  
+> **Scenario Intelligence:** In-memory what-if simulations and deterministic counterfactual search (~11–15ms warm latency) with strict non-causal disclaimers  
 > **Governance:** Standardized Model Card (`docs/model_card.md`) and demographic fairness evaluation across age cohorts under the EEOC 80% rule  
-> **Test Coverage:** **67/67 passing unit and integration tests** (100% pass rate)  
+> **Test Coverage:** **85/85 passing unit and integration tests** (100% pass rate)  
 > **Dataset:** Home Credit Default Risk (public origination benchmark)  
 > **Scope:** High-rigor portfolio project demonstrating industrial ML engineering, calibrated risk modeling, and enterprise model governance.
 
@@ -40,11 +41,12 @@ An end-to-end, production-grade AI/ML system for estimating **Probability of Def
 - [10. Model Robustness & Error Analysis](#10-model-robustness--error-analysis)
 - [11. Production Drift Monitoring (PSI)](#11-production-drift-monitoring-psi)
 - [12. Governance, Persistence & Demographic Fairness (Phase 5)](#12-governance-persistence--demographic-fairness-phase-5)
-- [13. API Specification & Endpoints](#13-api-specification--endpoints)
-- [14. Interactive Dashboard (Frontend)](#14-interactive-dashboard-frontend)
-- [15. Repository Structure & Documentation Matrix](#15-repository-structure--documentation-matrix)
-- [16. Testing Suite](#16-testing-suite)
-- [17. Disclaimers & Limitations](#17-disclaimers--limitations)
+- [13. Counterfactual & What-If Decision Intelligence (Phase 6)](#13-counterfactual--what-if-decision-intelligence-phase-6)
+- [14. API Specification & Endpoints](#14-api-specification--endpoints)
+- [15. Interactive Dashboard (Frontend)](#15-interactive-dashboard-frontend)
+- [16. Repository Structure & Documentation Matrix](#16-repository-structure--documentation-matrix)
+- [17. Testing Suite](#17-testing-suite)
+- [18. Disclaimers & Limitations](#18-disclaimers--limitations)
 
 ---
 
@@ -348,11 +350,39 @@ Demographic attributes (e.g. `DAYS_BIRTH`, gender) are strictly excluded from th
 - *Artifacts:* `reports/phase5/fairness_analysis.json` and `reports/phase5/fairness_analysis.md`.
 
 ### 3. Standardized Model Card
-Comprehensive model governance documentation published in [`docs/model_card.md`](docs/model_card.md), detailing intended domain, operational limits, benchmark metrics, Platt calibration curves, TreeSHAP non-causal attribution caveats, and fair lending disclaimers.
+Comprehensive model governance documentation published in [`docs/model_card.md`](docs/model_card.md), detailing intended domain, operational limits, benchmark metrics, Platt calibration curves, TreeSHAP non-causal attribution caveats, and f---
+
+## 13. Counterfactual & What-If Decision Intelligence (Phase 6)
+
+Phase 6 introduces scenario intelligence to the decision engine, empowering risk underwriters and loan applicants to simulate modifications to actionable loan terms and deterministically discover minimal scenario changes needed to achieve target decision tiers—without altering production records or making causal promises.
+
+### 1. Architectural Guardrails
+- **Exact Production Pipeline Reuse:** Every candidate evaluation flows through the full production pipeline:
+  $$\text{Validation} \to \text{build\_features()} \to \text{ColumnTransformer} \to \text{XGBoost} \to \text{Platt Calibrator} \to \text{DecisionPolicy}$$
+- **`DAYS_EMPLOYED` Integration:** Scenarios manipulate Employment Years directly. The engine converts years via `DAYS_EMPLOYED = -years * 365.25` before invoking `build_features()`, ensuring derived ratios (`credit_to_income`, `annuity_to_income`, `goods_to_credit`, `employment_years`, `employment_missing`) update automatically without code duplication.
+- **Audit Isolation:** Unlike permanent `/assess` decisions, What-If simulations (`POST /assess/simulate`) and Counterfactual searches (`POST /assess/counterfactual`) operate purely in-memory and **never create database audit records**.
+- **Actionable Scope:** Search is restricted strictly to borrower- and contract-actionable parameters: `AMT_CREDIT`, `AMT_INCOME_TOTAL`, `AMT_ANNUITY`, `DAYS_EMPLOYED`, and `AMT_GOODS_PRICE`. Demographic and external bureau features are strictly immutable.
+
+### 2. Normalized Relative Distance Metric ($D$)
+To compare adjustments across features of wildly disparate scales (e.g. $10,000 credit change vs 2-year job tenure), candidate solutions are evaluated and ranked by total relative distance:
+
+$$D(x, x') = \sum_{j \in \text{modified}} \frac{|x_j' - x_j|}{x_j}$$
+
+Ties are broken deterministically by the lowest simulated calibrated PD.
+
+### 3. Batched Inference & Empirical Benchmarked Latency
+Candidate grids explore single-variable shifts (±5% to ±35%) and multi-variable coordinate combinations. Candidates are evaluated as a single vectorized batch through the feature and model pipeline.
+- **Empirical Latency:** On standard workstation hardware, candidate search over 41 candidates executes in **~11–15 ms** on warm cache (overall 10-run mean of ~103 ms including initial unpickling and warm-up). No unverified latency claims are asserted.
+
+### 4. Strict Non-Causal Framing & Mandatory Disclaimer
+Counterfactual adjustments are strictly termed **"potential model-based scenario changes"** and are never presented as causal recommendations or guarantees of credit approval. Every response and UI panel includes the mandatory disclaimer:
+
+> [!WARNING]
+> **Mandatory Disclaimer:** Model-based scenario only; not a causal recommendation or guarantee of approval.
 
 ---
 
-## 13. API Specification & Endpoints
+## 14. API Specification & Endpoints
 
 ### 1. `GET /health`
 Liveness check.
@@ -426,9 +456,15 @@ Returns complete audit snapshot for a single assessment including the input data
 ### 6. `POST /assess/batch`
 Evaluates up to 100 applicants in a single transaction, persists all records to PostgreSQL, and returns aggregate cohort metrics.
 
+### 7. `POST /assess/simulate`
+Simulates candidate modifications in-memory (without creating an audit record), returning original PD, simulated PD, PD delta ($\Delta \text{PD}$), threshold crossing notifications, and derived ratio comparisons.
+
+### 8. `POST /assess/counterfactual`
+Executes deterministic grid search for minimal actionable feature changes to reach a target decision (`APPROVE` or `MANUAL_REVIEW`), returning feasible scenario metrics, normalized distance $D$, candidate count, potential model-based scenario changes, and mandatory non-causal disclaimer.
+
 ---
 
-## 14. Interactive Dashboard (Frontend)
+## 15. Interactive Dashboard (Frontend)
 
 The frontend is built with React 19, Vite, and custom CSS:
 - **New Assessment Tab:**
@@ -437,6 +473,9 @@ The frontend is built with React 19, Vite, and custom CSS:
   - Executive decision banner with risk category badge and unique `Audit ID`.
   - Calibrated PD vs. raw score side-by-side display.
   - TreeSHAP visualizer breaking down adverse and protective attribution factors.
+  - **Decision Policy Boundary Visualizer:** Segmented gauge mapping calibrated PD against 10% and 20% thresholds with pins for Current and Simulated scores.
+  - **What-If Scenario Simulator:** Interactive sliders and inputs for actionable terms with threshold crossing notifications and derived ratio comparisons.
+  - **Counterfactual Explanation Panel:** Target policy selection, grid search execution, table of "potential model-based scenario changes", one-click application to simulator, and persistent non-causal disclaimer.
 - **Audit History Ledger Tab:**
   - Live table of historical loan assessments loaded from PostgreSQL.
   - Filter by decision (`All`, `APPROVE`, `MANUAL_REVIEW`, `REJECT`) and instant refresh.
@@ -444,7 +483,7 @@ The frontend is built with React 19, Vite, and custom CSS:
 
 ---
 
-## 15. Repository Structure & Documentation Matrix
+## 16. Repository Structure & Documentation Matrix
 
 ```text
 credit-risk-engine/
@@ -453,15 +492,15 @@ credit-risk-engine/
 ├── alembic/                  # Database migration versions
 │   └── versions/             # Migration version scripts (assessment_audit table)
 ├── backend/                  # FastAPI Application Layer
-│   ├── main.py               # REST API (/health, /presets, /assess, /history, /assess/batch)
-│   ├── schemas.py            # Pydantic input/output, history, and batch schemas
+│   ├── main.py               # REST API (/health, /presets, /assess, /history, /assess/batch, /assess/simulate, /assess/counterfactual)
+│   ├── schemas.py            # Pydantic input/output, history, batch, simulation, and counterfactual schemas
 │   ├── database.py           # SQLAlchemy 2.0 engine, SessionLocal & get_db dependency
 │   ├── models.py             # AssessmentAudit ORM table model
 │   ├── presets.json          # Authentic dataset profiles from application_train.csv
 │   └── requirements.txt      # Backend dependencies (fastapi, sqlalchemy, psycopg, alembic)
 ├── frontend/                 # Interactive Dashboard
 │   ├── src/
-│   │   ├── App.jsx           # Assessment form & Audit History Ledger with inspect modal
+│   │   ├── App.jsx           # Assessment form, Ledger, Policy Boundary, What-If Simulator & Counterfactual panel
 │   │   ├── presets.js        # Authentic profiles client configuration
 │   │   └── index.css         # Modern styling & responsive grid design
 │   ├── index.html            # Single-page application entrypoint
@@ -478,7 +517,8 @@ credit-risk-engine/
 │   ├── decision.py           # DecisionPolicy governance & risk band categorization
 │   ├── predict.py            # Unified assess_applicant() inference coordinator
 │   ├── monitoring.py         # PSI calculation, prediction drift, and feature drift utilities
-│   └── fairness.py           # Subgroup metrics, disparate impact & 80% rule evaluation
+│   ├── fairness.py           # Subgroup metrics, disparate impact & 80% rule evaluation
+│   └── counterfactual.py     # What-if simulation & deterministic counterfactual search engine
 ├── scripts/                  # Evaluation, Monitoring & Fairness Scripts
 │   ├── evaluate_test_calibration.py # Untouched test-set calibration evaluation
 │   ├── analyze_thresholds.py        # Validation threshold & operational tradeoff sweep
@@ -496,7 +536,7 @@ credit-risk-engine/
 │   ├── phase2a/              # Calibration curve and SHAP summary plots
 │   ├── phase4/               # Test calibration curve, threshold tradeoffs, error plots
 │   └── phase5/               # Fairness analysis JSON and Markdown report
-├── tests/                    # Automated Test Suite (67 Tests)
+├── tests/                    # Automated Test Suite (85 Tests)
 │   ├── test_validation.py    # Schema & column validation tests
 │   ├── test_preprocessing.py # Preprocessor tests
 │   ├── test_features.py      # Feature engineering tests
@@ -510,6 +550,15 @@ credit-risk-engine/
 │   ├── test_monitoring.py    # PSI & drift monitoring unit tests
 │   ├── test_phase4.py        # Phase 4 integration & governance tests
 │   ├── test_database.py      # PostgreSQL connection & AssessmentAudit tests
+│   ├── test_history_api.py   # GET /history and GET /history/{id} tests
+│   ├── test_batch_api.py     # POST /assess/batch integration tests
+│   ├── test_fairness.py      # Demographic fairness & 80% rule unit tests
+│   ├── test_whatif.py        # What-if simulation unit & isolation tests
+│   ├── test_counterfactual.py# Counterfactual search & non-causal wording tests
+│   └── test_phase6_api.py    # Phase 6 REST endpoints integration tests
+├── docs/                     # Technical Documentation Matrix
+│   ├── problem_definition.md # Problem formulation & target definitions
+│   ├── leakage_analysis.md   # Feature leakage audit & origination timeline rules�� test_database.py      # PostgreSQL connection & AssessmentAudit tests
 │   ├── test_history_api.py   # GET /history and GET /history/{id} tests
 │   ├── test_batch_api.py     # POST /assess/batch integration tests
 │   └── test_fairness.py      # Demographic fairness & 80% rule unit tests
