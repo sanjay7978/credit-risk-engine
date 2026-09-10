@@ -3,6 +3,91 @@ import { DEFAULT_PRESETS } from './presets';
 
 const API_BASE_URL = 'http://localhost:8000';
 
+function PolicyBoundaryBar({ currentPd, simulatedPd = null, cfPd = null }) {
+  const MAX_DISPLAY_PD = 0.40;
+  const currentPct = Math.min(98, Math.max(2, (currentPd / MAX_DISPLAY_PD) * 100));
+  const simPct = simulatedPd !== null ? Math.min(98, Math.max(2, (simulatedPd / MAX_DISPLAY_PD) * 100)) : null;
+  const cfPct = cfPd !== null ? Math.min(98, Math.max(2, (cfPd / MAX_DISPLAY_PD) * 100)) : null;
+
+  return (
+    <div className="policy-boundary-wrapper" id="policy-boundary-visualizer">
+      <div className="boundary-header">
+        <span className="boundary-title">Decision Policy Calibration & Risk Boundaries</span>
+        <span className="boundary-subtitle">Approve &lt; 10% | Review 10%–20% | Reject &gt; 20%</span>
+      </div>
+
+      <div className="boundary-track-container">
+        <div className="boundary-track">
+          <div className="boundary-segment seg-approve" style={{ width: '25%' }}>
+            <span className="segment-label">APPROVE</span>
+          </div>
+          <div className="boundary-segment seg-review" style={{ width: '25%' }}>
+            <span className="segment-label">MANUAL REVIEW</span>
+          </div>
+          <div className="boundary-segment seg-reject" style={{ width: '50%' }}>
+            <span className="segment-label">REJECT</span>
+          </div>
+
+          {/* Current Calibrated PD Pin */}
+          <div
+            className="pd-pin pin-current"
+            style={{ left: `${currentPct}%` }}
+            id="pin-current-pd"
+            title={`Current Calibrated PD: ${(currentPd * 100).toFixed(2)}%`}
+          >
+            <div className="pin-badge">Current {(currentPd * 100).toFixed(1)}%</div>
+            <div className="pin-line" />
+            <div className="pin-dot" />
+          </div>
+
+          {/* Simulated PD Pin (if active) */}
+          {simPct !== null && (
+            <div
+              className={`pd-pin pin-simulated ${simulatedPd <= currentPd ? 'improved' : 'worsened'}`}
+              style={{ left: `${simPct}%` }}
+              id="pin-simulated-pd"
+              title={`Simulated Calibrated PD: ${(simulatedPd * 100).toFixed(2)}%`}
+            >
+              <div className="pin-badge">Simulated {(simulatedPd * 100).toFixed(1)}%</div>
+              <div className="pin-line" />
+              <div className="pin-dot" />
+            </div>
+          )}
+
+          {/* Counterfactual Scenario Pin (if active and no sim active) */}
+          {cfPct !== null && simPct === null && (
+            <div
+              className="pd-pin pin-counterfactual"
+              style={{ left: `${cfPct}%` }}
+              id="pin-counterfactual-pd"
+              title={`Target Scenario PD: ${(cfPd * 100).toFixed(2)}%`}
+            >
+              <div className="pin-badge">Scenario {(cfPd * 100).toFixed(1)}%</div>
+              <div className="pin-line" />
+              <div className="pin-dot" />
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="boundary-legend">
+        <div className="legend-item">
+          <span className="legend-swatch swatch-approve" />
+          <span>&lt; 10% Auto-Approve</span>
+        </div>
+        <div className="legend-item">
+          <span className="legend-swatch swatch-review" />
+          <span>10% – 20% Underwriter Review</span>
+        </div>
+        <div className="legend-item">
+          <span className="legend-swatch swatch-reject" />
+          <span>&gt; 20% Adverse Policy Decision</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
   const [activeTab, setActiveTab] = useState('assess'); // 'assess' | 'history'
   const [formData, setFormData] = useState(DEFAULT_PRESETS.medium_risk.data);
@@ -18,6 +103,161 @@ export default function App() {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [selectedRecord, setSelectedRecord] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
+
+  // Phase 6 What-If Simulation State
+  const [whatIfCredit, setWhatIfCredit] = useState('');
+  const [whatIfIncome, setWhatIfIncome] = useState('');
+  const [whatIfAnnuity, setWhatIfAnnuity] = useState('');
+  const [whatIfEmpYears, setWhatIfEmpYears] = useState('');
+  const [whatIfGoodsPrice, setWhatIfGoodsPrice] = useState('');
+  const [simResult, setSimResult] = useState(null);
+  const [simLoading, setSimLoading] = useState(false);
+  const [simError, setSimError] = useState(null);
+
+  // Phase 6 Counterfactual Search State
+  const [cfTarget, setCfTarget] = useState('APPROVE');
+  const [cfResult, setCfResult] = useState(null);
+  const [cfLoading, setCfLoading] = useState(false);
+  const [cfError, setCfError] = useState(null);
+
+  // Sync What-If inputs when assessment is updated
+  useEffect(() => {
+    if (assessment) {
+      setWhatIfCredit(formData.AMT_CREDIT ?? '');
+      setWhatIfIncome(formData.AMT_INCOME_TOTAL ?? '');
+      setWhatIfAnnuity(formData.AMT_ANNUITY ?? '');
+      const empYears = formData.DAYS_EMPLOYED ? Math.max(0, -formData.DAYS_EMPLOYED / 365.25) : 0;
+      setWhatIfEmpYears(Number(empYears.toFixed(2)));
+      setWhatIfGoodsPrice(formData.AMT_GOODS_PRICE ?? '');
+      setSimResult(null);
+      setCfResult(null);
+      setSimError(null);
+      setCfError(null);
+
+      // Default target tier
+      if (assessment.decision === 'REJECT') {
+        setCfTarget('MANUAL_REVIEW');
+      } else {
+        setCfTarget('APPROVE');
+      }
+    }
+  }, [assessment]);
+
+  const handleSimulate = async () => {
+    if (!assessment) return;
+    setSimLoading(true);
+    setSimError(null);
+    try {
+      const modifications = {};
+      if (whatIfCredit !== '' && Number(whatIfCredit) !== formData.AMT_CREDIT) {
+        modifications.AMT_CREDIT = Number(whatIfCredit);
+      }
+      if (whatIfIncome !== '' && Number(whatIfIncome) !== formData.AMT_INCOME_TOTAL) {
+        modifications.AMT_INCOME_TOTAL = Number(whatIfIncome);
+      }
+      if (whatIfAnnuity !== '' && Number(whatIfAnnuity) !== formData.AMT_ANNUITY) {
+        modifications.AMT_ANNUITY = Number(whatIfAnnuity);
+      }
+      if (whatIfGoodsPrice !== '' && Number(whatIfGoodsPrice) !== formData.AMT_GOODS_PRICE) {
+        modifications.AMT_GOODS_PRICE = Number(whatIfGoodsPrice);
+      }
+      if (whatIfEmpYears !== '') {
+        const origYears = formData.DAYS_EMPLOYED ? Math.max(0, -formData.DAYS_EMPLOYED / 365.25) : 0;
+        if (Math.abs(Number(whatIfEmpYears) - origYears) > 0.01) {
+          modifications.DAYS_EMPLOYED = -Number(whatIfEmpYears) * 365.25;
+        }
+      }
+
+      const response = await fetch(`${API_BASE_URL}/assess/simulate`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          base_applicant: formData,
+          modifications: modifications,
+        }),
+      });
+
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData.detail || `Simulation failed (${response.status})`);
+      }
+
+      const data = await response.json();
+      setSimResult(data);
+    } catch (err) {
+      setSimError(err.message || 'Simulation error');
+    } finally {
+      setSimLoading(false);
+    }
+  };
+
+  const handleResetWhatIf = () => {
+    setWhatIfCredit(formData.AMT_CREDIT ?? '');
+    setWhatIfIncome(formData.AMT_INCOME_TOTAL ?? '');
+    setWhatIfAnnuity(formData.AMT_ANNUITY ?? '');
+    const empYears = formData.DAYS_EMPLOYED ? Math.max(0, -formData.DAYS_EMPLOYED / 365.25) : 0;
+    setWhatIfEmpYears(Number(empYears.toFixed(2)));
+    setWhatIfGoodsPrice(formData.AMT_GOODS_PRICE ?? '');
+    setSimResult(null);
+    setSimError(null);
+  };
+
+  const handleFindCounterfactual = async () => {
+    if (!assessment) return;
+    setCfLoading(true);
+    setCfError(null);
+    try {
+      const response = await fetch(`${API_BASE_URL}/assess/counterfactual`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          base_applicant: formData,
+          target_decision: cfTarget,
+          step_pct: 0.05,
+          max_pct: 0.35,
+        }),
+      });
+
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}));
+        throw new Error(errData.detail || `Counterfactual search failed (${response.status})`);
+      }
+
+      const data = await response.json();
+      setCfResult(data);
+    } catch (err) {
+      setCfError(err.message || 'Counterfactual search error');
+    } finally {
+      setCfLoading(false);
+    }
+  };
+
+  const handleApplyCounterfactual = () => {
+    if (!cfResult || !cfResult.scenario_applicant) return;
+    const sc = cfResult.scenario_applicant;
+    if (sc.AMT_CREDIT !== undefined) setWhatIfCredit(sc.AMT_CREDIT);
+    if (sc.AMT_INCOME_TOTAL !== undefined) setWhatIfIncome(sc.AMT_INCOME_TOTAL);
+    if (sc.AMT_ANNUITY !== undefined) setWhatIfAnnuity(sc.AMT_ANNUITY);
+    if (sc.AMT_GOODS_PRICE !== undefined) setWhatIfGoodsPrice(sc.AMT_GOODS_PRICE);
+    if (sc.DAYS_EMPLOYED !== undefined) {
+      const empY = sc.DAYS_EMPLOYED ? Math.max(0, -sc.DAYS_EMPLOYED / 365.25) : 0;
+      setWhatIfEmpYears(Number(empY.toFixed(2)));
+    }
+
+    const modifications = {};
+    for (const item of cfResult.potential_scenario_changes) {
+      modifications[item.feature] = item.scenario_value;
+    }
+
+    fetch(`${API_BASE_URL}/assess/simulate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ base_applicant: formData, modifications }),
+    })
+      .then((r) => r.json())
+      .then((data) => setSimResult(data))
+      .catch(console.error);
+  };
 
   const fetchHistory = async (decisionFilter = '') => {
     setHistoryLoading(true);
@@ -409,7 +649,8 @@ export default function App() {
               )}
 
               {assessment && (
-                <div className="card" id="results-card">
+                <>
+                  <div className="card" id="results-card">
                   {/* Decision Callout Banner */}
                   <div className={`decision-banner ${assessment.decision}`} id="decision-banner">
                     <div>
@@ -444,6 +685,13 @@ export default function App() {
                       </div>
                     </div>
                   </div>
+
+                  {/* Decision Policy Boundary Visualizer */}
+                  <PolicyBoundaryBar
+                    currentPd={assessment.pd}
+                    simulatedPd={simResult?.simulated_pd ?? null}
+                    cfPd={cfResult?.scenario_pd ?? null}
+                  />
 
                   {/* Non-Causal Reason Codes */}
                   <div className="reasons-section">
@@ -490,7 +738,359 @@ export default function App() {
                     </div>
                   </div>
                 </div>
-              )}
+
+                {/* What-If Simulator Card */}
+                <div className="card whatif-card" id="what-if-card">
+                  <div className="card-header-row">
+                    <div>
+                      <h3 className="card-heading">🎛️ What-If Scenario Simulator</h3>
+                      <p className="card-subheading">Simulate applicant modifications without altering production records</p>
+                    </div>
+                    <span className="badge-no-audit">🔒 In-Memory (No Audit Log)</span>
+                  </div>
+
+                  <div className="whatif-form-grid">
+                    <div className="whatif-field">
+                      <label htmlFor="whatif-credit">
+                        Loan Credit (AMT_CREDIT)
+                        <span className="orig-ref">Original: ${Number(formData.AMT_CREDIT).toLocaleString()}</span>
+                      </label>
+                      <input
+                        type="number"
+                        id="whatif-credit"
+                        value={whatIfCredit}
+                        onChange={(e) => setWhatIfCredit(e.target.value)}
+                        step="5000"
+                      />
+                    </div>
+
+                    <div className="whatif-field">
+                      <label htmlFor="whatif-income">
+                        Annual Income (AMT_INCOME_TOTAL)
+                        <span className="orig-ref">Original: ${Number(formData.AMT_INCOME_TOTAL).toLocaleString()}</span>
+                      </label>
+                      <input
+                        type="number"
+                        id="whatif-income"
+                        value={whatIfIncome}
+                        onChange={(e) => setWhatIfIncome(e.target.value)}
+                        step="5000"
+                      />
+                    </div>
+
+                    <div className="whatif-field">
+                      <label htmlFor="whatif-annuity">
+                        Loan Annuity (AMT_ANNUITY)
+                        <span className="orig-ref">Original: ${Number(formData.AMT_ANNUITY).toLocaleString()}</span>
+                      </label>
+                      <input
+                        type="number"
+                        id="whatif-annuity"
+                        value={whatIfAnnuity}
+                        onChange={(e) => setWhatIfAnnuity(e.target.value)}
+                        step="1000"
+                      />
+                    </div>
+
+                    <div className="whatif-field">
+                      <label htmlFor="whatif-emp-years">
+                        Employment Duration (Years)
+                        <span className="orig-ref">
+                          Original: {formData.DAYS_EMPLOYED ? (Math.max(0, -formData.DAYS_EMPLOYED / 365.25)).toFixed(1) : '0.0'} yrs
+                        </span>
+                      </label>
+                      <input
+                        type="number"
+                        id="whatif-emp-years"
+                        value={whatIfEmpYears}
+                        onChange={(e) => setWhatIfEmpYears(e.target.value)}
+                        step="0.5"
+                        min="0"
+                      />
+                    </div>
+
+                    <div className="whatif-field">
+                      <label htmlFor="whatif-goods">
+                        Goods Price (AMT_GOODS_PRICE)
+                        <span className="orig-ref">
+                          Original: {formData.AMT_GOODS_PRICE ? `$${Number(formData.AMT_GOODS_PRICE).toLocaleString()}` : 'N/A'}
+                        </span>
+                      </label>
+                      <input
+                        type="number"
+                        id="whatif-goods"
+                        value={whatIfGoodsPrice}
+                        onChange={(e) => setWhatIfGoodsPrice(e.target.value)}
+                        step="5000"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="whatif-actions">
+                    <button
+                      type="button"
+                      className="btn-simulate"
+                      id="btn-simulate"
+                      onClick={handleSimulate}
+                      disabled={simLoading}
+                    >
+                      {simLoading ? 'Simulating Pipeline...' : '⚡ Simulate Scenario'}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn-reset-whatif"
+                      id="btn-reset-whatif"
+                      onClick={handleResetWhatIf}
+                      disabled={simLoading}
+                    >
+                      ↺ Reset Parameters
+                    </button>
+                  </div>
+
+                  {simError && <div className="sim-error-alert">{simError}</div>}
+
+                  {simResult && (
+                    <div className="sim-results-panel" id="sim-results-panel">
+                      {/* Threshold Crossing Banner */}
+                      {simResult.threshold_crossed && (
+                        <div className={`threshold-crossing-banner ${simResult.simulated_decision}`} id="threshold-crossing-banner">
+                          <span className="crossing-icon">⚡</span>
+                          <div>
+                            <div className="crossing-title">Policy Threshold Crossed!</div>
+                            <div className="crossing-detail">{simResult.threshold_crossed}</div>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Comparison Metrics */}
+                      <div className="sim-metrics-grid">
+                        <div className="sim-metric-card">
+                          <span className="sim-metric-label">Calibrated PD</span>
+                          <div className="sim-metric-compare">
+                            <span className="val-old">{(simResult.original_pd * 100).toFixed(2)}%</span>
+                            <span className="val-arrow">→</span>
+                            <span className="val-new">{(simResult.simulated_pd * 100).toFixed(2)}%</span>
+                          </div>
+                          <span className={`delta-chip ${simResult.pd_delta <= 0 ? 'delta-good' : 'delta-bad'}`}>
+                            {simResult.pd_delta <= 0 ? '' : '+'}{(simResult.pd_delta * 100).toFixed(2)}% PD
+                          </span>
+                        </div>
+
+                        <div className="sim-metric-card">
+                          <span className="sim-metric-label">Decision Outcome</span>
+                          <div className="sim-metric-compare">
+                            <span className="val-old">{simResult.original_decision.replace('_', ' ')}</span>
+                            <span className="val-arrow">→</span>
+                            <span className={`val-new dec-${simResult.simulated_decision.toLowerCase()}`}>
+                              {simResult.simulated_decision.replace('_', ' ')}
+                            </span>
+                          </div>
+                          <span className={`delta-chip ${simResult.decision_changed ? 'delta-changed' : 'delta-unchanged'}`}>
+                            {simResult.decision_changed ? 'Tier Shifted' : 'Unchanged'}
+                          </span>
+                        </div>
+                      </div>
+
+                      {/* Derived Financial Ratios */}
+                      {simResult.summary && simResult.summary.ratios && (
+                        <div className="sim-ratios-box">
+                          <div className="ratios-title">Derived Feature Ratios</div>
+                          <div className="ratios-grid">
+                            <div className="ratio-item">
+                              <span className="ratio-name">Credit / Income:</span>
+                              <span className="ratio-val">
+                                {simResult.summary.ratios.credit_to_income?.original?.toFixed(2) ?? 'N/A'}x →{' '}
+                                <strong>{simResult.summary.ratios.credit_to_income?.simulated?.toFixed(2) ?? 'N/A'}x</strong>
+                              </span>
+                            </div>
+                            <div className="ratio-item">
+                              <span className="ratio-name">Annuity / Income:</span>
+                              <span className="ratio-val">
+                                {simResult.summary.ratios.annuity_to_income?.original != null
+                                  ? `${(simResult.summary.ratios.annuity_to_income.original * 100).toFixed(1)}%`
+                                  : 'N/A'}{' '}
+                                →{' '}
+                                <strong>
+                                  {simResult.summary.ratios.annuity_to_income?.simulated != null
+                                    ? `${(simResult.summary.ratios.annuity_to_income.simulated * 100).toFixed(1)}%`
+                                    : 'N/A'}
+                                </strong>
+                              </span>
+                            </div>
+                            <div className="ratio-item">
+                              <span className="ratio-name">Goods / Credit:</span>
+                              <span className="ratio-val">
+                                {simResult.summary.ratios.goods_to_credit?.original?.toFixed(2) ?? 'N/A'} →{' '}
+                                <strong>{simResult.summary.ratios.goods_to_credit?.simulated?.toFixed(2) ?? 'N/A'}</strong>
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                {/* Counterfactual Scenario Search Card */}
+                <div className="card counterfactual-card" id="counterfactual-card">
+                  <div className="card-header-row">
+                    <div>
+                      <h3 className="card-heading">🧭 Model-Based Counterfactual Analysis</h3>
+                      <p className="card-subheading">
+                        Deterministic grid search for minimal actionable adjustments to achieve a target policy tier.
+                      </p>
+                    </div>
+                    <span className="badge-cf-scope">±35% Actionable Bounds</span>
+                  </div>
+
+                  {/* Target Selection */}
+                  <div className="cf-target-row">
+                    <span className="cf-target-label">Target Decision:</span>
+                    <div className="cf-target-options">
+                      <button
+                        type="button"
+                        className={`btn-cf-tier ${cfTarget === 'APPROVE' ? 'active' : ''}`}
+                        id="cf-target-approve"
+                        onClick={() => setCfTarget('APPROVE')}
+                      >
+                        APPROVE (&lt;10% PD)
+                      </button>
+                      <button
+                        type="button"
+                        className={`btn-cf-tier ${cfTarget === 'MANUAL_REVIEW' ? 'active' : ''}`}
+                        id="cf-target-review"
+                        onClick={() => setCfTarget('MANUAL_REVIEW')}
+                      >
+                        MANUAL REVIEW (&lt;20% PD)
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="btn-find-cf"
+                      id="btn-find-cf"
+                      onClick={handleFindCounterfactual}
+                      disabled={cfLoading}
+                    >
+                      {cfLoading ? 'Searching Actionable Grid...' : '🔍 Find Potential Scenario'}
+                    </button>
+                  </div>
+
+                  {cfError && <div className="cf-error-alert">{cfError}</div>}
+
+                  {cfResult && (
+                    <div className="cf-results-box" id="cf-results-box">
+                      {/* Status: Already in target tier */}
+                      {cfResult.status === 'already_in_target_tier' && (
+                        <div className="cf-status-info">
+                          ℹ️ Applicant is already classified as <strong>{cfResult.original_decision.replace('_', ' ')}</strong>. No counterfactual search needed.
+                        </div>
+                      )}
+
+                      {/* Status: No feasible scenario within bounds */}
+                      {cfResult.status === 'no_feasible_scenario' && (
+                        <div className="cf-status-warning">
+                          ⚠️ No feasible scenario found within actionable bounds (±35% variation across credit, income, annuity, employment).
+                        </div>
+                      )}
+
+                      {/* Status: Feasible Scenario Found */}
+                      {cfResult.status === 'feasible_scenario_found' && (
+                        <div className="cf-feasible-content">
+                          <div className="cf-feasible-header">
+                            <div className="cf-outcome-summary">
+                              <span className="cf-feasible-tag">✓ Feasible Scenario Identified</span>
+                              <div className="cf-pd-shift">
+                                <span>Calibrated PD: {(cfResult.original_pd * 100).toFixed(2)}%</span>
+                                <span className="cf-arrow">→</span>
+                                <strong className="cf-target-pd">{(cfResult.scenario_pd * 100).toFixed(2)}%</strong>
+                                <span className={`cf-target-badge dec-${cfResult.scenario_decision.toLowerCase()}`}>
+                                  {cfResult.scenario_decision.replace('_', ' ')}
+                                </span>
+                              </div>
+                            </div>
+                            <div className="cf-stats-chips">
+                              <span className="cf-stat-chip">Distance D: {cfResult.normalized_distance?.toFixed(3)}</span>
+                              <span className="cf-stat-chip">{cfResult.candidates_evaluated} candidates evaluated</span>
+                            </div>
+                          </div>
+
+                          {/* Potential Model-Based Scenario Changes */}
+                          <div className="cf-changes-section">
+                            <h4 className="cf-changes-title">Potential model-based scenario changes</h4>
+                            <div className="cf-changes-table-wrapper">
+                              <table className="cf-changes-table">
+                                <thead>
+                                  <tr>
+                                    <th>Feature</th>
+                                    <th>Original Value</th>
+                                    <th>Scenario Value</th>
+                                    <th>Relative Change</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {cfResult.potential_scenario_changes.map((item, idx) => (
+                                    <tr key={idx}>
+                                      <td className="col-feat">
+                                        <code>{item.feature}</code>
+                                      </td>
+                                      <td className="col-val">
+                                        {item.feature === 'DAYS_EMPLOYED'
+                                          ? `${(-item.original_value / 365.25).toFixed(1)} yrs`
+                                          : `$${Number(item.original_value).toLocaleString()}`}
+                                      </td>
+                                      <td className="col-val">
+                                        <strong>
+                                          {item.feature === 'DAYS_EMPLOYED'
+                                            ? `${(-item.scenario_value / 365.25).toFixed(1)} yrs`
+                                            : `$${Number(item.scenario_value).toLocaleString()}`}
+                                        </strong>
+                                      </td>
+                                      <td>
+                                        <span className={`change-pct-pill ${item.relative_change_pct < 0 ? 'pct-down' : 'pct-up'}`}>
+                                          {item.relative_change_pct > 0 ? '+' : ''}{(item.relative_change_pct * 100).toFixed(1)}%
+                                        </span>
+                                      </td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+
+                            <button
+                              type="button"
+                              className="btn-apply-cf"
+                              id="btn-apply-cf"
+                              onClick={handleApplyCounterfactual}
+                            >
+                              📥 Apply Scenario to What-If Simulator
+                            </button>
+                          </div>
+                        </div>
+                      )}
+
+                      {/* Mandatory Disclaimer */}
+                      <div className="cf-disclaimer-banner" id="cf-disclaimer-banner">
+                        <span className="disclaimer-icon">⚠️</span>
+                        <span>
+                          <strong>Disclaimer:</strong> {cfResult.disclaimer || "Model-based scenario only; not a causal recommendation or guarantee of approval."}
+                        </span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* When no cfResult yet, show the disclaimer persistently */}
+                  {!cfResult && (
+                    <div className="cf-disclaimer-banner subtle">
+                      <span className="disclaimer-icon">⚠️</span>
+                      <span>
+                        <strong>Notice:</strong> Model-based scenario only; not a causal recommendation or guarantee of approval.
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </>
+            )}
             </div>
           </div>
         </>
