@@ -1,9 +1,66 @@
 /**
  * Phase 6 What-If Simulator & Counterfactual Explanation Client Helpers
  *
- * Provides request builders, response parsers, input validation, and
- * counterfactual-to-simulator mapping aligned with FastAPI Pydantic schemas.
+ * Provides request builders, response parsers, input validation, unit conversions,
+ * and counterfactual-to-simulator mapping aligned with FastAPI Pydantic schemas.
  */
+
+export const SENTINEL_DAYS_EMPLOYED = 365243;
+
+/**
+ * Check if the DAYS_EMPLOYED value represents the Home Credit sentinel
+ * for pensioners, students, or applicants without an active employment tenure.
+ * @param {number|string|null} days
+ * @returns {boolean}
+ */
+export function isPensionerOrUnemployed(days) {
+  return Number(days) === SENTINEL_DAYS_EMPLOYED;
+}
+
+/**
+ * Convert negative DAYS_EMPLOYED to positive years.
+ * Returns null if sentinel 365243 or missing, so UI can display special status.
+ * @param {number|null} days
+ * @returns {number|null}
+ */
+export function daysEmployedToYears(days) {
+  if (days == null || Number(days) === SENTINEL_DAYS_EMPLOYED) return null;
+  if (Number(days) > 0) return null;
+  return Number(Math.max(0, -days / 365.25).toFixed(1));
+}
+
+/**
+ * Convert positive employment years to negative DAYS_EMPLOYED for model input.
+ * If isPensioner is true, returns the exact sentinel 365243.
+ * @param {number|string|null} years
+ * @param {boolean} isPensioner
+ * @returns {number}
+ */
+export function yearsToDaysEmployed(years, isPensioner = false) {
+  if (isPensioner) return SENTINEL_DAYS_EMPLOYED;
+  if (years == null || years === '' || isNaN(years) || Number(years) <= 0) return 0;
+  return -Math.round(Number(years) * 365.25);
+}
+
+/**
+ * Convert negative DAYS_LAST_PHONE_CHANGE to positive years.
+ * @param {number|null} days
+ * @returns {number}
+ */
+export function daysPhoneToYears(days) {
+  if (days == null || days === '' || isNaN(days)) return 0.0;
+  return Number(Math.max(0, -days / 365.25).toFixed(1));
+}
+
+/**
+ * Convert positive years since phone change to negative DAYS_LAST_PHONE_CHANGE.
+ * @param {number|string|null} years
+ * @returns {number}
+ */
+export function yearsToDaysPhone(years) {
+  if (years == null || years === '' || isNaN(years) || Number(years) <= 0) return 0;
+  return -Math.round(Number(years) * 365.25);
+}
 
 /**
  * Validate What-If scenario inputs against actionable domain bounds.
@@ -12,19 +69,19 @@
  */
 export function validateWhatIfInputs({ credit, income, annuity, empYears, goodsPrice }) {
   if (credit !== '' && credit !== undefined && Number(credit) <= 0) {
-    return 'Loan credit (AMT_CREDIT) must be greater than zero.';
+    return 'Loan credit amount must be greater than zero.';
   }
   if (income !== '' && income !== undefined && Number(income) <= 0) {
-    return 'Annual income (AMT_INCOME_TOTAL) must be greater than zero.';
+    return 'Annual income must be greater than zero.';
   }
   if (annuity !== '' && annuity !== undefined && Number(annuity) < 0) {
-    return 'Loan annuity (AMT_ANNUITY) must be non-negative.';
+    return 'Annual loan annuity payment must be non-negative.';
   }
   if (empYears !== '' && empYears !== undefined && Number(empYears) < 0) {
     return 'Employment years must be non-negative.';
   }
   if (goodsPrice !== '' && goodsPrice !== undefined && Number(goodsPrice) < 0) {
-    return 'Goods price (AMT_GOODS_PRICE) must be non-negative.';
+    return 'Price of goods must be non-negative.';
   }
   return null;
 }
@@ -48,7 +105,9 @@ export function buildSimulatePayload(formData, whatIfInputs) {
     modifications.AMT_GOODS_PRICE = Number(whatIfInputs.goodsPrice);
   }
   if (whatIfInputs.empYears !== '' && whatIfInputs.empYears !== undefined) {
-    const origYears = formData.DAYS_EMPLOYED ? Math.max(0, -formData.DAYS_EMPLOYED / 365.25) : 0;
+    const origYears = (formData.DAYS_EMPLOYED && formData.DAYS_EMPLOYED !== SENTINEL_DAYS_EMPLOYED)
+      ? Math.max(0, -formData.DAYS_EMPLOYED / 365.25)
+      : 0;
     if (Math.abs(Number(whatIfInputs.empYears) - origYears) > 0.01) {
       modifications.employment_years = Number(whatIfInputs.empYears);
     }
@@ -126,6 +185,48 @@ export function extractCounterfactualModifications(cfResult) {
 }
 
 /**
+ * Calculate dynamic What-If slider ranges anchored to baseline applicant values.
+ * Ensures sliders span reasonable actionable intervals while keeping inputs precise.
+ */
+export function getSliderBounds(origValues) {
+  const origCredit = Number(origValues.AMT_CREDIT) || 500000;
+  const origIncome = Number(origValues.AMT_INCOME_TOTAL) || 150000;
+  const origAnnuity = Number(origValues.AMT_ANNUITY) || (origCredit * 0.05);
+  const origYears = (origValues.DAYS_EMPLOYED && Number(origValues.DAYS_EMPLOYED) !== SENTINEL_DAYS_EMPLOYED && Number(origValues.DAYS_EMPLOYED) <= 0)
+    ? Math.max(0, -Number(origValues.DAYS_EMPLOYED) / 365.25)
+    : 0;
+  const origGoods = Number(origValues.AMT_GOODS_PRICE) || origCredit;
+
+  return {
+    credit: {
+      min: Math.max(10000, Math.round((origCredit * 0.25) / 5000) * 5000),
+      max: Math.max(100000, Math.round((origCredit * 1.75) / 5000) * 5000),
+      step: 5000,
+    },
+    income: {
+      min: Math.max(10000, Math.round((origIncome * 0.5) / 5000) * 5000),
+      max: Math.max(50000, Math.round((origIncome * 2.0) / 5000) * 5000),
+      step: 5000,
+    },
+    annuity: {
+      min: 0,
+      max: Math.max(10000, Math.round((origAnnuity * 2.0) / 1000) * 1000),
+      step: 1000,
+    },
+    empYears: {
+      min: 0,
+      max: Math.max(20, Math.ceil(origYears + 10)),
+      step: 0.5,
+    },
+    goodsPrice: {
+      min: 0,
+      max: Math.max(50000, Math.round((origGoods * 2.0) / 5000) * 5000),
+      step: 5000,
+    },
+  };
+}
+
+/**
  * Deterministically compute derived financial ratios for original and scenario values.
  */
 export function calculateDerivedRatios(formData, whatIfInputs) {
@@ -153,4 +254,53 @@ export function calculateDerivedRatios(formData, whatIfInputs) {
       scenario: scenCredit > 0 && scenGoods !== null ? (scenGoods / scenCredit).toFixed(2) : 'N/A',
     },
   };
+}
+
+/**
+ * Validate multi-step assessment form fields per step.
+ * Returns an object with field-level error messages.
+ */
+export function validateStep(step, formData) {
+  const errors = {};
+  if (step === 1) {
+    if (formData.CNT_FAM_MEMBERS != null && Number(formData.CNT_FAM_MEMBERS) < 1) {
+      errors.CNT_FAM_MEMBERS = 'Household size must be at least 1 person.';
+    }
+    if (formData.CNT_CHILDREN != null && Number(formData.CNT_CHILDREN) < 0) {
+      errors.CNT_CHILDREN = 'Number of children cannot be negative.';
+    }
+    if (formData.DAYS_LAST_PHONE_CHANGE != null && Number(formData.DAYS_LAST_PHONE_CHANGE) > 0) {
+      errors.DAYS_LAST_PHONE_CHANGE = 'Phone change date cannot be in the future.';
+    }
+  } else if (step === 2) {
+    if (!formData.AMT_INCOME_TOTAL || Number(formData.AMT_INCOME_TOTAL) <= 0) {
+      errors.AMT_INCOME_TOTAL = 'Annual income must be greater than zero.';
+    }
+    if (
+      formData.DAYS_EMPLOYED != null &&
+      Number(formData.DAYS_EMPLOYED) > 0 &&
+      Number(formData.DAYS_EMPLOYED) !== SENTINEL_DAYS_EMPLOYED
+    ) {
+      errors.DAYS_EMPLOYED = 'Employment tenure must be valid (or marked as Pensioner / Not employed).';
+    }
+  } else if (step === 3) {
+    if (!formData.AMT_CREDIT || Number(formData.AMT_CREDIT) <= 0) {
+      errors.AMT_CREDIT = 'Requested loan amount must be greater than zero.';
+    }
+    if (formData.AMT_ANNUITY != null && Number(formData.AMT_ANNUITY) < 0) {
+      errors.AMT_ANNUITY = 'Annual loan annuity payment must be non-negative.';
+    }
+    if (formData.AMT_GOODS_PRICE != null && Number(formData.AMT_GOODS_PRICE) < 0) {
+      errors.AMT_GOODS_PRICE = 'Price of goods must be non-negative.';
+    }
+  }
+  return errors;
+}
+
+/**
+ * Format a number into currency string.
+ */
+export function formatCurrency(amount) {
+  if (amount == null || isNaN(amount)) return '$0';
+  return `$${Number(amount).toLocaleString(undefined, { maximumFractionDigits: 0 })}`;
 }
