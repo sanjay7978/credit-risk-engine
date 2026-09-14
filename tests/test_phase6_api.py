@@ -104,3 +104,42 @@ def test_api_counterfactual_invalid_target(presets):
     }
     response = client.post("/assess/counterfactual", json=payload)
     assert response.status_code == 422
+
+
+def test_api_simulate_legacy_key_rejected(presets):
+    """POST /assess/simulate rejects payload using 'base_applicant' instead of 'applicant'."""
+    medium = presets["medium_risk"]
+    payload = {
+        "base_applicant": medium,
+        "modifications": {"AMT_CREDIT": 300000.0},
+    }
+    response = client.post("/assess/simulate", json=payload)
+    assert response.status_code == 422
+    err = response.json()
+    assert any("applicant" in loc for err_item in err.get("detail", []) for loc in err_item.get("loc", []))
+
+
+def test_api_phase6_endpoints_preserve_audit_isolation(presets):
+    """Verifies that What-If simulation and counterfactual search do not write to audit history."""
+    medium = presets["medium_risk"]
+
+    # Check baseline history count
+    hist_before = client.get("/history?limit=100")
+    assert hist_before.status_code == 200
+    count_before = hist_before.json()["total_count"]
+
+    # Run simulation
+    sim_res = client.post("/assess/simulate", json={"applicant": medium, "modifications": {"AMT_CREDIT": 300000.0}})
+    assert sim_res.status_code == 200
+
+    # Run counterfactual
+    cf_res = client.post("/assess/counterfactual", json={"applicant": medium, "target_decision": "APPROVE"})
+    assert cf_res.status_code == 200
+
+    # Check history count after
+    hist_after = client.get("/history?limit=100")
+    assert hist_after.status_code == 200
+    count_after = hist_after.json()["total_count"]
+
+    assert count_after == count_before, "Phase 6 exploratory calls must not write to the audit ledger."
+
