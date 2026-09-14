@@ -8,7 +8,7 @@
   <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react" alt="React" />
   <img src="https://img.shields.io/badge/XGBoost-3.4%2B-eb5424" alt="XGBoost" />
   <img src="https://img.shields.io/badge/SHAP-TreeSHAP-ff69b4" alt="SHAP" />
-  <img src="https://img.shields.io/badge/tests-85%2F85%20passing-brightgreen" alt="Tests" />
+  <img src="https://img.shields.io/badge/tests-98%2F98%20passing-brightgreen" alt="Tests" />
   <img src="https://img.shields.io/badge/license-MIT-lightgrey" alt="License" />
 </p>
 
@@ -21,7 +21,7 @@ An end-to-end, production-grade AI/ML system for estimating **Probability of Def
 > **Frontend:** React + Vite interactive dashboard with authentic presets, Audit Ledger, Policy Boundary Visualizer, What-If Simulator, and Counterfactual Panel  
 > **Scenario Intelligence:** In-memory what-if simulations and deterministic counterfactual search (~11–15ms warm latency) with strict non-causal disclaimers  
 > **Governance:** Standardized Model Card (`docs/model_card.md`) and demographic fairness evaluation across age cohorts under the EEOC 80% rule  
-> **Test Coverage:** **85/85 passing unit and integration tests** (100% pass rate)  
+> **Test Coverage:** **98/98 passing tests** (87 backend + 11 frontend, 100% pass rate)  
 > **Dataset:** Home Credit Default Risk (public origination benchmark)  
 > **Scope:** High-rigor portfolio project demonstrating industrial ML engineering, calibrated risk modeling, and enterprise model governance.
 
@@ -159,9 +159,13 @@ npm run dev
 
 ### 5. Run Full Automated Test Suite
 ```bash
+# Run backend ML & API test suite (87 tests)
 PYTHONPATH=. pytest -v
+
+# Run frontend contract & integration tests (11 tests)
+node --test frontend/tests/phase6_integration.test.js
 ```
-*(67 passed across unit, preprocessing, calibration, SHAP, policy, database, API, fairness, and monitoring tests)*
+*(98 passed across backend ML/API suite and frontend contract tests)*
 
 ### 6. Run Demographic Fairness Evaluation
 ```bash
@@ -207,6 +211,14 @@ PYTHONPATH=. python -m scripts.run_fairness_analysis
   - **Standardized Model Card:** Published comprehensive Model Risk Management card (`docs/model_card.md`).
   - **React 19 Audit History Ledger:** Built interactive audit ledger table with decision filtering and detail inspection modal.
   - **Test Suite Expansion:** Added 16 new automated tests, achieving **67/67 passing tests** (100% pass rate).
+- [x] **Phase 6: Counterfactual & What-If Credit Decision Intelligence**
+  - **What-If Simulation Engine (`src/counterfactual.py`):** In-memory parameter adjustment pipeline evaluating scenario candidates through the full production pipeline (`validation -> build_features() -> ColumnTransformer -> XGBoost -> Platt calibrator -> DecisionPolicy`) without duplicate scoring logic.
+  - **Deterministic Actionable Counterfactual Search:** Minimal parameter search optimizing normalized relative distance $D(x, x') = \sum \frac{|x_j' - x_j|}{x_j}$ across strictly actionable loan terms (`AMT_CREDIT`, `AMT_INCOME_TOTAL`, `AMT_ANNUITY`, `DAYS_EMPLOYED`, `AMT_GOODS_PRICE`). Protected demographic attributes are strictly immutable.
+  - **Vectorized Batched Inference:** Pre-generates candidate grids and scores them as a vectorized matrix in **~11–15 ms** on warm cache.
+  - **Audit Isolation:** What-If simulations (`POST /assess/simulate`) and Counterfactual searches (`POST /assess/counterfactual`) operate purely in-memory, preserving the integrity of the PostgreSQL `assessment_audit` ledger.
+  - **Regulatory Non-Causal Framing:** Employs explicit "potential model-based scenario changes" phrasing with mandatory disclaimers (*"Model-based scenario only; not a causal recommendation or guarantee of approval"*).
+  - **Interactive Dashboard:** React 19 Policy Boundary Visualizer gauge, live What-If parameter sliders with derived ratio deltas, and one-click "Apply Scenario to What-If Simulator" action.
+  - **Test Suite Expansion:** Expanded test suite with 20 Phase 6 backend tests and 11 frontend integration tests, bringing project coverage to **98/98 passing tests** (100% pass rate).
 
 ---
 
@@ -502,7 +514,10 @@ credit-risk-engine/
 │   ├── src/
 │   │   ├── App.jsx           # Assessment form, Ledger, Policy Boundary, What-If Simulator & Counterfactual panel
 │   │   ├── presets.js        # Authentic profiles client configuration
+│   │   ├── phase6Helpers.js  # Phase 6 request builders, validation & response mappers
 │   │   └── index.css         # Modern styling & responsive grid design
+│   ├── tests/                # Frontend Component & Contract Tests
+│   │   └── phase6_integration.test.js # Phase 6 integration suite (11 tests)
 │   ├── index.html            # Single-page application entrypoint
 │   └── package.json          # Vite + React 19 dependencies
 ├── src/                      # Core Machine Learning & Governance Engine
@@ -558,12 +573,6 @@ credit-risk-engine/
 │   └── test_phase6_api.py    # Phase 6 REST endpoints integration tests
 ├── docs/                     # Technical Documentation Matrix
 │   ├── problem_definition.md # Problem formulation & target definitions
-│   ├── leakage_analysis.md   # Feature leakage audit & origination timeline rules�� test_database.py      # PostgreSQL connection & AssessmentAudit tests
-│   ├── test_history_api.py   # GET /history and GET /history/{id} tests
-│   ├── test_batch_api.py     # POST /assess/batch integration tests
-│   └── test_fairness.py      # Demographic fairness & 80% rule unit tests
-├── docs/                     # Technical Documentation Matrix
-│   ├── problem_definition.md # Problem formulation & target definitions
 │   ├── leakage_analysis.md   # Feature leakage audit & origination timeline rules
 │   ├── modeling_strategy.md  # Model selection rationale & architecture
 │   ├── calibration.md        # Platt scaling methodology & untouched test Brier scores
@@ -579,11 +588,12 @@ credit-risk-engine/
 
 ---
 
-## 16. Testing Suite
+## 17. Testing Suite
 
-The repository maintains an automated test suite with **67 passing tests** covering every layer of the architecture:
+The repository maintains a comprehensive automated test suite with **98 passing tests** (87 backend tests + 11 frontend contract & integration tests) covering every layer of the architecture:
 
 ```bash
+# 1. Backend ML, Calibration, Fairness, Database & API Suite
 PYTHONPATH=. pytest -v
 ```
 
@@ -591,6 +601,7 @@ PYTHONPATH=. pytest -v
 tests/test_api.py (7 passed)
 tests/test_batch_api.py (3 passed)
 tests/test_calibration.py (1 passed)
+tests/test_counterfactual.py (6 passed)
 tests/test_database.py (3 passed)
 tests/test_decision.py (10 passed)
 tests/test_explain.py (2 passed)
@@ -599,18 +610,35 @@ tests/test_features.py (1 passed)
 tests/test_history_api.py (5 passed)
 tests/test_monitoring.py (8 passed)
 tests/test_phase4.py (5 passed)
+tests/test_phase6_api.py (7 passed)
 tests/test_predict.py (5 passed)
 tests/test_preprocessing.py (1 passed)
 tests/test_reason_codes.py (6 passed)
 tests/test_train.py (2 passed)
 tests/test_validation.py (3 passed)
+tests/test_whatif.py (7 passed)
 
-======================== 67 passed, 5 warnings in 2.99s ========================
+======================== 87 passed, 6 warnings in 2.71s ========================
+```
+
+```bash
+# 2. Frontend Contract & Integration Suite
+node --test frontend/tests/phase6_integration.test.js
+```
+
+```text
+✔ Phase 6 Frontend Contract & Integration Tests
+  ✔ 1. What-If Scenario Validation & Request Building (3 tests passed)
+  ✔ 2. Counterfactual Request Building & Status Handling (2 tests passed)
+  ✔ 3. Apply Counterfactual to What-If Controls (3 tests passed)
+  ✔ 4. Derived Financial Ratios Comparison (1 test passed)
+  ✔ 5. Error Handling & Pydantic Error Parsing (2 tests passed)
+ℹ tests 11, pass 11, fail 0
 ```
 
 ---
 
-## 17. Disclaimers & Limitations
+## 18. Disclaimers & Limitations
 
 > [!WARNING]
 > 1. **Public Proxy Dataset:** The Home Credit Default Risk dataset is a public proxy for loan origination data and does not represent real bank, CIBIL, or proprietary lender customer records.
