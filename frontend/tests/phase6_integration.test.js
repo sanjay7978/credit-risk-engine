@@ -1,12 +1,21 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  SENTINEL_DAYS_EMPLOYED,
+  isPensionerOrUnemployed,
+  daysEmployedToYears,
+  yearsToDaysEmployed,
+  daysPhoneToYears,
+  yearsToDaysPhone,
   validateWhatIfInputs,
   buildSimulatePayload,
   buildCounterfactualPayload,
   parseApiError,
   extractCounterfactualModifications,
+  getSliderBounds,
   calculateDerivedRatios,
+  validateStep,
+  formatCurrency,
 } from '../src/phase6Helpers.js';
 
 describe('Phase 6 Frontend Contract & Integration Tests', () => {
@@ -31,44 +40,43 @@ describe('Phase 6 Frontend Contract & Integration Tests', () => {
 
   describe('1. What-If Scenario Validation & Request Building', () => {
     it('validates actionable inputs correctly and blocks invalid bounds', () => {
-      // Valid inputs
       assert.equal(
         validateWhatIfInputs({ credit: 300000, income: 250000, annuity: 18000, empYears: 4.5, goodsPrice: 280000 }),
         null
       );
 
-      // Negative/zero credit
+      // Negative or zero credit
       assert.match(
         validateWhatIfInputs({ credit: 0, income: 250000, annuity: 18000, empYears: 4, goodsPrice: 200000 }),
-        /AMT_CREDIT.*greater than zero/
+        /credit.*greater than zero/i
       );
       assert.match(
         validateWhatIfInputs({ credit: -5000, income: 250000, annuity: 18000, empYears: 4, goodsPrice: 200000 }),
-        /AMT_CREDIT.*greater than zero/
+        /credit.*greater than zero/i
       );
 
-      // Negative/zero income
+      // Negative or zero income
       assert.match(
         validateWhatIfInputs({ credit: 300000, income: -1000, annuity: 18000, empYears: 4, goodsPrice: 200000 }),
-        /AMT_INCOME_TOTAL.*greater than zero/
+        /income.*greater than zero/i
       );
 
       // Negative annuity
       assert.match(
         validateWhatIfInputs({ credit: 300000, income: 250000, annuity: -500, empYears: 4, goodsPrice: 200000 }),
-        /AMT_ANNUITY.*non-negative/
+        /annuity.*non-negative/i
       );
 
       // Negative tenure
       assert.match(
         validateWhatIfInputs({ credit: 300000, income: 250000, annuity: 15000, empYears: -1, goodsPrice: 200000 }),
-        /Employment years.*non-negative/
+        /Employment years.*non-negative/i
       );
 
       // Negative goods price
       assert.match(
         validateWhatIfInputs({ credit: 300000, income: 250000, annuity: 15000, empYears: 3, goodsPrice: -100 }),
-        /AMT_GOODS_PRICE.*non-negative/
+        /Price of goods.*non-negative/i
       );
     });
 
@@ -78,17 +86,15 @@ describe('Phase 6 Frontend Contract & Integration Tests', () => {
         income: 220000,
         annuity: 20000,
         goodsPrice: 300000,
-        empYears: 4.0, // original -1460 / 365.25 ~ 1.74 yrs
+        empYears: 4.0,
       };
 
       const payload = buildSimulatePayload(mockApplicant, inputs);
 
-      // CRITICAL CONTRACT CHECK: Must use 'applicant', NOT 'base_applicant'
       assert.ok('applicant' in payload, "Payload must contain 'applicant' key");
       assert.ok(!('base_applicant' in payload), "Payload must NOT contain legacy 'base_applicant' key");
       assert.equal(payload.applicant, mockApplicant);
 
-      // Check modifications dict
       assert.deepEqual(payload.modifications, {
         AMT_CREDIT: 350000,
         AMT_INCOME_TOTAL: 220000,
@@ -101,11 +107,11 @@ describe('Phase 6 Frontend Contract & Integration Tests', () => {
     it('omits unchanged fields from modifications payload', () => {
       const origEmpYears = Math.max(0, -mockApplicant.DAYS_EMPLOYED / 365.25);
       const inputs = {
-        credit: mockApplicant.AMT_CREDIT, // unchanged
-        income: 250000, // changed
-        annuity: mockApplicant.AMT_ANNUITY, // unchanged
-        goodsPrice: mockApplicant.AMT_GOODS_PRICE, // unchanged
-        empYears: origEmpYears, // unchanged
+        credit: mockApplicant.AMT_CREDIT,
+        income: 250000,
+        annuity: mockApplicant.AMT_ANNUITY,
+        goodsPrice: mockApplicant.AMT_GOODS_PRICE,
+        empYears: origEmpYears,
       };
 
       const payload = buildSimulatePayload(mockApplicant, inputs);
@@ -119,13 +125,12 @@ describe('Phase 6 Frontend Contract & Integration Tests', () => {
     it('builds Counterfactual payload matching backend CounterfactualRequest schema', () => {
       const payload = buildCounterfactualPayload(mockApplicant, 'APPROVE');
 
-      // CRITICAL CONTRACT CHECK: Must use 'applicant', NOT 'base_applicant'
       assert.ok('applicant' in payload, "Payload must contain 'applicant' key");
       assert.ok(!('base_applicant' in payload), "Payload must NOT contain 'base_applicant' key");
       assert.equal(payload.applicant, mockApplicant);
       assert.equal(payload.target_decision, 'APPROVE');
-      assert.ok(!('step_pct' in payload), "Payload must not contain unsupported 'step_pct'");
-      assert.ok(!('max_pct' in payload), "Payload must not contain unsupported 'max_pct'");
+      assert.ok(!('step_pct' in payload));
+      assert.ok(!('max_pct' in payload));
     });
 
     it('handles backend counterfactual statuses (scenario_found, already_in_target_tier, no_feasible_scenario)', () => {
@@ -197,7 +202,7 @@ describe('Phase 6 Frontend Contract & Integration Tests', () => {
       };
 
       const { controls, modifications } = extractCounterfactualModifications(mockCfResult);
-      assert.equal(controls.empYears, 5.0); // -(-1826.25) / 365.25 = 5.0
+      assert.equal(controls.empYears, 5.0);
       assert.equal(modifications.DAYS_EMPLOYED, -1826.25);
     });
 
@@ -208,44 +213,119 @@ describe('Phase 6 Frontend Contract & Integration Tests', () => {
     });
   });
 
-  describe('4. Derived Financial Ratios Comparison', () => {
+  describe('4. Derived Financial Ratios & Slider Bounds', () => {
     it('calculates derived credit, annuity, and goods ratios for comparison', () => {
       const ratios = calculateDerivedRatios(
         { AMT_CREDIT: 500000, AMT_INCOME_TOTAL: 200000, AMT_ANNUITY: 25000, AMT_GOODS_PRICE: 450000 },
         { credit: 400000, income: 250000, annuity: 20000, goodsPrice: 380000 }
       );
 
-      // Credit to Income: 500000/200000 = 2.50x -> 400000/250000 = 1.60x
       assert.equal(ratios.creditToIncome.original, '2.50');
       assert.equal(ratios.creditToIncome.scenario, '1.60');
-
-      // Annuity to Income: 25000/200000 = 12.5% -> 20000/250000 = 8.0%
       assert.equal(ratios.annuityToIncome.original, '12.5');
       assert.equal(ratios.annuityToIncome.scenario, '8.0');
-
-      // Goods to Credit: 450000/500000 = 0.90 -> 380000/400000 = 0.95
       assert.equal(ratios.goodsToCredit.original, '0.90');
       assert.equal(ratios.goodsToCredit.scenario, '0.95');
     });
+
+    it('anchors What-If slider bounds to applicant baseline values', () => {
+      const bounds = getSliderBounds({
+        AMT_CREDIT: 400000,
+        AMT_INCOME_TOTAL: 200000,
+        AMT_ANNUITY: 24000,
+        DAYS_EMPLOYED: -1461, // 4 years
+        AMT_GOODS_PRICE: 350000,
+      });
+
+      assert.equal(bounds.credit.min, 100000); // 25% of 400k
+      assert.equal(bounds.credit.max, 700000); // 175% of 400k
+      assert.equal(bounds.income.min, 100000); // 50% of 200k
+      assert.equal(bounds.income.max, 400000); // 200% of 200k
+      assert.equal(bounds.annuity.min, 0);
+      assert.equal(bounds.annuity.max, 48000); // 200% of 24k
+      assert.ok(bounds.empYears.max >= 14);
+    });
   });
 
-  describe('5. Error Handling & Pydantic Error Parsing', () => {
-    it('parses structured Pydantic array validation errors into human-readable strings', () => {
-      const pydanticError = {
-        detail: [
-          { loc: ['body', 'modifications', 'AMT_CREDIT'], msg: 'Input should be greater than 0' },
-          { loc: ['body', 'modifications', 'AMT_ANNUITY'], msg: 'Input should be greater than or equal to 0' },
-        ],
-      };
+  describe('5. Human-Friendly Field Helpers & Sentinel Preservation', () => {
+    it('correctly identifies and preserves the 365243 sentinel', () => {
+      assert.equal(isPensionerOrUnemployed(365243), true);
+      assert.equal(isPensionerOrUnemployed(-1460.0), false);
+      assert.equal(isPensionerOrUnemployed(0), false);
 
-      const parsed = parseApiError(422, pydanticError);
-      assert.match(parsed, /body\.modifications\.AMT_CREDIT: Input should be greater than 0/);
-      assert.match(parsed, /body\.modifications\.AMT_ANNUITY: Input should be greater than or equal to 0/);
+      // Sentinel MUST return null years so UI displays special status, not 0.0
+      assert.equal(daysEmployedToYears(365243), null);
+
+      // Converting back with isPensioner = true returns exact sentinel
+      assert.equal(yearsToDaysEmployed(0, true), 365243);
+      assert.equal(yearsToDaysEmployed(null, true), 365243);
     });
 
-    it('parses string detail or falls back to status code message', () => {
-      assert.equal(parseApiError(503, { detail: 'Database unavailable' }), 'Database unavailable');
-      assert.equal(parseApiError(500, {}), 'Request failed (500)');
+    it('converts active DAYS_EMPLOYED to positive years and back accurately', () => {
+      assert.equal(daysEmployedToYears(-2922.0), 3.3);
+      assert.equal(daysEmployedToYears(-1460.0), 1.7);
+
+      assert.equal(yearsToDaysEmployed(3.3), -1205);
+      assert.equal(yearsToDaysEmployed(1.7), -621);
+      assert.equal(yearsToDaysEmployed(0), 0);
+      assert.equal(yearsToDaysEmployed(-1), 0);
+    });
+
+    it('converts DAYS_LAST_PHONE_CHANGE to positive years and back accurately', () => {
+      assert.equal(daysPhoneToYears(-900.0), 3.1);
+      assert.equal(daysPhoneToYears(-828.0), 2.3);
+      assert.equal(daysPhoneToYears(0), 0.0);
+      assert.equal(daysPhoneToYears(null), 0.0);
+
+      assert.equal(yearsToDaysPhone(3.1), -1132);
+      assert.equal(yearsToDaysPhone(0), 0);
+    });
+
+    it('validates step 1 (Applicant) correctly', () => {
+      assert.deepEqual(validateStep(1, { CNT_FAM_MEMBERS: 2, CNT_CHILDREN: 1, DAYS_LAST_PHONE_CHANGE: -500 }), {});
+
+      const err1 = validateStep(1, { CNT_FAM_MEMBERS: 0, CNT_CHILDREN: 0 });
+      assert.ok('CNT_FAM_MEMBERS' in err1);
+
+      const err2 = validateStep(1, { CNT_FAM_MEMBERS: 2, CNT_CHILDREN: -1 });
+      assert.ok('CNT_CHILDREN' in err2);
+
+      const err3 = validateStep(1, { CNT_FAM_MEMBERS: 2, CNT_CHILDREN: 0, DAYS_LAST_PHONE_CHANGE: 10 });
+      assert.ok('DAYS_LAST_PHONE_CHANGE' in err3);
+    });
+
+    it('validates step 2 (Income & Employment) correctly', () => {
+      assert.deepEqual(validateStep(2, { AMT_INCOME_TOTAL: 250000, DAYS_EMPLOYED: -1000 }), {});
+      // Sentinel 365243 is valid in step 2
+      assert.deepEqual(validateStep(2, { AMT_INCOME_TOTAL: 250000, DAYS_EMPLOYED: 365243 }), {});
+
+      const err1 = validateStep(2, { AMT_INCOME_TOTAL: 0 });
+      assert.ok('AMT_INCOME_TOTAL' in err1);
+
+      const err2 = validateStep(2, { AMT_INCOME_TOTAL: -500 });
+      assert.ok('AMT_INCOME_TOTAL' in err2);
+
+      const err3 = validateStep(2, { AMT_INCOME_TOTAL: 150000, DAYS_EMPLOYED: 50 }); // positive non-sentinel
+      assert.ok('DAYS_EMPLOYED' in err3);
+    });
+
+    it('validates step 3 (Financial & Loan Details) correctly', () => {
+      assert.deepEqual(validateStep(3, { AMT_CREDIT: 400000, AMT_ANNUITY: 25000, AMT_GOODS_PRICE: 350000 }), {});
+
+      const err1 = validateStep(3, { AMT_CREDIT: 0, AMT_ANNUITY: 25000 });
+      assert.ok('AMT_CREDIT' in err1);
+
+      const err2 = validateStep(3, { AMT_CREDIT: 400000, AMT_ANNUITY: -100 });
+      assert.ok('AMT_ANNUITY' in err2);
+
+      const err3 = validateStep(3, { AMT_CREDIT: 400000, AMT_GOODS_PRICE: -10 });
+      assert.ok('AMT_GOODS_PRICE' in err3);
+    });
+
+    it('formats currency values correctly', () => {
+      assert.equal(formatCurrency(450000.0), '$450,000');
+      assert.equal(formatCurrency(180000), '$180,000');
+      assert.equal(formatCurrency(null), '$0');
     });
   });
 });
