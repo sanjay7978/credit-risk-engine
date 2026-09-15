@@ -1,0 +1,879 @@
+{
+  "timestamp": "2026-09-15 12:12:25 UTC",
+  "overall_verdict": "PASS_WITH_WARNINGS",
+  "pillars": {
+    "input_robustness": {
+      "status": "PASS",
+      "score": "23/23 checks passed"
+    },
+    "prediction_sensitivity": {
+      "status": "PASS",
+      "median_delta_pd": 0.0,
+      "p95_delta_pd": 0.00714,
+      "max_delta_pd": 0.0365
+    },
+    "edge_case_benchmarks": {
+      "status": "PASS",
+      "profiles_evaluated": 8,
+      "all_bounded_and_explainable": true
+    },
+    "guarded_segment_robustness": {
+      "status": "WARNING",
+      "weak_segments_count": 1,
+      "weak_segments": [
+        "Housing Situations: Office apartment (ROC-AUC (0.568) degraded by > 0.05 from overall (0.681))"
+      ]
+    },
+    "ood_anomaly_detection": {
+      "status": "PASS",
+      "in_distribution_fpr_pct": 1.35,
+      "synthetic_outlier_recall_pct": 100.0
+    }
+  },
+  "input_validation": {
+    "valid_boundary_tests": [
+      {
+        "case": "minimum_positive_income",
+        "status": "PASSED",
+        "details": "Successfully validated boundary overrides: ['AMT_INCOME_TOTAL']"
+      },
+      {
+        "case": "minimum_positive_credit",
+        "status": "PASSED",
+        "details": "Successfully validated boundary overrides: ['AMT_CREDIT']"
+      },
+      {
+        "case": "zero_annuity",
+        "status": "PASSED",
+        "details": "Successfully validated boundary overrides: ['AMT_ANNUITY']"
+      },
+      {
+        "case": "zero_employment_days",
+        "status": "PASSED",
+        "details": "Successfully validated boundary overrides: ['DAYS_EMPLOYED']"
+      },
+      {
+        "case": "pensioner_sentinel_days",
+        "status": "PASSED",
+        "details": "Successfully validated boundary overrides: ['DAYS_EMPLOYED', 'NAME_INCOME_TYPE']"
+      },
+      {
+        "case": "zero_phone_change_days",
+        "status": "PASSED",
+        "details": "Successfully validated boundary overrides: ['DAYS_LAST_PHONE_CHANGE']"
+      },
+      {
+        "case": "zero_children",
+        "status": "PASSED",
+        "details": "Successfully validated boundary overrides: ['CNT_CHILDREN']"
+      },
+      {
+        "case": "minimum_family_size",
+        "status": "PASSED",
+        "details": "Successfully validated boundary overrides: ['CNT_FAM_MEMBERS']"
+      },
+      {
+        "case": "large_family_size",
+        "status": "PASSED",
+        "details": "Successfully validated boundary overrides: ['CNT_FAM_MEMBERS', 'CNT_CHILDREN']"
+      },
+      {
+        "case": "unseen_occupation_category",
+        "status": "PASSED",
+        "details": "Successfully validated boundary overrides: ['OCCUPATION_TYPE']"
+      },
+      {
+        "case": "unseen_income_category",
+        "status": "PASSED",
+        "details": "Successfully validated boundary overrides: ['NAME_INCOME_TYPE']"
+      }
+    ],
+    "invalid_rejection_tests": [
+      {
+        "case": "negative_income",
+        "status": "PASSED",
+        "details": "Correctly rejected with DataValidationError: AMT_INCOME_TOTAL must be positive when present"
+      },
+      {
+        "case": "zero_income",
+        "status": "PASSED",
+        "details": "Correctly rejected with DataValidationError: AMT_INCOME_TOTAL must be positive when present"
+      },
+      {
+        "case": "negative_credit",
+        "status": "PASSED",
+        "details": "Correctly rejected with DataValidationError: AMT_CREDIT must be positive when present"
+      },
+      {
+        "case": "zero_credit",
+        "status": "PASSED",
+        "details": "Correctly rejected with DataValidationError: AMT_CREDIT must be positive when present"
+      },
+      {
+        "case": "negative_annuity",
+        "status": "PASSED",
+        "details": "Correctly rejected with DataValidationError: AMT_ANNUITY must be non-negative when present"
+      },
+      {
+        "case": "negative_children",
+        "status": "PASSED",
+        "details": "Correctly rejected with DataValidationError: CNT_CHILDREN must be non-negative when present"
+      },
+      {
+        "case": "future_phone_change",
+        "status": "PASSED",
+        "details": "Correctly rejected with DataValidationError: DAYS_LAST_PHONE_CHANGE must be non-positive"
+      },
+      {
+        "case": "positive_non_sentinel_employment",
+        "status": "PASSED",
+        "details": "Correctly rejected with DataValidationError: DAYS_EMPLOYED must be non-positive or use the documented 365243 sentinel"
+      },
+      {
+        "case": "invalid_document_flag",
+        "status": "PASSED",
+        "details": "Correctly rejected with DataValidationError: FLAG_DOCUMENT_3 must contain only 0 or 1"
+      }
+    ],
+    "failure_containment_tests": [
+      {
+        "test": "missing_required_schema",
+        "status": "PASSED",
+        "details": "Failed closed with: DataValidationError"
+      },
+      {
+        "test": "inverted_policy_thresholds",
+        "status": "PASSED",
+        "details": "Rejected with ValueError: Invalid thresholds: require 0.0 <= approve_threshold (0.25) <= review_threshold (0.1) <= 1.0"
+      },
+      {
+        "test": "negative_policy_threshold",
+        "status": "PASSED",
+        "details": "Rejected with ValueError: Invalid thresholds: require 0.0 <= approve_threshold (-0.1) <= review_threshold (0.5) <= 1.0"
+      }
+    ]
+  },
+  "prediction_sensitivity": {
+    "cohort_size": 250,
+    "perturbation_tested_pct": 1.0,
+    "total_perturbations_evaluated": 1500,
+    "empirical_sensitivity_distribution": {
+      "median_delta_pd": 0.0,
+      "mean_delta_pd": 0.00117,
+      "p75_delta_pd": 0.00079,
+      "p90_delta_pd": 0.00355,
+      "p95_delta_pd": 0.00714,
+      "max_delta_pd": 0.0365
+    },
+    "per_applicant_max_sensitivity": {
+      "median": 0.00396,
+      "p95": 0.01471,
+      "maximum": 0.0365,
+      "outlier_cases_above_p95": 13
+    },
+    "decision_boundary_vulnerability": {
+      "approve_boundary_10pct": {
+        "candidates_in_window": 18,
+        "flips_observed": 3,
+        "flip_rate": 0.0278
+      },
+      "review_boundary_20pct": {
+        "candidates_in_window": 4,
+        "flips_observed": 1,
+        "flip_rate": 0.0417
+      }
+    }
+  },
+  "edge_case_benchmarks": {
+    "ultra_prime": {
+      "description": "High income, low credit, long tenure, zero inquiries, pristine assets",
+      "execution_status": "SUCCESS",
+      "calibrated_pd": 0.0211,
+      "decision": "APPROVE",
+      "risk_category": "LOW",
+      "reason_codes_count": 6,
+      "top_increase_reason": "The model associated this feature with higher predicted risk.",
+      "pd_in_valid_range": true,
+      "ood_assessment": {
+        "is_ood": true,
+        "ood_score": 0.5794,
+        "severity": "MODERATE",
+        "flagged_features": [
+          {
+            "feature": "annuity_to_income",
+            "value": 0.016,
+            "lower_bound": 0.0175,
+            "upper_bound": 0.8115,
+            "direction": "BELOW_MINIMUM",
+            "description": "annuity_to_income (0.02) is below training 0.05% threshold (0.02)"
+          }
+        ],
+        "recommended_action": "UNDERWRITER_REVIEW_REQUIRED",
+        "method": "empirical_quantile_envelope_and_isolation_forest",
+        "disclaimer": "Distributional anomaly detection only; does not replace or modify calibrated default probability."
+      }
+    },
+    "deep_subprime": {
+      "description": "Low income, high credit demand, 100% debt-to-income annuity, 10 recent bureau inquiries",
+      "execution_status": "SUCCESS",
+      "calibrated_pd": 0.0785,
+      "decision": "APPROVE",
+      "risk_category": "LOW",
+      "reason_codes_count": 6,
+      "top_increase_reason": "The model associated this feature with higher predicted risk.",
+      "pd_in_valid_range": true,
+      "ood_assessment": {
+        "is_ood": true,
+        "ood_score": 0.8268,
+        "severity": "HIGH",
+        "flagged_features": [
+          {
+            "feature": "annuity_to_income",
+            "value": 1.0,
+            "lower_bound": 0.0175,
+            "upper_bound": 0.8115,
+            "direction": "ABOVE_MAXIMUM",
+            "description": "annuity_to_income (1.00) exceeds training 99.95% threshold (0.81)"
+          }
+        ],
+        "recommended_action": "UNDERWRITER_REVIEW_REQUIRED",
+        "method": "empirical_quantile_envelope_and_isolation_forest",
+        "disclaimer": "Distributional anomaly detection only; does not replace or modify calibrated default probability."
+      }
+    },
+    "pensioner_sentinel": {
+      "description": "Pensioner with 365243 sentinel days employed, verifying employment_missing pipeline handling",
+      "execution_status": "SUCCESS",
+      "calibrated_pd": 0.0404,
+      "decision": "APPROVE",
+      "risk_category": "LOW",
+      "reason_codes_count": 6,
+      "top_increase_reason": "The goods price of the loan contributed to higher predicted risk.",
+      "pd_in_valid_range": true,
+      "ood_assessment": {
+        "is_ood": false,
+        "ood_score": 0.3275,
+        "severity": "NORMAL",
+        "flagged_features": [],
+        "recommended_action": "STANDARD_PROCESSING",
+        "method": "empirical_quantile_envelope_and_isolation_forest",
+        "disclaimer": "Distributional anomaly detection only; does not replace or modify calibrated default probability."
+      }
+    },
+    "high_income_extreme_debt": {
+      "description": "High earner with $4M credit request, high absolute income with high leverage",
+      "execution_status": "SUCCESS",
+      "calibrated_pd": 0.0108,
+      "decision": "APPROVE",
+      "risk_category": "LOW",
+      "reason_codes_count": 6,
+      "top_increase_reason": "Recent phone or contact change contributed to higher predicted risk.",
+      "pd_in_valid_range": true,
+      "ood_assessment": {
+        "is_ood": true,
+        "ood_score": 0.9243,
+        "severity": "HIGH",
+        "flagged_features": [
+          {
+            "feature": "AMT_CREDIT",
+            "value": 4000000.0,
+            "lower_bound": 45000.0,
+            "upper_bound": 2517300.0,
+            "direction": "ABOVE_MAXIMUM",
+            "description": "AMT_CREDIT (4,000,000.00) exceeds training 99.95% threshold (2,517,300.00)"
+          },
+          {
+            "feature": "AMT_ANNUITY",
+            "value": 240000.0,
+            "lower_bound": 3393.0,
+            "upper_bound": 128313.0,
+            "direction": "ABOVE_MAXIMUM",
+            "description": "AMT_ANNUITY (240,000.00) exceeds training 99.95% threshold (128,313.00)"
+          }
+        ],
+        "recommended_action": "UNDERWRITER_REVIEW_REQUIRED",
+        "method": "empirical_quantile_envelope_and_isolation_forest",
+        "disclaimer": "Distributional anomaly detection only; does not replace or modify calibrated default probability."
+      }
+    },
+    "zero_asset_working": {
+      "description": "Stable 5-year worker with zero car, zero realty, municipal housing",
+      "execution_status": "SUCCESS",
+      "calibrated_pd": 0.1645,
+      "decision": "MANUAL_REVIEW",
+      "risk_category": "MEDIUM",
+      "reason_codes_count": 6,
+      "top_increase_reason": "The model associated this feature with higher predicted risk.",
+      "pd_in_valid_range": true,
+      "ood_assessment": {
+        "is_ood": false,
+        "ood_score": 0.0474,
+        "severity": "NORMAL",
+        "flagged_features": [],
+        "recommended_action": "STANDARD_PROCESSING",
+        "method": "empirical_quantile_envelope_and_isolation_forest",
+        "disclaimer": "Distributional anomaly detection only; does not replace or modify calibrated default probability."
+      }
+    },
+    "thin_credit_bureau": {
+      "description": "First-time borrower with all credit bureau inquiry columns missing/null",
+      "execution_status": "SUCCESS",
+      "calibrated_pd": 0.1626,
+      "decision": "MANUAL_REVIEW",
+      "risk_category": "MEDIUM",
+      "reason_codes_count": 6,
+      "top_increase_reason": "Shorter employment tenure contributed to higher predicted risk.",
+      "pd_in_valid_range": true,
+      "ood_assessment": {
+        "is_ood": false,
+        "ood_score": 0.1127,
+        "severity": "NORMAL",
+        "flagged_features": [],
+        "recommended_action": "STANDARD_PROCESSING",
+        "method": "empirical_quantile_envelope_and_isolation_forest",
+        "disclaimer": "Distributional anomaly detection only; does not replace or modify calibrated default probability."
+      }
+    },
+    "approve_review_borderline": {
+      "description": "Medium risk profile engineered near 10% policy threshold",
+      "execution_status": "SUCCESS",
+      "calibrated_pd": 0.0702,
+      "decision": "APPROVE",
+      "risk_category": "LOW",
+      "reason_codes_count": 6,
+      "top_increase_reason": "The goods price of the loan contributed to higher predicted risk.",
+      "pd_in_valid_range": true,
+      "ood_assessment": {
+        "is_ood": false,
+        "ood_score": 0.1247,
+        "severity": "NORMAL",
+        "flagged_features": [],
+        "recommended_action": "STANDARD_PROCESSING",
+        "method": "empirical_quantile_envelope_and_isolation_forest",
+        "disclaimer": "Distributional anomaly detection only; does not replace or modify calibrated default probability."
+      }
+    },
+    "review_reject_borderline": {
+      "description": "High credit to income profile engineered near 20% review/reject threshold",
+      "execution_status": "SUCCESS",
+      "calibrated_pd": 0.1993,
+      "decision": "MANUAL_REVIEW",
+      "risk_category": "MEDIUM",
+      "reason_codes_count": 6,
+      "top_increase_reason": "Shorter employment tenure contributed to higher predicted risk.",
+      "pd_in_valid_range": true,
+      "ood_assessment": {
+        "is_ood": false,
+        "ood_score": 0.0641,
+        "severity": "NORMAL",
+        "flagged_features": [],
+        "recommended_action": "STANDARD_PROCESSING",
+        "method": "empirical_quantile_envelope_and_isolation_forest",
+        "disclaimer": "Distributional anomaly detection only; does not replace or modify calibrated default probability."
+      }
+    }
+  },
+  "guarded_segment_analysis": {
+    "Income Quartiles": {
+      "segment_dimension": "INCOME_QUARTILE",
+      "total_population": 46127,
+      "subgroups_evaluated_count": 4,
+      "subgroups_insufficient_data_count": 0,
+      "weak_segments": [],
+      "subgroups": {
+        "Q1_Lowest": {
+          "status": "EVALUATED",
+          "sample_size": 15150,
+          "population_share": 0.3284,
+          "default_events": 1255,
+          "observed_default_rate": 0.0828,
+          "mean_calibrated_pd": 0.085,
+          "calibration_gap": 0.0022,
+          "brier_score": 0.07352,
+          "roc_auc": 0.6722,
+          "pr_auc": 0.1598,
+          "is_flagged_weak": false,
+          "weak_reasons": []
+        },
+        "Q2_Medium_Low": {
+          "status": "EVALUATED",
+          "sample_size": 8150,
+          "population_share": 0.1767,
+          "default_events": 668,
+          "observed_default_rate": 0.082,
+          "mean_calibrated_pd": 0.086,
+          "calibration_gap": 0.004,
+          "brier_score": 0.07251,
+          "roc_auc": 0.6772,
+          "pr_auc": 0.1666,
+          "is_flagged_weak": false,
+          "weak_reasons": []
+        },
+        "Q3_Medium_High": {
+          "status": "EVALUATED",
+          "sample_size": 12123,
+          "population_share": 0.2628,
+          "default_events": 1050,
+          "observed_default_rate": 0.0866,
+          "mean_calibrated_pd": 0.0831,
+          "calibration_gap": 0.0035,
+          "brier_score": 0.07644,
+          "roc_auc": 0.6785,
+          "pr_auc": 0.1645,
+          "is_flagged_weak": false,
+          "weak_reasons": []
+        },
+        "Q4_Highest": {
+          "status": "EVALUATED",
+          "sample_size": 10704,
+          "population_share": 0.2321,
+          "default_events": 751,
+          "observed_default_rate": 0.0702,
+          "mean_calibrated_pd": 0.0656,
+          "calibration_gap": 0.0046,
+          "brier_score": 0.06274,
+          "roc_auc": 0.6987,
+          "pr_auc": 0.1549,
+          "is_flagged_weak": false,
+          "weak_reasons": []
+        }
+      }
+    },
+    "Contract Types": {
+      "segment_dimension": "NAME_CONTRACT_TYPE",
+      "total_population": 46127,
+      "subgroups_evaluated_count": 2,
+      "subgroups_insufficient_data_count": 0,
+      "weak_segments": [],
+      "subgroups": {
+        "Cash loans": {
+          "status": "EVALUATED",
+          "sample_size": 41785,
+          "population_share": 0.9059,
+          "default_events": 3507,
+          "observed_default_rate": 0.0839,
+          "mean_calibrated_pd": 0.0829,
+          "calibration_gap": 0.001,
+          "brier_score": 0.0742,
+          "roc_auc": 0.6793,
+          "pr_auc": 0.1638,
+          "is_flagged_weak": false,
+          "weak_reasons": []
+        },
+        "Revolving loans": {
+          "status": "EVALUATED",
+          "sample_size": 4342,
+          "population_share": 0.0941,
+          "default_events": 217,
+          "observed_default_rate": 0.05,
+          "mean_calibrated_pd": 0.0541,
+          "calibration_gap": 0.0041,
+          "brier_score": 0.04669,
+          "roc_auc": 0.6535,
+          "pr_auc": 0.097,
+          "is_flagged_weak": false,
+          "weak_reasons": []
+        }
+      }
+    },
+    "Income / Employment Types": {
+      "segment_dimension": "NAME_INCOME_TYPE",
+      "total_population": 46127,
+      "subgroups_evaluated_count": 4,
+      "subgroups_insufficient_data_count": 3,
+      "weak_segments": [],
+      "subgroups": {
+        "Commercial associate": {
+          "status": "EVALUATED",
+          "sample_size": 10733,
+          "population_share": 0.2327,
+          "default_events": 775,
+          "observed_default_rate": 0.0722,
+          "mean_calibrated_pd": 0.0736,
+          "calibration_gap": 0.0014,
+          "brier_score": 0.06544,
+          "roc_auc": 0.6634,
+          "pr_auc": 0.1339,
+          "is_flagged_weak": false,
+          "weak_reasons": []
+        },
+        "Maternity leave": {
+          "status": "INSUFFICIENT_SAMPLE_SIZE",
+          "sample_size": 2,
+          "default_events": 2,
+          "metrics": null,
+          "reason": "N/A: Sample size (2) is below minimum requirement (100)"
+        },
+        "Pensioner": {
+          "status": "EVALUATED",
+          "sample_size": 8339,
+          "population_share": 0.1808,
+          "default_events": 469,
+          "observed_default_rate": 0.0562,
+          "mean_calibrated_pd": 0.0523,
+          "calibration_gap": 0.0039,
+          "brier_score": 0.0523,
+          "roc_auc": 0.6422,
+          "pr_auc": 0.0983,
+          "is_flagged_weak": false,
+          "weak_reasons": []
+        },
+        "State servant": {
+          "status": "EVALUATED",
+          "sample_size": 3210,
+          "population_share": 0.0696,
+          "default_events": 198,
+          "observed_default_rate": 0.0617,
+          "mean_calibrated_pd": 0.0559,
+          "calibration_gap": 0.0058,
+          "brier_score": 0.05659,
+          "roc_auc": 0.6633,
+          "pr_auc": 0.1174,
+          "is_flagged_weak": false,
+          "weak_reasons": []
+        },
+        "Student": {
+          "status": "INSUFFICIENT_SAMPLE_SIZE",
+          "sample_size": 4,
+          "default_events": 0,
+          "metrics": null,
+          "reason": "N/A: Sample size (4) is below minimum requirement (100)"
+        },
+        "Unemployed": {
+          "status": "INSUFFICIENT_SAMPLE_SIZE",
+          "sample_size": 2,
+          "default_events": 0,
+          "metrics": null,
+          "reason": "N/A: Sample size (2) is below minimum requirement (100)"
+        },
+        "Working": {
+          "status": "EVALUATED",
+          "sample_size": 23837,
+          "population_share": 0.5168,
+          "default_events": 2280,
+          "observed_default_rate": 0.0956,
+          "mean_calibrated_pd": 0.0962,
+          "calibration_gap": 0.0005,
+          "brier_score": 0.08312,
+          "roc_auc": 0.6828,
+          "pr_auc": 0.182,
+          "is_flagged_weak": false,
+          "weak_reasons": []
+        }
+      }
+    },
+    "Housing Situations": {
+      "segment_dimension": "NAME_HOUSING_TYPE",
+      "total_population": 46127,
+      "subgroups_evaluated_count": 5,
+      "subgroups_insufficient_data_count": 1,
+      "weak_segments": [
+        {
+          "segment": "Office apartment",
+          "reasons": [
+            "ROC-AUC (0.568) degraded by > 0.05 from overall (0.681)"
+          ]
+        }
+      ],
+      "subgroups": {
+        "Co-op apartment": {
+          "status": "INSUFFICIENT_EVENTS",
+          "sample_size": 169,
+          "default_events": 7,
+          "metrics": null,
+          "reason": "N/A: Default event count (7) is below minimum requirement (10)"
+        },
+        "House / apartment": {
+          "status": "EVALUATED",
+          "sample_size": 40896,
+          "population_share": 0.8866,
+          "default_events": 3198,
+          "observed_default_rate": 0.0782,
+          "mean_calibrated_pd": 0.0776,
+          "calibration_gap": 0.0006,
+          "brier_score": 0.06967,
+          "roc_auc": 0.6795,
+          "pr_auc": 0.1551,
+          "is_flagged_weak": false,
+          "weak_reasons": []
+        },
+        "Municipal apartment": {
+          "status": "EVALUATED",
+          "sample_size": 1641,
+          "population_share": 0.0356,
+          "default_events": 150,
+          "observed_default_rate": 0.0914,
+          "mean_calibrated_pd": 0.0809,
+          "calibration_gap": 0.0105,
+          "brier_score": 0.07812,
+          "roc_auc": 0.7155,
+          "pr_auc": 0.2199,
+          "is_flagged_weak": false,
+          "weak_reasons": []
+        },
+        "Office apartment": {
+          "status": "EVALUATED",
+          "sample_size": 426,
+          "population_share": 0.0092,
+          "default_events": 30,
+          "observed_default_rate": 0.0704,
+          "mean_calibrated_pd": 0.0744,
+          "calibration_gap": 0.0039,
+          "brier_score": 0.06652,
+          "roc_auc": 0.5684,
+          "pr_auc": 0.0956,
+          "is_flagged_weak": true,
+          "weak_reasons": [
+            "ROC-AUC (0.568) degraded by > 0.05 from overall (0.681)"
+          ]
+        },
+        "Rented apartment": {
+          "status": "EVALUATED",
+          "sample_size": 774,
+          "population_share": 0.0168,
+          "default_events": 89,
+          "observed_default_rate": 0.115,
+          "mean_calibrated_pd": 0.125,
+          "calibration_gap": 0.01,
+          "brier_score": 0.09877,
+          "roc_auc": 0.672,
+          "pr_auc": 0.1959,
+          "is_flagged_weak": false,
+          "weak_reasons": []
+        },
+        "With parents": {
+          "status": "EVALUATED",
+          "sample_size": 2221,
+          "population_share": 0.0481,
+          "default_events": 250,
+          "observed_default_rate": 0.1126,
+          "mean_calibrated_pd": 0.1126,
+          "calibration_gap": 0.0,
+          "brier_score": 0.09638,
+          "roc_auc": 0.6686,
+          "pr_auc": 0.1952,
+          "is_flagged_weak": false,
+          "weak_reasons": []
+        }
+      }
+    },
+    "Leverage Tiers (DTI)": {
+      "segment_dimension": "LEVERAGE_TIER",
+      "total_population": 46127,
+      "subgroups_evaluated_count": 4,
+      "subgroups_insufficient_data_count": 0,
+      "weak_segments": [],
+      "subgroups": {
+        "Extreme (>5.0x)": {
+          "status": "EVALUATED",
+          "sample_size": 12102,
+          "population_share": 0.2624,
+          "default_events": 857,
+          "observed_default_rate": 0.0708,
+          "mean_calibrated_pd": 0.0731,
+          "calibration_gap": 0.0023,
+          "brier_score": 0.06405,
+          "roc_auc": 0.6604,
+          "pr_auc": 0.1392,
+          "is_flagged_weak": false,
+          "weak_reasons": []
+        },
+        "High (3.0x-5.0x)": {
+          "status": "EVALUATED",
+          "sample_size": 12879,
+          "population_share": 0.2792,
+          "default_events": 1141,
+          "observed_default_rate": 0.0886,
+          "mean_calibrated_pd": 0.0884,
+          "calibration_gap": 0.0002,
+          "brier_score": 0.07751,
+          "roc_auc": 0.6925,
+          "pr_auc": 0.1756,
+          "is_flagged_weak": false,
+          "weak_reasons": []
+        },
+        "Low (<1.5x)": {
+          "status": "EVALUATED",
+          "sample_size": 6233,
+          "population_share": 0.1351,
+          "default_events": 442,
+          "observed_default_rate": 0.0709,
+          "mean_calibrated_pd": 0.0678,
+          "calibration_gap": 0.0031,
+          "brier_score": 0.06375,
+          "roc_auc": 0.6796,
+          "pr_auc": 0.1456,
+          "is_flagged_weak": false,
+          "weak_reasons": []
+        },
+        "Moderate (1.5x-3.0x)": {
+          "status": "EVALUATED",
+          "sample_size": 14913,
+          "population_share": 0.3233,
+          "default_events": 1284,
+          "observed_default_rate": 0.0861,
+          "mean_calibrated_pd": 0.084,
+          "calibration_gap": 0.0021,
+          "brier_score": 0.07593,
+          "roc_auc": 0.6789,
+          "pr_auc": 0.1658,
+          "is_flagged_weak": false,
+          "weak_reasons": []
+        }
+      }
+    }
+  },
+  "ood_safeguard": {
+    "test_sample_size": 2000,
+    "test_false_positive_rate_pct": 1.35,
+    "synthetic_outliers_evaluated": 5,
+    "synthetic_recall_pct": 100.0,
+    "synthetic_eval_details": [
+      {
+        "case": "hyper_wealth_outlier",
+        "is_ood": true,
+        "severity": "HIGH",
+        "ood_score": 0.8495,
+        "flagged_features": [
+          {
+            "feature": "AMT_INCOME_TOTAL",
+            "value": 150000000.0,
+            "lower_bound": 31500.0,
+            "upper_bound": 1222454.322,
+            "direction": "ABOVE_MAXIMUM",
+            "description": "AMT_INCOME_TOTAL (150,000,000.00) exceeds training 99.95% threshold (1,222,454.32)"
+          },
+          {
+            "feature": "AMT_CREDIT",
+            "value": 50000000.0,
+            "lower_bound": 45000.0,
+            "upper_bound": 2517300.0,
+            "direction": "ABOVE_MAXIMUM",
+            "description": "AMT_CREDIT (50,000,000.00) exceeds training 99.95% threshold (2,517,300.00)"
+          },
+          {
+            "feature": "annuity_to_income",
+            "value": 0.0001,
+            "lower_bound": 0.0175,
+            "upper_bound": 0.8115,
+            "direction": "BELOW_MINIMUM",
+            "description": "annuity_to_income (0.00) is below training 0.05% threshold (0.02)"
+          },
+          {
+            "feature": "goods_to_credit",
+            "value": 0.0045,
+            "lower_bound": 0.6545,
+            "upper_bound": 1.5,
+            "direction": "BELOW_MINIMUM",
+            "description": "goods_to_credit (0.00) is below training 0.05% threshold (0.65)"
+          }
+        ]
+      },
+      {
+        "case": "extreme_leverage_outlier",
+        "is_ood": true,
+        "severity": "HIGH",
+        "ood_score": 1.0,
+        "flagged_features": [
+          {
+            "feature": "AMT_INCOME_TOTAL",
+            "value": 15000.0,
+            "lower_bound": 31500.0,
+            "upper_bound": 1222454.322,
+            "direction": "BELOW_MINIMUM",
+            "description": "AMT_INCOME_TOTAL (15,000.00) is below training 0.05% threshold (31,500.00)"
+          },
+          {
+            "feature": "AMT_CREDIT",
+            "value": 10000000.0,
+            "lower_bound": 45000.0,
+            "upper_bound": 2517300.0,
+            "direction": "ABOVE_MAXIMUM",
+            "description": "AMT_CREDIT (10,000,000.00) exceeds training 99.95% threshold (2,517,300.00)"
+          },
+          {
+            "feature": "AMT_ANNUITY",
+            "value": 800000.0,
+            "lower_bound": 3393.0,
+            "upper_bound": 128313.0,
+            "direction": "ABOVE_MAXIMUM",
+            "description": "AMT_ANNUITY (800,000.00) exceeds training 99.95% threshold (128,313.00)"
+          },
+          {
+            "feature": "credit_to_income",
+            "value": 666.6667,
+            "lower_bound": 0.2629,
+            "upper_bound": 21.9247,
+            "direction": "ABOVE_MAXIMUM",
+            "description": "credit_to_income (666.67) exceeds training 99.95% threshold (21.92)"
+          },
+          {
+            "feature": "annuity_to_income",
+            "value": 53.3333,
+            "lower_bound": 0.0175,
+            "upper_bound": 0.8115,
+            "direction": "ABOVE_MAXIMUM",
+            "description": "annuity_to_income (53.33) exceeds training 99.95% threshold (0.81)"
+          },
+          {
+            "feature": "goods_to_credit",
+            "value": 0.0225,
+            "lower_bound": 0.6545,
+            "upper_bound": 1.5,
+            "direction": "BELOW_MINIMUM",
+            "description": "goods_to_credit (0.02) is below training 0.05% threshold (0.65)"
+          }
+        ]
+      },
+      {
+        "case": "extreme_employment_tenure_outlier",
+        "is_ood": true,
+        "severity": "MODERATE",
+        "ood_score": 0.551,
+        "flagged_features": [
+          {
+            "feature": "employment_years",
+            "value": 82.1355,
+            "lower_bound": 0.102,
+            "upper_bound": 41.5674,
+            "direction": "ABOVE_MAXIMUM",
+            "description": "employment_years (82.14) exceeds training 99.95% threshold (41.57)"
+          }
+        ]
+      },
+      {
+        "case": "extreme_phone_vintage_outlier",
+        "is_ood": true,
+        "severity": "MODERATE",
+        "ood_score": 0.3676,
+        "flagged_features": [
+          {
+            "feature": "DAYS_LAST_PHONE_CHANGE",
+            "value": -15000.0,
+            "lower_bound": -3720.745,
+            "upper_bound": 0.0,
+            "direction": "BELOW_MINIMUM",
+            "description": "DAYS_LAST_PHONE_CHANGE (-15,000.00) is below training 0.05% threshold (-3,720.74)"
+          }
+        ]
+      },
+      {
+        "case": "extreme_family_size_outlier",
+        "is_ood": true,
+        "severity": "MODERATE",
+        "ood_score": 0.3157,
+        "flagged_features": [
+          {
+            "feature": "CNT_FAM_MEMBERS",
+            "value": 18.0,
+            "lower_bound": 1.0,
+            "upper_bound": 6.0,
+            "direction": "ABOVE_MAXIMUM",
+            "description": "CNT_FAM_MEMBERS (18.00) exceeds training 99.95% threshold (6.00)"
+          }
+        ]
+      }
+    ]
+  },
+  "execution_time_seconds": 19.56
+}

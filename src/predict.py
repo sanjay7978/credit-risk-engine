@@ -85,6 +85,8 @@ def assess_applicant(
     policy: DecisionPolicy | None = None,
     top_n_reasons: int = 3,
     artifacts_dir: str = "models",
+    enable_ood: bool = False,
+    ood_detector_path: str = "models/ood_detector.joblib",
 ) -> dict[str, Any]:
     """Perform an end-to-end assessment of a single loan applicant.
 
@@ -97,6 +99,7 @@ def assess_applicant(
     6. Compute TreeSHAP attributions.
     7. Generate non-causal reason codes for top positive and negative contributors.
     8. Determine risk category and lending decision using the decision policy.
+    9. Optionally attach advisory OOD assessment safeguard (Phase 7).
 
     Parameters
     ----------
@@ -104,11 +107,13 @@ def assess_applicant(
     policy: Optional DecisionPolicy (defaults to illustrative_policy_v1).
     top_n_reasons: Number of top positive and negative reason codes to return.
     artifacts_dir: Path to directory containing persisted model artifacts.
+    enable_ood: If True, attach advisory OOD detection assessment.
+    ood_detector_path: Path to persisted OODDetector artifact.
 
     Returns
     -------
     dict containing model_version, raw_probability, pd, risk_category,
-    decision, reason_codes, and policy metadata.
+    decision, reason_codes, policy metadata, and optional ood_assessment.
     """
     if isinstance(applicant_data, dict):
         raw_frame = pd.DataFrame([applicant_data])
@@ -162,7 +167,7 @@ def assess_applicant(
     # 6. Policy decision based strictly on calibrated PD
     decision_result = evaluate_decision(calibrated_pd, policy=policy)
 
-    return {
+    output: dict[str, Any] = {
         "model_version": artifacts.model_version,
         "raw_probability": raw_probability,
         "pd": calibrated_pd,
@@ -174,3 +179,10 @@ def assess_applicant(
             "thresholds": decision_result["thresholds"],
         },
     }
+
+    if enable_ood:
+        from src.ood import load_ood_detector
+        detector = load_ood_detector(ood_detector_path)
+        output["ood_assessment"] = detector.assess_applicant(raw_frame)
+
+    return output
