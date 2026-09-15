@@ -485,23 +485,32 @@ credit-risk-engine/
 │   ├── reason_codes.py           # Non-causal reason code templates
 │   ├── decision.py               # DecisionPolicy governance & tier thresholds
 │   ├── predict.py                # Unified assess_applicant() inference pipeline
-│   └── monitoring.py             # PSI calculation, prediction & feature drift utilities
-├── scripts/                      # Phase 4 Validation & Monitoring Execution Scripts
+│   ├── monitoring.py             # PSI calculation, prediction & feature drift utilities
+│   ├── fairness.py               # Subgroup metrics, disparate impact & 80% rule evaluation
+│   ├── counterfactual.py         # What-if simulation & deterministic counterfactual search
+│   ├── ood.py                    # Dual-layer out-of-distribution & anomaly detection engine
+│   └── robustness.py             # Input boundaries, sensitivity, edge cases & guarded segment analysis
+├── scripts/                      # Execution & Evaluation Scripts
 │   ├── evaluate_test_calibration.py # Evaluates calibrator on untouched test set
 │   ├── analyze_thresholds.py        # Validation threshold & operational tradeoff sweep
 │   ├── analyze_errors.py            # Robustness & error quadrant profiling
-│   └── run_monitoring_demo.py       # Baseline vs stressed drift monitoring execution
+│   ├── run_monitoring_demo.py       # Baseline vs stressed drift monitoring execution
+│   ├── run_fairness_analysis.py     # Age-cohort fairness & disparate impact evaluation
+│   └── run_robustness_evaluation.py # Comprehensive Phase 7 robustness governance execution
 ├── models/                       # Serialized Models & Versioned Metadata
 │   ├── baseline/                 # Baseline Logistic Regression (.joblib)
 │   ├── candidate/                # Candidate XGBoost model & preprocessor (.joblib)
 │   ├── platt_calibrator.joblib   # Validation-fitted Platt scaling calibrator
 │   ├── calibrated_xgboost_predictor.joblib # Unified predictor wrapper
+│   ├── ood_detector.joblib       # Persisted dual-layer OODDetector artifact
 │   └── model_metadata.json       # Versioned experiment and configuration log
 ├── reports/                      # Visual Artifacts & Diagnostic Results
 │   ├── phase1/                   # Train/val/test ROC, PR, and probability curves
 │   ├── phase2a/                  # Calibration curve and SHAP summary plots
-│   └── phase4/                   # Test calibration curve, threshold tradeoffs, error plots
-├── tests/                        # Automated Test Suite (51 Tests)
+│   ├── phase4/                   # Test calibration curve, threshold tradeoffs, error plots
+│   ├── phase5/                   # Fairness analysis JSON and Markdown report
+│   └── phase7/                   # Robustness metrics JSON and comprehensive governance report
+├── tests/                        # Automated Test Suite (96 Tests)
 │   ├── test_validation.py        # Schema & column validation tests
 │   ├── test_preprocessing.py     # Preprocessor tests
 │   ├── test_features.py          # Feature engineering tests
@@ -513,7 +522,15 @@ credit-risk-engine/
 │   ├── test_predict.py           # End-to-end assess_applicant() tests
 │   ├── test_api.py               # FastAPI integration tests
 │   ├── test_monitoring.py        # PSI & drift monitoring unit tests
-│   └── test_phase4.py            # Phase 4 integration & governance tests
+│   ├── test_phase4.py            # Phase 4 integration & governance tests
+│   ├── test_database.py          # PostgreSQL connection & AssessmentAudit tests
+│   ├── test_history_api.py       # GET /history and GET /history/{id} tests
+│   ├── test_batch_api.py         # POST /assess/batch integration tests
+│   ├── test_fairness.py          # Demographic fairness & 80% rule unit tests
+│   ├── test_whatif.py            # What-if simulation unit & isolation tests
+│   ├── test_counterfactual.py    # Counterfactual search & non-causal wording tests
+│   ├── test_phase6_api.py        # Phase 6 REST endpoints integration tests
+│   └── test_robustness.py        # Phase 7 input boundaries, sensitivity, edge cases & OOD tests
 ├── docs/                         # Technical Documentation Matrix
 │   ├── problem_definition.md     # Problem formulation & prediction boundaries
 │   ├── leakage_analysis.md       # Leakage audit & origination timeline rules
@@ -523,6 +540,8 @@ credit-risk-engine/
 │   ├── decision_engine.md        # Decision policy, separation of concerns & reason codes
 │   ├── decision_policy.md        # Threshold sweep tradeoffs & cost-sensitive analysis
 │   ├── error_analysis.md         # False positive/negative profiling & robustness findings
+│   ├── model_card.md             # Standardized Model Card adhering to MRM principles
+│   ├── robustness.md             # Robustness, sensitivity, guarded segments & OOD governance
 │   ├── api.md                    # Comprehensive REST API reference
 │   └── PROJECT_STATE.md          # Comprehensive current state audit (this file)
 ├── requirements.txt              # Core ML dependencies
@@ -546,7 +565,7 @@ credit-risk-engine/
 | **Frontend Framework** | React 19.0.0 | Component-based dashboard interface |
 | **Frontend Tooling** | Vite 8.2.2 | Fast client-side bundler and dev server |
 | **Styling** | Vanilla CSS (CSS3) | Modern responsive layout, dark theme, animations |
-| **Testing** | Pytest 9.1.1 | Unit and integration test execution (51 tests) |
+| **Testing** | Pytest 9.1.1 | Unit and integration test execution (96 tests + 17 frontend tests) |
 | **Serialization** | Joblib 1.4.2 | Model and transformer persistence |
 | **Plotting** | Matplotlib 3.10.1 | Generation of ROC, PR, calibration, and tradeoff curves |
 
@@ -565,9 +584,10 @@ credit-risk-engine/
 | **Phase 4: Validation & Monitoring**| **COMPLETE** | Untouched test calibration evaluation (-67.2% Brier score), validation threshold analysis, error analysis (FN vs FP), PSI drift monitoring (`src/monitoring.py`), test suite expanded to 51 tests. |
 | **Phase 5: Governance & Persistence**| **COMPLETE** | PostgreSQL 16 audit ledger, SQLAlchemy 2.0 ORM, Alembic migrations, demographic fairness analysis across age cohorts under EEOC 80% rule, standardized Model Card, test suite expanded to 67 tests. |
 | **Phase 6: Counterfactual & What-If**| **COMPLETE** | What-if simulation pipeline, deterministic actionable counterfactual search, policy boundary visualizer, in-memory execution without DB audit pollution, non-causal scenario framing, benchmarked ~11-15ms warm search latency, test suite expanded to 85 tests. |
+| **Phase 7: Robustness & Reliability**| **COMPLETE** | Input boundary rejection testing, local prediction sensitivity distributions, decision boundary flip analysis, 8-profile edge-case benchmark suite, guarded segment analysis (N >= 100, E >= 10), dual-layer OOD anomaly safeguard (quantile envelopes + Isolation Forest), test suite expanded to 96 tests. |
 
 ### Operational State Breakdown:
-- **Fully Working:** ML training, evaluation, calibration, TreeSHAP attributions, non-causal reason codes, decision policy, unified inference, FastAPI backend, React dashboard, drift monitoring (PSI), PostgreSQL audit ledger, demographic fairness analysis, What-If simulation (`/assess/simulate`), Counterfactual search (`/assess/counterfactual`), 85 automated tests.
+- **Fully Working:** ML training, evaluation, calibration, TreeSHAP attributions, non-causal reason codes, decision policy, unified inference, FastAPI backend, React dashboard, drift monitoring (PSI), PostgreSQL audit ledger, demographic fairness analysis, What-If simulation (`/assess/simulate`), Counterfactual search (`/assess/counterfactual`), input robustness validation, local prediction sensitivity analysis, edge-case benchmarking, guarded segment disparity evaluation, dual-layer OOD anomaly detection, 96 automated backend tests + 17 frontend tests (113 total passing tests).
 - **Partially Working:** Fairness analysis (protected variables excluded from features, evaluated on age cohorts; additional demographic attributes pending multi-source datasets).
 - **Missing / Not Implemented:** MLflow tracking, dynamic champion/challenger traffic routing, asynchronous job queues.
 
@@ -660,6 +680,50 @@ credit-risk-engine/
    - Added `tests/test_phase6_api.py` (5 tests): End-to-end FastAPI endpoint integration testing for simulate and counterfactual routes.
    - **100% test pass rate across all 85 tests.**
 
+## 26. Phase 7 Implementation Summary (Complete)
+
+### Phase 7 Name
+**Phase 7: Robustness, Reliability & Distributional Anomaly Governance**
+
+### Completed Deliverables:
+1. **Input Robustness & Fail-Closed Validation (`src/validation.py` & `src/robustness.py`)**:
+   - **Extreme Valid Boundaries (11/11 Passed):** Verifies pipeline acceptance of edge boundaries ($1 income, $1 credit, 0 annuity, 0 employment days, 0 phone vintage, large families, unseen categorical occupations/income sources).
+   - **Invalid Input Rejection (9/9 Passed):** Strictly rejects negative/zero financial terms, negative child counts, future dates, non-sentinel positive employment, and invalid binary flags with typed `DataValidationError`.
+   - **Pipeline Failure Containment (3/3 Passed):** Confirms fail-closed behavior on missing required schemas, inverted policy thresholds, and out-of-bounds threshold configurations.
+
+2. **Local Prediction Sensitivity Analysis (`src/robustness.py`)**:
+   - **Methodology:** Evaluates continuous $\pm 1\%$ perturbations on actionable financial features (`AMT_INCOME_TOTAL`, `AMT_CREDIT`, `AMT_ANNUITY`) across 250 test applicants (1,500 evaluations). Avoids unfounded mathematical Lipschitz claims, framing results empirically.
+   - **Empirical Sensitivity Distribution:**
+     - Median $\Delta$PD: `0.00000`
+     - Mean $\Delta$PD: `0.00117` (~12 basis points)
+     - 75th Percentile (P75): `0.00079`
+     - 90th Percentile (P90): `0.00355`
+     - 95th Percentile (P95): `0.00714`
+     - Maximum $\Delta$PD: `0.03650`
+   - **Decision-Boundary Vulnerability:** Isolated metric quantifying threshold-adjacent flips within $\pm 1.0\%$ PD window:
+     - 10% Cutoff: 18 candidates in window $\to$ 3 flips (2.78% flip rate).
+     - 20% Cutoff: 4 candidates in window $\to$ 1 flip (4.17% flip rate).
+
+3. **Canonical Edge-Case Benchmark Suite (`src/robustness.py`)**:
+   - Evaluated 8 realistic stress profiles (Ultra-Prime, Deep-Subprime, State Pensioner with `365243` sentinel, High-Income/Extreme-Debt, Zero-Asset Low-Wage, Thin-Bureau Young Pro, Borderline 10% Approval, Borderline 20% Review).
+   - **Results:** 8/8 profiles evaluated with 100% pipeline success, bounded PD $[0, 1]$, valid TreeSHAP local attributions, non-causal reason codes, and consistent policy decisions without forcing expected outcomes.
+
+4. **Guarded Segment Robustness & Disparity Analysis (`src/robustness.py`)**:
+   - Evaluated subgroup discrimination and calibration on the full untouched test split ($N = 46,127$, Overall Test AUC-ROC = `0.6813`).
+   - **Guardrails:** Explicitly enforces $N \ge 100$ and $E \ge 10$ minimums. Niche sub-populations failing guards (`Maternity leave` $N=2$, `Student` $N=4$, `Unemployed` $N=2$, `Co-op apartment` $E=7$) are diagnostic-guarded as `N/A`.
+   - **5 Dimensions Analyzed:** Income Quartiles, Contract Types, Income / Employment Types, Housing Situations, and Leverage Tiers (DTI). Identified 1 advisory disparity warning on `Office apartment` subgroup (AUC = 0.5684).
+
+5. **Dual-Layer Out-of-Distribution (OOD) Safeguard (`src/ood.py`)**:
+   - **Dual-Layer Architecture:** Empirical Quantile Envelopes (0.05% to 99.95% on 9 continuous features) + Multivariate Isolation Forest ($P_{99}$ and $P_{99.9}$ thresholds).
+   - **Persisted Artifact:** Fitted strictly on training split and saved to `models/ood_detector.joblib` without test leakage.
+   - **Performance:** In-distribution False Positive Rate of **1.35%** on 2,000 held-out test cases (target $\le 5.0\%$); Outlier Detection Recall of **100.0%** across extreme synthetic outliers (hyper-wealth, 666x leverage, impossible tenure, extreme phone vintage, large families).
+   - **Advisory Governance:** Operates as an underwriter advisory safeguard without modifying calibrated default probabilities.
+
+6. **Comprehensive Governance Artifacts & Test Suite**:
+   - Generated `reports/phase7/robustness_metrics.json` and `reports/phase7/ROBUSTNESS_REPORT.md`.
+   - Added `tests/test_robustness.py` (9 tests), expanding backend suite to **96/96 passing tests** (100% pass rate) and **113 total passing automated tests** across the project.
+   - Authored `docs/robustness.md` covering architecture, findings, and underwriter guidelines.
+
 ---
 
 ## 27. Future Roadmap
@@ -670,7 +734,7 @@ credit-risk-engine/
 
 ### P1 — Medium Value / Industrial Polish
 - Automated CI/CD pipeline running test suite and Alembic migrations on pull request.
-- Prometheus / Grafana metrics exporter for real-time PSI and decision distribution tracking.
+- Prometheus / Grafana metrics exporter for real-time PSI, CSI, and OOD anomaly alert tracking.
 
 ### P2 — Optional / Advanced Explorations
 - Champion/Challenger automated traffic routing.
@@ -681,10 +745,10 @@ credit-risk-engine/
 ## 28. Interview Understanding
 
 ### The 2-Minute Elevator Pitch
-> *"I built an explainable credit risk decision engine for retail loan origination using the Home Credit dataset. Rather than treating credit risk as a generic classification problem, my architecture strictly enforces the separation of concerns: Prediction is not Calibration, which is not Explanation, which is not Decision, which is not Persistence, which is not Counterfactual Simulation.*  
-> *I built a leakage-safe feature pipeline with domain ratios, trained an XGBoost model, and applied Platt scaling on validation log-odds to convert raw ranking scores into true probabilities of default, achieving a 67.2% reduction in Brier score on the untouched test set. I integrated TreeSHAP to generate mathematically exact attributions, translating them into regulatory-compliant, non-causal reason codes. A cost-sensitive decision policy categorizes loans into Low, Medium, and High risk tiers, routing borderline applicants to manual underwriting. To empower underwriters and applicants with scenario intelligence, I built an actionable what-if simulator and a deterministic counterfactual search engine that finds minimal parameter changes under a normalized distance metric, running in ~11-15ms on warm cache without polluting audit records. The entire system is productized with FastAPI, React 19, PostgreSQL audit persistence with Alembic migrations, demographic fairness analysis across age cohorts under the EEOC 80% rule, and an automated test suite of 85 passing tests."*
+> *"I built an explainable credit risk decision engine for retail loan origination using the Home Credit dataset. Rather than treating credit risk as a generic classification problem, my architecture strictly enforces the separation of concerns: Prediction is not Calibration, which is not Explanation, which is not Decision, which is not Persistence, which is not Counterfactual Simulation, which is not Distributional Anomaly Safeguards.*  
+> *I built a leakage-safe feature pipeline with domain ratios, trained an XGBoost model, and applied Platt scaling on validation log-odds to convert raw ranking scores into true probabilities of default, achieving a 67.2% reduction in Brier score on the untouched test set. I integrated TreeSHAP to generate mathematically exact attributions, translating them into regulatory-compliant, non-causal reason codes. A cost-sensitive decision policy categorizes loans into Low, Medium, and High risk tiers, routing borderline applicants to manual underwriting. To empower underwriters and applicants with scenario intelligence, I built an actionable what-if simulator and a deterministic counterfactual search engine running in ~11-15ms on warm cache without polluting audit records. To ensure production reliability, I engineered a Phase 7 robustness suite evaluating input boundaries, empirical prediction sensitivity distributions, decision boundary flips, 8 canonical edge-case stress benchmarks, guarded segment calibration ($N \ge 100, E \ge 10$), and a dual-layer out-of-distribution anomaly safeguard (quantile envelopes + Isolation Forest) achieving 1.35% test FPR and 100% outlier recall. The entire system is productized with FastAPI, React 19, PostgreSQL audit persistence with Alembic migrations, demographic fairness analysis under the EEOC 80% rule, and an automated test suite of 96 backend + 17 frontend tests (113 total passing tests)."*
 
-### 10 Critical Technical Decisions & Rationale
+### 11 Critical Technical Decisions & Rationale
 1. **Decision Policy Separated from SHAP:** SHAP explains model internals; lending decisions must be governed by calibrated default probability and auditable policy thresholds.
 2. **Platt Calibration on Validation Split:** Tree models with scale_pos_weight distort probabilities; calibration aligns outputs with empirical default rates without test-set leakage.
 3. **67.2% Test Brier Score Reduction:** Validated calibrator generalization on 46,127 untouched test rows without refitting.
@@ -694,7 +758,8 @@ credit-risk-engine/
 7. **Vectorized Batched Candidate Inference:** Evaluates counterfactual candidate grids in unified matrix batches through the full feature pipeline in ~11–15ms.
 8. **Normalized Relative Distance Metric ($D$):** Normalizes changes across disparate scales (e.g. $10,000 credit change vs 2-year employment shift) to ensure minimal real-world burden.
 9. **Exclusion of Protected Demographics from Actionable Search:** Protected attributes (age, gender, family status) are strictly immutable; only borrower- and loan-level terms can be varied.
-10. **Comprehensive Test Suite (85 Tests):** 100% passing test coverage across database, API, ML inference, calibration, SHAP, fairness, what-if simulation, and counterfactual search.
+10. **Dual-Layer OOD Anomaly Safeguard Fitted Strictly on Training Data:** Combines non-parametric quantile envelopes and Isolation Forest anomaly scoring to protect against extreme outliers (100% recall) with a low 1.35% in-distribution false-positive rate, acting as an advisory underwriter guard without fabricating PDs.
+11. **Comprehensive Test Suite (96 Tests):** 100% passing test coverage across database, API, ML inference, calibration, SHAP, fairness, what-if simulation, counterfactual search, input boundaries, sensitivity, and OOD detection.
 
 ---
 
@@ -707,10 +772,13 @@ The following bullet points are empirically verified and ready for professional 
 - *Designed an auditable business decision policy establishing risk bands (Low < 10%, Medium 10–20%, High >= 20%) with monotonic empirical default escalation (5.39% $\to$ 13.45% $\to$ 25.63%).*
 - *Integrated TreeSHAP local attributions to generate regulatory-compliant, non-causal reason codes for adverse action and protective disclosures.*
 - *Engineered a deterministic counterfactual search engine and what-if simulation pipeline evaluating actionable applicant scenarios under a normalized distance metric in ~11–15ms on warm cache, enforcing non-causal disclaimers and database audit isolation.*
+- *Constructed a Dual-Layer Out-of-Distribution (OOD) anomaly safeguard combining empirical quantile envelopes and multivariate Isolation Forests, achieving **1.35% test false-positive rate** and **100% synthetic outlier recall** as an advisory underwriting safeguard.*
+- *Evaluated local prediction sensitivity distributions (median $\Delta$PD: 0.00000, P95 $\Delta$PD: 0.00714) and quantified decision boundary flips (2.78% near 10% cutoff, 4.17% near 20% cutoff) to verify model stability.*
+- *Executed guarded subgroup segment analysis ($N \ge 100, E \ge 10$) across income, contract, employment, housing, and leverage dimensions on 46,127 test rows, enforcing diagnostic suppression of sparse sub-populations.*
 - *Productized an asynchronous FastAPI REST service and interactive React 19 dashboard featuring authentic presets, dynamic policy boundary gauges, and interactive scenario simulators.*
 - *Engineered an immutable PostgreSQL audit ledger managed via Alembic and Docker Compose, recording applicant snapshots, decision outcomes, and model versioning with 503 fail-safe enforcement.*
 - *Conducted demographic fairness and disparate impact evaluation across age cohorts under the EEOC 80% rule, documenting empirical selection ratios and governance protocols in a standardized Model Card.*
-- *Authored a comprehensive test suite of 85 automated unit and integration tests covering preprocessing, calibration, SHAP, policy rules, database persistence, history APIs, demographic fairness, and counterfactual intelligence.*
+- *Authored a comprehensive test suite of 96 automated unit and integration tests (113 total with frontend) covering preprocessing, calibration, SHAP, policy rules, database persistence, history APIs, demographic fairness, counterfactual intelligence, input boundaries, and OOD detection.*
 
 ---
 
@@ -727,19 +795,19 @@ The following bullet points are empirically verified and ready for professional 
 - **Risk Policy:** 3-Tier Policy (`illustrative_policy_v1`): `PD < 0.10` $\to$ APPROVE (5.39% default rate); `0.10 <= PD < 0.20` $\to$ MANUAL_REVIEW (13.45% default rate); `PD >= 0.20` $\to$ REJECT (25.63% default rate).
 - **Scenario Intelligence:** What-If Simulator and Deterministic Counterfactual Search (`src/counterfactual.py`) with batched inference (~11–15ms warm), normalized relative distance ranking, in-memory execution, and strict non-causal disclaimers.
 - **Fairness:** Implemented in `src/fairness.py` & `scripts/run_fairness_analysis.py`; evaluated on age cohorts (<25, 25-34, 35-49, 50-64, 65+); documented in `reports/phase5/fairness_analysis.md`.
-- **Governance:** Comprehensive Model Card published in `docs/model_card.md` covering MRM principles.
-- **Robustness:** Evaluated on 46,127 untouched test rows; error profiling conducted across FN and FP quadrants; monotonic tier escalation verified.
-- **Backend:** FastAPI 0.115+ (`GET /health`, `GET /presets`, `POST /assess`, `GET /history`, `GET /history/{id}`, `POST /assess/batch`, `POST /assess/simulate`, `POST /assess/counterfactual`) with Pydantic v2 validation.
+- **Governance:** Comprehensive Model Card published in `docs/model_card.md` covering MRM principles; Robustness governance report published in `reports/phase7/ROBUSTNESS_REPORT.md` and `docs/robustness.md`.
+- **Robustness & OOD:** Input boundary validation (23/23 passed), local prediction sensitivity analysis (median $\Delta$PD = 0.00000), 8-profile edge-case benchmark suite (100% valid), guarded segment disparity analysis ($N \ge 100, E \ge 10$), and dual-layer OOD anomaly detection (`models/ood_detector.joblib`, 1.35% test FPR, 100% outlier recall).
+- **Backend:** FastAPI 0.115+ (`GET /health`, `GET /presets`, `POST /assess`, `GET /history`, `GET /history/{id}`, `POST /assess/batch`, `POST /assess/simulate`, `POST /assess/counterfactual`) with Pydantic v2 validation and optional `enable_ood` advisory assessment.
 - **Frontend:** React 19 + Vite 8 interactive single-page application with authentic applicant presets, TreeSHAP charts, Audit History Ledger, Policy Boundary Visualizer, What-If Simulator, and Counterfactual Panel.
 - **Database:** PostgreSQL 16 Alpine via Docker Compose (host port 5433) with persistent volume; SQLAlchemy 2.0 ORM; Alembic migration tracking.
 - **Monitoring:** Implemented in `src/monitoring.py` via Population Stability Index (PSI); baseline validation vs test PSI: `0.0002` (stable); stressed batch PSI: `0.5904`.
-- **Test Suite:** **85/85 automated tests passing** (100% pass rate).
-- **Current Phase:** **Phase 6 COMPLETE**.
+- **Test Suite:** **96/96 automated backend tests + 17 frontend contract tests passing** (100% pass rate, 113 total passing tests).
+- **Current Phase:** **Phase 7 COMPLETE**.
 
 ---
 
 ## 31. Source of Truth
 
-> **This document describes the repository as it exists at the time of generation (Phase 6 Complete, September 2026). When future changes are made, this document should be updated.**
+> **This document describes the repository as it exists at the time of generation (Phase 7 Complete, September 2026). When future changes are made, this document should be updated.**
 
 

@@ -47,3 +47,8 @@ def application_frame() -> pd.DataFrame:
     data["SK_ID_CURR"] = list(range(100000, 100000 + rows))
     data["TARGET"] = [index % 2 for index in range(rows)]
     return pd.DataFrame(data)
+
+
+@pytest.fixture
+def sample_applicant_row(application_frame: pd.DataFrame) -> pd.DataFrame:
+    return application_frame.iloc[0:1].copy()

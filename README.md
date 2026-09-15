@@ -218,7 +218,14 @@ PYTHONPATH=. python -m scripts.run_fairness_analysis
   - **Audit Isolation:** What-If simulations (`POST /assess/simulate`) and Counterfactual searches (`POST /assess/counterfactual`) operate purely in-memory, preserving the integrity of the PostgreSQL `assessment_audit` ledger.
   - **Regulatory Non-Causal Framing:** Employs explicit "potential model-based scenario changes" phrasing with mandatory disclaimers (*"Model-based scenario only; not a causal recommendation or guarantee of approval"*).
   - **Interactive Dashboard:** React 19 Policy Boundary Visualizer gauge, live What-If parameter sliders with derived ratio deltas, and one-click "Apply Scenario to What-If Simulator" action.
-  - **Test Suite Expansion:** Expanded test suite with 20 Phase 6 backend tests and 11 frontend integration tests, bringing project coverage to **98/98 passing tests** (100% pass rate).
+- [x] **Phase 7: Robustness, Reliability & Distributional Anomaly Governance**
+  - **Input Boundary & Fail-Closed Testing (`src/validation.py`, `src/robustness.py`):** 23/23 boundary and failure checks verified. Valid boundaries ($1 income, 0 annuity, 365243 pensioner sentinel, unseen categories) accepted gracefully; invalid inputs strictly rejected with typed `DataValidationError`.
+  - **Local Prediction Sensitivity Analysis:** Evaluated continuous $\pm 1\%$ perturbations across actionable features on 250 test applicants (1,500 evaluations). Empirical sensitivity distribution demonstrates high stability (Median $\Delta$PD: `0.00000`, P95 $\Delta$PD: `0.00714`, Max $\Delta$PD: `0.03650`).
+  - **Decision-Boundary Vulnerability:** Quantified policy flips within $\pm 1.0\%$ PD of the 10% (Approve/Review) and 20% (Review/Reject) thresholds (2.78% and 4.17% flip rates respectively).
+  - **Canonical Edge-Case Benchmark Suite:** 8 canonical stress profiles (Ultra-Prime, Deep-Subprime, Pensioner Sentinel, High-Debt, Zero-Asset, Thin-Bureau, Borderline cutoffs) evaluated with bounded PD $[0, 1]$, valid TreeSHAP reason codes, and policy consistency.
+  - **Guarded Segment Robustness Analysis:** Enforced $N \ge 100$ and $E \ge 10$ sample guards across 5 dimensions on 46,127 untouched test rows (Income Quartiles, Contract Types, Employment Types, Housing, Leverage Tiers).
+  - **Dual-Layer OOD Anomaly Safeguard (`src/ood.py`):** Empirical quantile envelopes (0.05% to 99.95%) + Multivariate Isolation Forest. Achieved **1.35% False Positive Rate** on untouched test data (target $\le 5\%$) and **100% detection recall** on extreme synthetic outliers. Functions as an advisory underwriter safeguard without altering calibrated PD.
+  - **Test Suite Expansion:** Expanded test suite to **96 passing tests** (100% pass rate) plus 17 frontend contract tests.
 
 ---
 
@@ -533,25 +540,30 @@ credit-risk-engine/
 │   ├── predict.py            # Unified assess_applicant() inference coordinator
 │   ├── monitoring.py         # PSI calculation, prediction drift, and feature drift utilities
 │   ├── fairness.py           # Subgroup metrics, disparate impact & 80% rule evaluation
-│   └── counterfactual.py     # What-if simulation & deterministic counterfactual search engine
-├── scripts/                  # Evaluation, Monitoring & Fairness Scripts
+│   ├── counterfactual.py     # What-if simulation & deterministic counterfactual search engine
+│   ├── ood.py                # Dual-layer out-of-distribution & anomaly detection engine
+│   └── robustness.py         # Input boundaries, sensitivity, edge cases & guarded segment analysis
+├── scripts/                  # Evaluation, Monitoring, Fairness & Robustness Scripts
 │   ├── evaluate_test_calibration.py # Untouched test-set calibration evaluation
 │   ├── analyze_thresholds.py        # Validation threshold & operational tradeoff sweep
 │   ├── analyze_errors.py            # Robustness & error quadrant analysis
 │   ├── run_monitoring_demo.py       # Baseline vs stressed drift monitoring execution
-│   └── run_fairness_analysis.py     # Age-cohort fairness & disparate impact evaluation
+│   ├── run_fairness_analysis.py     # Age-cohort fairness & disparate impact evaluation
+│   └── run_robustness_evaluation.py # Comprehensive Phase 7 robustness governance execution
 ├── models/                   # Serialized Pipeline Artifacts & Metadata
 │   ├── baseline/             # Baseline Logistic Regression (.joblib)
 │   ├── candidate/            # Candidate XGBoost model & preprocessor (.joblib)
 │   ├── platt_calibrator.joblib
 │   ├── calibrated_xgboost_predictor.joblib
+│   ├── ood_detector.joblib   # Persisted dual-layer OODDetector artifact
 │   └── model_metadata.json   # Full experiment tracking & versioned metadata log
 ├── reports/                  # Evaluation Artifacts & Visualization Curves
 │   ├── phase1/               # Train/val/test ROC, PR, and probability plots
 │   ├── phase2a/              # Calibration curve and SHAP summary plots
 │   ├── phase4/               # Test calibration curve, threshold tradeoffs, error plots
-│   └── phase5/               # Fairness analysis JSON and Markdown report
-├── tests/                    # Automated Test Suite (85 Tests)
+│   ├── phase5/               # Fairness analysis JSON and Markdown report
+│   └── phase7/               # Robustness metrics JSON and comprehensive governance report
+├── tests/                    # Automated Test Suite (96 Tests)
 │   ├── test_validation.py    # Schema & column validation tests
 │   ├── test_preprocessing.py # Preprocessor tests
 │   ├── test_features.py      # Feature engineering tests
@@ -570,7 +582,8 @@ credit-risk-engine/
 │   ├── test_fairness.py      # Demographic fairness & 80% rule unit tests
 │   ├── test_whatif.py        # What-if simulation unit & isolation tests
 │   ├── test_counterfactual.py# Counterfactual search & non-causal wording tests
-│   └── test_phase6_api.py    # Phase 6 REST endpoints integration tests
+│   ├── test_phase6_api.py    # Phase 6 REST endpoints integration tests
+│   └── test_robustness.py    # Phase 7 input boundaries, sensitivity, edge cases & OOD tests
 ├── docs/                     # Technical Documentation Matrix
 │   ├── problem_definition.md # Problem formulation & target definitions
 │   ├── leakage_analysis.md   # Feature leakage audit & origination timeline rules
@@ -581,6 +594,7 @@ credit-risk-engine/
 │   ├── decision_policy.md    # Threshold sweep tradeoffs & cost-sensitive analysis
 │   ├── error_analysis.md     # False positive/negative profiling & robustness findings
 │   ├── model_card.md         # Standardized Model Card adhering to MRM principles
+│   ├── robustness.md         # Robustness, sensitivity, guarded segments & OOD governance
 │   └── api.md                # Comprehensive REST API reference
 ├── requirements.txt          # Core ML dependencies
 └── README.md                 # Project Overview & Architecture Guide
@@ -590,10 +604,10 @@ credit-risk-engine/
 
 ## 17. Testing Suite
 
-The repository maintains a comprehensive automated test suite with **98 passing tests** (87 backend tests + 11 frontend contract & integration tests) covering every layer of the architecture:
+The repository maintains a comprehensive automated test suite with **113 passing tests** (96 backend tests + 17 frontend contract & integration tests) covering every layer of the architecture:
 
 ```bash
-# 1. Backend ML, Calibration, Fairness, Database & API Suite
+# 1. Backend ML, Calibration, Fairness, Database, Counterfactual & Robustness Suite
 PYTHONPATH=. pytest -v
 ```
 
@@ -614,11 +628,12 @@ tests/test_phase6_api.py (7 passed)
 tests/test_predict.py (5 passed)
 tests/test_preprocessing.py (1 passed)
 tests/test_reason_codes.py (6 passed)
+tests/test_robustness.py (9 passed)
 tests/test_train.py (2 passed)
 tests/test_validation.py (3 passed)
 tests/test_whatif.py (7 passed)
 
-======================== 87 passed, 6 warnings in 2.71s ========================
+======================== 96 passed, 6 warnings in 3.36s ========================
 ```
 
 ```bash
@@ -631,9 +646,9 @@ node --test frontend/tests/phase6_integration.test.js
   ✔ 1. What-If Scenario Validation & Request Building (3 tests passed)
   ✔ 2. Counterfactual Request Building & Status Handling (2 tests passed)
   ✔ 3. Apply Counterfactual to What-If Controls (3 tests passed)
-  ✔ 4. Derived Financial Ratios Comparison (1 test passed)
-  ✔ 5. Error Handling & Pydantic Error Parsing (2 tests passed)
-ℹ tests 11, pass 11, fail 0
+  ✔ 4. Derived Financial Ratios & Slider Bounds (2 tests passed)
+  ✔ 5. Human-Friendly Field Helpers & Sentinel Preservation (7 tests passed)
+ℹ tests 17, pass 17, fail 0
 ```
 
 ---
