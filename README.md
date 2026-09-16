@@ -8,22 +8,22 @@
   <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react" alt="React" />
   <img src="https://img.shields.io/badge/XGBoost-3.4%2B-eb5424" alt="XGBoost" />
   <img src="https://img.shields.io/badge/SHAP-TreeSHAP-ff69b4" alt="SHAP" />
-  <img src="https://img.shields.io/badge/tests-98%2F98%20passing-brightgreen" alt="Tests" />
+  <img src="https://img.shields.io/badge/tests-128%2F128%20passing-brightgreen" alt="Tests" />
   <img src="https://img.shields.io/badge/license-MIT-lightgrey" alt="License" />
 </p>
 
-An end-to-end, production-grade AI/ML system for estimating **Probability of Default (PD)** at loan origination, calibrating risk probabilities, explaining individual predictions with TreeSHAP, converting risk estimates into transparent lending decisions, logging immutable application audits to PostgreSQL, simulating candidate scenarios, searching actionable counterfactuals, and monitoring distribution drift in production.
+An end-to-end, production-grade AI/ML system for estimating **Probability of Default (PD)** at loan origination, calibrating risk probabilities, explaining individual predictions with TreeSHAP, converting risk estimates into transparent lending decisions, logging immutable application audits to PostgreSQL, simulating candidate scenarios, searching actionable counterfactuals, safeguarding against out-of-distribution anomalies, and evaluating multi-attribute fairness and bias across borrower cohorts.
 
 > [!NOTE]
-> **Project Status:** **Phase 1, Phase 2, Phase 3, Phase 4, Phase 5, and Phase 6 Complete**  
-> **Backend:** FastAPI REST service with automated schema validation, audit persistence, history APIs, batch processing, What-If simulation, and Counterfactual search  
+> **Project Status:** **Phases 1 through 8 Complete**  
+> **Backend:** FastAPI REST service with automated schema validation, audit persistence, history APIs, batch processing, What-If simulation, Counterfactual search, and advisory OOD detection  
 > **Database:** PostgreSQL 16 Alpine containerized via Docker Compose with SQLAlchemy 2.0 ORM and Alembic migrations  
 > **Frontend:** React + Vite interactive dashboard with authentic presets, Audit Ledger, Policy Boundary Visualizer, What-If Simulator, and Counterfactual Panel  
-> **Scenario Intelligence:** In-memory what-if simulations and deterministic counterfactual search (~11–15ms warm latency) with strict non-causal disclaimers  
-> **Governance:** Standardized Model Card (`docs/model_card.md`) and demographic fairness evaluation across age cohorts under the EEOC 80% rule  
-> **Test Coverage:** **98/98 passing tests** (87 backend + 11 frontend, 100% pass rate)  
+> **Robustness & Safeguards:** Dual-layer out-of-distribution safeguard (Quantile envelopes + Isolation Forest), empirical sensitivity distributions, and edge-case benchmarking  
+> **Fairness & Bias Governance:** Production-grade `FairnessAuditEngine` evaluating 8 demographic and socioeconomic dimensions on 46,127 test rows, enforcing sample guards ($N \ge 100, E \ge 20$), 95% bootstrap CIs, calibration ratios, error-rate parity, and EEOC 80% rule screening heuristics  
+> **Test Coverage:** **128/128 passing tests** (111 backend + 17 frontend, 100% pass rate)  
 > **Dataset:** Home Credit Default Risk (public origination benchmark)  
-> **Scope:** High-rigor portfolio project demonstrating industrial ML engineering, calibrated risk modeling, and enterprise model governance.
+> **Scope:** High-rigor portfolio project demonstrating industrial ML engineering, calibrated risk modeling, and enterprise model governance adhering to SR 11-7 and ECOA principles.
 
 ---
 
@@ -42,11 +42,12 @@ An end-to-end, production-grade AI/ML system for estimating **Probability of Def
 - [11. Production Drift Monitoring (PSI)](#11-production-drift-monitoring-psi)
 - [12. Governance, Persistence & Demographic Fairness (Phase 5)](#12-governance-persistence--demographic-fairness-phase-5)
 - [13. Counterfactual & What-If Decision Intelligence (Phase 6)](#13-counterfactual--what-if-decision-intelligence-phase-6)
-- [14. API Specification & Endpoints](#14-api-specification--endpoints)
-- [15. Interactive Dashboard (Frontend)](#15-interactive-dashboard-frontend)
-- [16. Repository Structure & Documentation Matrix](#16-repository-structure--documentation-matrix)
-- [17. Testing Suite](#17-testing-suite)
-- [18. Disclaimers & Limitations](#18-disclaimers--limitations)
+- [14. Production Fairness, Disparate Impact & Bias Governance (Phase 8)](#14-production-fairness-disparate-impact--bias-governance-phase-8)
+- [15. API Specification & Endpoints](#15-api-specification--endpoints)
+- [16. Interactive Dashboard (Frontend)](#16-interactive-dashboard-frontend)
+- [17. Repository Structure & Documentation Matrix](#17-repository-structure--documentation-matrix)
+- [18. Testing Suite](#18-testing-suite)
+- [19. Disclaimers & Limitations](#19-disclaimers--limitations)
 
 ---
 
@@ -401,7 +402,42 @@ Counterfactual adjustments are strictly termed **"potential model-based scenario
 
 ---
 
-## 14. API Specification & Endpoints
+## 14. Production Fairness, Disparate Impact & Bias Governance (Phase 8)
+
+Phase 8 introduces a production-grade fairness, calibration fidelity, error rate parity, and potential disparity driver evaluation framework (`src/fairness.py`) executing on the held-out test split ($N = 46,127$).
+
+### 1. Governance Principles & Strict Pipeline Freeze
+- **Production Pipeline Freeze:** The champion XGBoost model, Platt calibrator, and decision thresholds (`APPROVE <= 0.10`, `REVIEW <= 0.20`, `REJECT > 0.20`) remained 100% frozen.
+- **Exclusion of Sensitive Classes:** Sensitive characteristics (`DAYS_BIRTH`, `CODE_GENDER`, `NAME_FAMILY_STATUS`) are excluded from model training features to eliminate direct disparate treatment.
+- **EEOC 80% Rule as Screening Heuristic:** AIR / 80% rule results are screening indicators for further review, not proof of unlawful discrimination or unfairness. For cohorts meeting the 0.80 benchmark, the observed metrics did not trigger the defined adverse-impact screening threshold for this cohort (which does not claim to have confirmed no adverse impact or proven fairness).
+- **Non-Causal Disparity Analysis (Observational & SHAP Limitations):** Disparities are analyzed strictly using potential contributing factor, observed association, and model-attributed contribution terminology (e.g. baseline delinquency frequency and employment tenure differences). SHAP and observational analysis do not establish causality, root causes, or algorithmic bias.
+
+### 2. Multi-Attribute Slicing Across 8 Dimensions
+Evaluates authentic borrower slices available in `application_train.csv`:
+1. **Age Cohorts** (`DAYS_BIRTH`): `< 25`, `25-34`, `35-49` (Ref), `50-64`, `65+`
+2. **Gender** (`CODE_GENDER`): `F` (Ref, $N=30,429$), `M` ($N=15,698$)
+3. **Marital Status** (`NAME_FAMILY_STATUS`): `Married` (Ref), `Single / not married`, `Civil marriage`, `Separated`, `Widow`
+4. **Income Source / Pensioner Status** (`NAME_INCOME_TYPE`): `Working` (Ref), `Commercial associate`, `Pensioner`, `State servant`
+5. **Education Level** (`NAME_EDUCATION_TYPE`): `Higher education` (Ref), `Secondary`, `Incomplete higher`, `Lower secondary`
+6. **Housing Situation** (`NAME_HOUSING_TYPE`): `House / apartment` (Ref), `With parents`, `Municipal apartment`, `Rented apartment`
+7. **Regional Economic Distress** (`REGION_RATING_CLIENT`): `Region Rating 1` (Ref), `Region Rating 2`, `Region Rating 3`
+8. **Intersectional Slices**: Age $\times$ Gender (e.g., `< 25 - M`, `< 25 - F`, `35-49 - F`)
+
+### 3. Statistical Validity Guards & Triage Summary
+- **Sample & Event Guards:** $N \ge 100$ and $E \ge 20$ (defaults and non-defaults) are strictly enforced, gating sparse sub-populations (`Academic degree`, `Other / Special` income, `Co-op apartment`, `65+ - M`).
+- **Statistical Uncertainty:** 95% Stratified Bootstrap Confidence Intervals computed across all cohorts.
+- **Automated Governance Triage:** Classified evaluated cohorts into **13 `PASS`**, **3 `WARNING`**, **21 `INVESTIGATE`**, and **4 `INSUFFICIENT_DATA`**.
+- **Execution Command:**
+  ```bash
+  PYTHONPATH=. python scripts/run_fairness_analysis.py --split test --output-dir reports/phase8
+  # Dedicated alias runner:
+  PYTHONPATH=. python scripts/run_phase8_fairness.py
+  ```
+- **Audit Reports:** Full structured JSON in `reports/phase8/fairness_metrics.json` and executive report in `reports/phase8/FAIRNESS_REPORT.md`.
+
+---
+
+## 15. API Specification & Endpoints
 
 ### 1. `GET /health`
 Liveness check.
@@ -483,7 +519,7 @@ Executes deterministic grid search for minimal actionable feature changes to rea
 
 ---
 
-## 15. Interactive Dashboard (Frontend)
+## 16. Interactive Dashboard (Frontend)
 
 The frontend is built with React 19, Vite, and custom CSS:
 - **New Assessment Tab:**
@@ -502,7 +538,7 @@ The frontend is built with React 19, Vite, and custom CSS:
 
 ---
 
-## 16. Repository Structure & Documentation Matrix
+## 17. Repository Structure & Documentation Matrix
 
 ```text
 credit-risk-engine/
@@ -518,75 +554,40 @@ credit-risk-engine/
 │   ├── presets.json          # Authentic dataset profiles from application_train.csv
 │   └── requirements.txt      # Backend dependencies (fastapi, sqlalchemy, psycopg, alembic)
 ├── frontend/                 # Interactive Dashboard
-│   ├── src/
-│   │   ├── App.jsx           # Assessment form, Ledger, Policy Boundary, What-If Simulator & Counterfactual panel
-│   │   ├── presets.js        # Authentic profiles client configuration
-│   │   ├── phase6Helpers.js  # Phase 6 request builders, validation & response mappers
-│   │   └── index.css         # Modern styling & responsive grid design
-│   ├── tests/                # Frontend Component & Contract Tests
-│   │   └── phase6_integration.test.js # Phase 6 integration suite (11 tests)
+│   ├── src/                  # React 19 single-page application & UI components
+│   ├── tests/                # Node.js contract & integration test suite
 │   ├── index.html            # Single-page application entrypoint
 │   └── package.json          # Vite + React 19 dependencies
 ├── src/                      # Core Machine Learning & Governance Engine
-│   ├── validation.py         # Schema checking & data integrity validation
-│   ├── features.py           # Feature engineering & leakage prevention
-│   ├── preprocessing.py      # Imputation, categorical encoding, scikit-learn transformers
-│   ├── train.py              # Stratified split, Logistic Regression & XGBoost training
-│   ├── evaluate.py           # Comprehensive metric calculation (ROC, PR, KS, Brier)
-│   ├── calibration.py        # Platt scaling probability calibration
-│   ├── explain.py            # TreeSHAP explainer & attribution generation
-│   ├── reason_codes.py       # Non-causal reason code generator
-│   ├── decision.py           # DecisionPolicy governance & risk band categorization
-│   ├── predict.py            # Unified assess_applicant() inference coordinator
-│   ├── monitoring.py         # PSI calculation, prediction drift, and feature drift utilities
-│   ├── fairness.py           # Subgroup metrics, disparate impact & 80% rule evaluation
-│   ├── counterfactual.py     # What-if simulation & deterministic counterfactual search engine
-│   ├── ood.py                # Dual-layer out-of-distribution & anomaly detection engine
-│   └── robustness.py         # Input boundaries, sensitivity, edge cases & guarded segment analysis
-├── scripts/                  # Evaluation, Monitoring, Fairness & Robustness Scripts
-│   ├── evaluate_test_calibration.py # Untouched test-set calibration evaluation
-│   ├── analyze_thresholds.py        # Validation threshold & operational tradeoff sweep
-│   ├── analyze_errors.py            # Robustness & error quadrant analysis
-│   ├── run_monitoring_demo.py       # Baseline vs stressed drift monitoring execution
-│   ├── run_fairness_analysis.py     # Age-cohort fairness & disparate impact evaluation
-│   └── run_robustness_evaluation.py # Comprehensive Phase 7 robustness governance execution
-├── models/                   # Serialized Pipeline Artifacts & Metadata
-│   ├── baseline/             # Baseline Logistic Regression (.joblib)
-│   ├── candidate/            # Candidate XGBoost model & preprocessor (.joblib)
-│   ├── platt_calibrator.joblib
-│   ├── calibrated_xgboost_predictor.joblib
-│   ├── ood_detector.joblib   # Persisted dual-layer OODDetector artifact
-│   └── model_metadata.json   # Full experiment tracking & versioned metadata log
-├── reports/                  # Evaluation Artifacts & Visualization Curves
-│   ├── phase1/               # Train/val/test ROC, PR, and probability plots
-│   ├── phase2a/              # Calibration curve and SHAP summary plots
-│   ├── phase4/               # Test calibration curve, threshold tradeoffs, error plots
-│   ├── phase5/               # Fairness analysis JSON and Markdown report
-│   └── phase7/               # Robustness metrics JSON and comprehensive governance report
-├── tests/                    # Automated Test Suite (96 Tests)
-│   ├── test_validation.py    # Schema & column validation tests
-│   ├── test_preprocessing.py # Preprocessor tests
-│   ├── test_features.py      # Feature engineering tests
-│   ├── test_train.py         # Model training tests
-│   ├── test_calibration.py   # Platt calibrator tests
-│   ├── test_explain.py       # TreeSHAP explanation tests
-│   ├── test_decision.py      # DecisionPolicy threshold tests
-│   ├── test_reason_codes.py  # Reason code non-causality tests
-│   ├── test_predict.py       # End-to-end assess_applicant() tests
-│   ├── test_api.py           # FastAPI integration tests
-│   ├── test_monitoring.py    # PSI & drift monitoring unit tests
-│   ├── test_phase4.py        # Phase 4 integration & governance tests
-│   ├── test_database.py      # PostgreSQL connection & AssessmentAudit tests
-│   ├── test_history_api.py   # GET /history and GET /history/{id} tests
-│   ├── test_batch_api.py     # POST /assess/batch integration tests
-│   ├── test_fairness.py      # Demographic fairness & 80% rule unit tests
-│   ├── test_whatif.py        # What-if simulation unit & isolation tests
-│   ├── test_counterfactual.py# Counterfactual search & non-causal wording tests
-│   ├── test_phase6_api.py    # Phase 6 REST endpoints integration tests
-│   └── test_robustness.py    # Phase 7 input boundaries, sensitivity, edge cases & OOD tests
-├── docs/                     # Technical Documentation Matrix
-│   ├── problem_definition.md # Problem formulation & target definitions
-│   ├── leakage_analysis.md   # Feature leakage audit & origination timeline rules
+│   ├── features.py           # Leakage-safe feature extraction & domain ratios
+│   ├── train.py              # Candidate XGBoost training with early stopping
+│   ├── calibration.py        # Platt probability scaling fit on validation split
+│   ├── explain.py            # TreeSHAP explainer & global/local attributions
+│   ├── decision.py           # Cost-sensitive DecisionPolicy & risk bands
+│   ├── reason_codes.py       # Regulatory-compliant adverse/protective reason codes
+│   ├── predict.py            # Unified assess_applicant() pipeline
+│   ├── monitoring.py         # Population Stability Index (PSI) drift engine
+│   ├── counterfactual.py     # What-If simulator & deterministic counterfactual search
+│   ├── robustness.py         # Input robustness, sensitivity distributions & segment guards
+│   ├── ood.py                # Dual-layer quantile & Isolation Forest OOD detector
+│   └── fairness.py           # Phase 8 FairnessAuditEngine, sample guards & bootstrap CIs
+├── scripts/                  # Evaluation & Audit Execution Runners
+│   ├── evaluate_test_calibration.py
+│   ├── analyze_thresholds.py
+│   ├── analyze_errors.py
+│   ├── run_monitoring_demo.py
+│   ├── run_fairness_analysis.py # Multi-slice fairness & bias governance runner
+│   ├── run_phase8_fairness.py   # Dedicated Phase 8 fairness audit CLI
+│   └── run_robustness_evaluation.py
+├── reports/                  # Generated Governance Artifacts
+│   ├── phase1/               # Discrimination ROC/PR benchmarks
+│   ├── phase2a/              # Calibration curves & SHAP summaries
+│   ├── phase4/               # Test set calibration, thresholds, errors & drift
+│   ├── phase5/               # Audit ledger migrations & Model Card
+│   ├── phase7/               # Robustness metrics & ROBUSTNESS_REPORT.md
+│   └── phase8/               # fairness_metrics.json & FAIRNESS_REPORT.md
+├── docs/                     # Governance & Technical Documentation
+│   ├── PROJECT_STATE.md      # Comprehensive state audit & phase completion matrix
 │   ├── modeling_strategy.md  # Model selection rationale & architecture
 │   ├── calibration.md        # Platt scaling methodology & untouched test Brier scores
 │   ├── explainability.md     # TreeSHAP local/global explanation architecture
@@ -596,15 +597,14 @@ credit-risk-engine/
 │   ├── model_card.md         # Standardized Model Card adhering to MRM principles
 │   ├── robustness.md         # Robustness, sensitivity, guarded segments & OOD governance
 │   └── api.md                # Comprehensive REST API reference
-├── requirements.txt          # Core ML dependencies
 └── README.md                 # Project Overview & Architecture Guide
 ```
 
 ---
 
-## 17. Testing Suite
+## 18. Testing Suite
 
-The repository maintains a comprehensive automated test suite with **113 passing tests** (96 backend tests + 17 frontend contract & integration tests) covering every layer of the architecture:
+The repository maintains a comprehensive automated test suite with **128 passing tests** (111 backend tests + 17 frontend contract & integration tests) covering every layer of the architecture:
 
 ```bash
 # 1. Backend ML, Calibration, Fairness, Database, Counterfactual & Robustness Suite
@@ -625,6 +625,7 @@ tests/test_history_api.py (5 passed)
 tests/test_monitoring.py (8 passed)
 tests/test_phase4.py (5 passed)
 tests/test_phase6_api.py (7 passed)
+tests/test_phase8_fairness.py (15 passed)
 tests/test_predict.py (5 passed)
 tests/test_preprocessing.py (1 passed)
 tests/test_reason_codes.py (6 passed)
@@ -633,7 +634,7 @@ tests/test_train.py (2 passed)
 tests/test_validation.py (3 passed)
 tests/test_whatif.py (7 passed)
 
-======================== 96 passed, 6 warnings in 3.36s ========================
+======================= 111 passed, 6 warnings in 5.46s =======================
 ```
 
 ```bash
@@ -653,7 +654,7 @@ node --test frontend/tests/phase6_integration.test.js
 
 ---
 
-## 18. Disclaimers & Limitations
+## 19. Disclaimers & Limitations
 
 > [!WARNING]
 > 1. **Public Proxy Dataset:** The Home Credit Default Risk dataset is a public proxy for loan origination data and does not represent real bank, CIBIL, or proprietary lender customer records.
