@@ -585,10 +585,11 @@ credit-risk-engine/
 | **Phase 5: Governance & Persistence**| **COMPLETE** | PostgreSQL 16 audit ledger, SQLAlchemy 2.0 ORM, Alembic migrations, demographic fairness analysis across age cohorts under EEOC 80% rule, standardized Model Card, test suite expanded to 67 tests. |
 | **Phase 6: Counterfactual & What-If**| **COMPLETE** | What-if simulation pipeline, deterministic actionable counterfactual search, policy boundary visualizer, in-memory execution without DB audit pollution, non-causal scenario framing, benchmarked ~11-15ms warm search latency, test suite expanded to 85 tests. |
 | **Phase 7: Robustness & Reliability**| **COMPLETE** | Input boundary rejection testing, local prediction sensitivity distributions, decision boundary flip analysis, 8-profile edge-case benchmark suite, guarded segment analysis (N >= 100, E >= 10), dual-layer OOD anomaly safeguard (quantile envelopes + Isolation Forest), test suite expanded to 96 tests. |
+| **Phase 8: Fairness & Bias Governance**| **COMPLETE** | Production-grade multi-attribute fairness framework, held-out test evaluation (N=46,127), statistical sample/event guards (N>=100, E>=20), stratified 95% bootstrap CIs, calibration fidelity & ratio analysis, error-rate parity (FPR/FNR), EEOC 80% rule screening heuristic, observational contributing factor analysis, automated PASS/WARNING/INVESTIGATE triage, test suite expanded to 111 backend tests. |
 
 ### Operational State Breakdown:
-- **Fully Working:** ML training, evaluation, calibration, TreeSHAP attributions, non-causal reason codes, decision policy, unified inference, FastAPI backend, React dashboard, drift monitoring (PSI), PostgreSQL audit ledger, demographic fairness analysis, What-If simulation (`/assess/simulate`), Counterfactual search (`/assess/counterfactual`), input robustness validation, local prediction sensitivity analysis, edge-case benchmarking, guarded segment disparity evaluation, dual-layer OOD anomaly detection, 96 automated backend tests + 17 frontend tests (113 total passing tests).
-- **Partially Working:** Fairness analysis (protected variables excluded from features, evaluated on age cohorts; additional demographic attributes pending multi-source datasets).
+- **Fully Working:** ML training, evaluation, calibration, TreeSHAP attributions, non-causal reason codes, decision policy, unified inference, FastAPI backend, React dashboard, drift monitoring (PSI), PostgreSQL audit ledger, What-If simulation (`/assess/simulate`), Counterfactual search (`/assess/counterfactual`), input robustness validation, local prediction sensitivity analysis, edge-case benchmarking, guarded segment disparity evaluation, dual-layer OOD anomaly detection, production-grade multi-attribute demographic fairness & bias audit engine (`src/fairness.py`), 111 automated backend tests + 17 frontend tests (128 total passing tests).
+- **Partially Working:** None (all planned core engine modules 100% operational).
 - **Missing / Not Implemented:** MLflow tracking, dynamic champion/challenger traffic routing, asynchronous job queues.
 
 ---
@@ -724,9 +725,54 @@ credit-risk-engine/
    - Added `tests/test_robustness.py` (9 tests), expanding backend suite to **96/96 passing tests** (100% pass rate) and **113 total passing automated tests** across the project.
    - Authored `docs/robustness.md` covering architecture, findings, and underwriter guidelines.
 
+## 27. Phase 8 Implementation Summary: Fairness & Bias Governance Audit Engine (Complete)
+
+### Phase 8 Name
+**Phase 8: Fairness, Disparate Impact & Bias Governance Framework**
+
+### Completed Deliverables:
+1. **Production Pipeline Freeze Preserved**:
+   - The champion XGBoost model, Platt calibrator, and decision policy thresholds (`APPROVE <= 0.10`, `REVIEW <= 0.20`, `REJECT > 0.20`) remained 100% frozen.
+   - Demographic attributes (`DAYS_BIRTH`, `CODE_GENDER`, `NAME_FAMILY_STATUS`) remain strictly excluded from model feature inputs to prevent direct disparate treatment.
+
+2. **Multi-Attribute Demographic & Economic Slicing (`src/fairness.py`)**:
+   - Evaluated 8 authentic dimensions on the held-out test split ($N = 46,127$):
+     - **Age Cohort** (`DAYS_BIRTH`): `< 25`, `25-34`, `35-49` (Ref), `50-64`, `65+`
+     - **Gender** (`CODE_GENDER`): `F` (Ref, $N=30,429$), `M` ($N=15,698$)
+     - **Marital Status** (`NAME_FAMILY_STATUS`): `Married` (Ref), `Single / not married`, `Civil marriage`, `Separated`, `Widow`
+     - **Income Source / Pensioner Status** (`NAME_INCOME_TYPE`): `Working` (Ref), `Commercial associate`, `Pensioner`, `State servant`
+     - **Education Level** (`NAME_EDUCATION_TYPE`): `Higher education` (Ref), `Secondary / secondary special`, `Incomplete higher`, `Lower secondary`
+     - **Housing Tenure** (`NAME_HOUSING_TYPE`): `House / apartment` (Ref), `With parents`, `Municipal apartment`, `Rented apartment`, `Office apartment`
+     - **Regional Distress** (`REGION_RATING_CLIENT`): `Region Rating 1` (Ref), `Region Rating 2`, `Region Rating 3`
+     - **Intersectional Cohorts**: Age $\times$ Gender (e.g., `< 25 - M`, `< 25 - F`, `35-49 - F`)
+
+3. **Statistical Sample & Event Guards**:
+   - Strictly enforces $N \ge 100$ and $E \ge 20$ (events and non-events) sample guards to prevent noise-driven conclusions.
+   - Gated sparse cohorts: `Other / Special` income ($N=8$), `Academic degree` ($N=27$), `Co-op apartment` ($E < 20$), `65+ - M` ($E < 20$).
+
+4. **Multi-Metric Evaluation with 95% Stratified Bootstrap CIs**:
+   - **Discrimination Parity:** Subgroup ROC-AUC and PR-AUC.
+   - **Calibration Fidelity:** Group Brier scores, quantile-binned ECE, Calibration Gap ($\bar{p} - \bar{y}$), and Calibration Ratio ($\bar{p} / \bar{y}$).
+   - **Decision Disparities:** Approval, Review, and Rejection rates; Adverse Impact Ratio (AIR) under the EEOC 80% rule screening heuristic.
+   - **Error Rate Parity:** Non-defaulter false denial rate ($\text{FPR}_{\text{rejected}}$) and defaulter false approval rate ($\text{FNR}_{\text{approved}}$).
+
+5. **Observational Disparity Attribution (Non-Causal Potential Contributing Factors)**:
+   - Evaluated empirical base-rate differences, noting an observed association where lower approval rates in younger cohorts (`< 25`, AIR = 0.655) and high-debt renters reflect higher underlying historical delinquency rates ($\bar{y} \approx 11\text{--}12\%$ vs $8.07\%$ average) rather than model-attributed probability distortion ($\text{Calibration Ratio} \approx 0.98\text{--}1.00$).
+   - For cohorts where metrics met the screening benchmark, the observed metrics did not trigger the defined adverse-impact screening threshold for this cohort. AIR and 80% rule results serve as screening indicators for further review, not proof of unlawful discrimination or unfairness.
+   - TreeSHAP attributions and observational analyses identify potential contributing factors and model-attributed contributions; they do not establish causality, root causes, or algorithmic bias.
+   - Compared key covariate distributions as potential contributing factors: shorter employment tenures (`employment_years`), higher debt burdens (`credit_to_income`), and collateral asset ownership variations.
+
+6. **Deterministic Governance Triage Rubric**:
+   - Classified cohorts using project-defined monitoring thresholds: **13 `PASS`**, **3 `WARNING`**, **21 `INVESTIGATE`**, **4 `INSUFFICIENT_DATA`**.
+
+7. **Artifacts, Runner Scripts & Expanded Test Suite**:
+   - Automated test suite expanded to **111/111 passing tests** via `tests/test_phase8_fairness.py` (15 new tests covering guards, CIs, ECE, error parity, triage).
+   - Generated `reports/phase8/fairness_metrics.json` and `reports/phase8/FAIRNESS_REPORT.md`.
+   - Executable via `scripts/run_fairness_analysis.py --split test` and dedicated runner `scripts/run_phase8_fairness.py`.
+
 ---
 
-## 27. Future Roadmap
+## 28. Future Roadmap
 
 ### P0 — High Value / Core Priorities
 - Credit Scorecard representation (scaling calibrated PD to classic FICO-style 300–850 scores with Points to Double Odds).
@@ -742,28 +788,29 @@ credit-risk-engine/
 
 ---
 
-## 28. Interview Understanding
+## 29. Interview Understanding
 
 ### The 2-Minute Elevator Pitch
-> *"I built an explainable credit risk decision engine for retail loan origination using the Home Credit dataset. Rather than treating credit risk as a generic classification problem, my architecture strictly enforces the separation of concerns: Prediction is not Calibration, which is not Explanation, which is not Decision, which is not Persistence, which is not Counterfactual Simulation, which is not Distributional Anomaly Safeguards.*  
-> *I built a leakage-safe feature pipeline with domain ratios, trained an XGBoost model, and applied Platt scaling on validation log-odds to convert raw ranking scores into true probabilities of default, achieving a 67.2% reduction in Brier score on the untouched test set. I integrated TreeSHAP to generate mathematically exact attributions, translating them into regulatory-compliant, non-causal reason codes. A cost-sensitive decision policy categorizes loans into Low, Medium, and High risk tiers, routing borderline applicants to manual underwriting. To empower underwriters and applicants with scenario intelligence, I built an actionable what-if simulator and a deterministic counterfactual search engine running in ~11-15ms on warm cache without polluting audit records. To ensure production reliability, I engineered a Phase 7 robustness suite evaluating input boundaries, empirical prediction sensitivity distributions, decision boundary flips, 8 canonical edge-case stress benchmarks, guarded segment calibration ($N \ge 100, E \ge 10$), and a dual-layer out-of-distribution anomaly safeguard (quantile envelopes + Isolation Forest) achieving 1.35% test FPR and 100% outlier recall. The entire system is productized with FastAPI, React 19, PostgreSQL audit persistence with Alembic migrations, demographic fairness analysis under the EEOC 80% rule, and an automated test suite of 96 backend + 17 frontend tests (113 total passing tests)."*
+> *"I built an explainable credit risk decision engine for retail loan origination using the Home Credit dataset. Rather than treating credit risk as a generic classification problem, my architecture strictly enforces the separation of concerns: Prediction is not Calibration, which is not Explanation, which is not Decision, which is not Persistence, which is not Counterfactual Simulation, which is not Distributional Anomaly Safeguards, which is not Fairness Governance.*  
+> *I built a leakage-safe feature pipeline with domain ratios, trained an XGBoost model, and applied Platt scaling on validation log-odds to convert raw ranking scores into true probabilities of default, achieving a 67.2% reduction in Brier score on the untouched test set. I integrated TreeSHAP to generate mathematically exact attributions, translating them into regulatory-compliant, non-causal reason codes. A cost-sensitive decision policy categorizes loans into Low, Medium, and High risk tiers, routing borderline applicants to manual underwriting. To empower underwriters and applicants with scenario intelligence, I built an actionable what-if simulator and a deterministic counterfactual search engine running in ~11-15ms on warm cache without polluting audit records. To ensure production reliability, I engineered a Phase 7 robustness suite evaluating input boundaries, empirical prediction sensitivity distributions, decision boundary flips, 8 canonical edge-case stress benchmarks, guarded segment calibration ($N \ge 100, E \ge 10$), and a dual-layer out-of-distribution anomaly safeguard (quantile envelopes + Isolation Forest) achieving 1.35% test FPR and 100% outlier recall. In Phase 8, I engineered a production-grade fairness and bias audit engine evaluating model performance, calibration fidelity, decision distributions, and error-rate parity across 8 demographic and socioeconomic slices on 46,127 test applicants, with statistical sample/event guards ($N \ge 100, E \ge 20$), 95% stratified bootstrap confidence intervals, EEOC 80% rule screening heuristics, observational contributing factor analysis, and automated PASS/WARNING/INVESTIGATE triage. The entire system is productized with FastAPI, React 19, PostgreSQL audit persistence with Alembic migrations, and an automated test suite of 111 backend + 17 frontend tests (128 total passing tests)."*
 
-### 11 Critical Technical Decisions & Rationale
+### 12 Critical Technical Decisions & Rationale
 1. **Decision Policy Separated from SHAP:** SHAP explains model internals; lending decisions must be governed by calibrated default probability and auditable policy thresholds.
 2. **Platt Calibration on Validation Split:** Tree models with scale_pos_weight distort probabilities; calibration aligns outputs with empirical default rates without test-set leakage.
 3. **67.2% Test Brier Score Reduction:** Validated calibrator generalization on 46,127 untouched test rows without refitting.
 4. **Stratified 70/15/15 Splitting:** Ensured consistent 8.07% default representation across train, validation, and test partitions.
-5. **Non-Causal Phrasing Everywhere:** Avoided false causal claims; reason codes and counterfactuals describe statistical model attribution and "potential model-based scenario changes" with mandatory disclaimers.
+5. **Non-Causal Phrasing Everywhere:** Avoided false causal claims; reason codes, counterfactuals, and disparity findings describe statistical model attribution and "potential contributing factors" with mandatory disclaimers.
 6. **In-Memory What-If & Counterfactual Isolation:** Simulation requests never create PostgreSQL audit records; audit ledgers are reserved strictly for binding `/assess` decisions.
 7. **Vectorized Batched Candidate Inference:** Evaluates counterfactual candidate grids in unified matrix batches through the full feature pipeline in ~11–15ms.
 8. **Normalized Relative Distance Metric ($D$):** Normalizes changes across disparate scales (e.g. $10,000 credit change vs 2-year employment shift) to ensure minimal real-world burden.
-9. **Exclusion of Protected Demographics from Actionable Search:** Protected attributes (age, gender, family status) are strictly immutable; only borrower- and loan-level terms can be varied.
+9. **Exclusion of Protected Demographics from Features & Actionable Search:** Sensitive attributes (age, gender, family status) are strictly excluded from model inputs and are immutable in scenario planning.
 10. **Dual-Layer OOD Anomaly Safeguard Fitted Strictly on Training Data:** Combines non-parametric quantile envelopes and Isolation Forest anomaly scoring to protect against extreme outliers (100% recall) with a low 1.35% in-distribution false-positive rate, acting as an advisory underwriter guard without fabricating PDs.
-11. **Comprehensive Test Suite (96 Tests):** 100% passing test coverage across database, API, ML inference, calibration, SHAP, fairness, what-if simulation, counterfactual search, input boundaries, sensitivity, and OOD detection.
+11. **Empirical Fairness Discovery with Statistical Guards ($N \ge 100, E \ge 20$):** Suppresses noisy point estimates in small cohorts, uses 95% stratified bootstrap CIs, and evaluates the EEOC 80% rule as an exploratory screening heuristic rather than legal proof of non-compliance.
+12. **Comprehensive Test Suite (111 Backend Tests):** 100% passing test coverage across database, API, ML inference, calibration, SHAP, fairness, what-if simulation, counterfactual search, input boundaries, sensitivity, and OOD detection.
 
 ---
 
-## 29. Resume Claims
+## 30. Resume Claims
 
 The following bullet points are empirically verified and ready for professional use:
 
@@ -774,15 +821,15 @@ The following bullet points are empirically verified and ready for professional 
 - *Engineered a deterministic counterfactual search engine and what-if simulation pipeline evaluating actionable applicant scenarios under a normalized distance metric in ~11–15ms on warm cache, enforcing non-causal disclaimers and database audit isolation.*
 - *Constructed a Dual-Layer Out-of-Distribution (OOD) anomaly safeguard combining empirical quantile envelopes and multivariate Isolation Forests, achieving **1.35% test false-positive rate** and **100% synthetic outlier recall** as an advisory underwriting safeguard.*
 - *Evaluated local prediction sensitivity distributions (median $\Delta$PD: 0.00000, P95 $\Delta$PD: 0.00714) and quantified decision boundary flips (2.78% near 10% cutoff, 4.17% near 20% cutoff) to verify model stability.*
-- *Executed guarded subgroup segment analysis ($N \ge 100, E \ge 10$) across income, contract, employment, housing, and leverage dimensions on 46,127 test rows, enforcing diagnostic suppression of sparse sub-populations.*
+- *Engineered a production-grade fairness and bias audit engine (`src/fairness.py`) evaluating discrimination parity, probability calibration, decision distributions, and error-rate parity across 8 demographic and socioeconomic dimensions on 46,127 held-out test applications.*
+- *Enforced statistical sample ($N \ge 100$) and default event ($E \ge 20$) guardrails with 95% stratified bootstrap confidence intervals, evaluating the EEOC 80% rule as an exploratory screening heuristic and diagnosing observational contributing factors (tenure and debt-burden shifts).*
 - *Productized an asynchronous FastAPI REST service and interactive React 19 dashboard featuring authentic presets, dynamic policy boundary gauges, and interactive scenario simulators.*
 - *Engineered an immutable PostgreSQL audit ledger managed via Alembic and Docker Compose, recording applicant snapshots, decision outcomes, and model versioning with 503 fail-safe enforcement.*
-- *Conducted demographic fairness and disparate impact evaluation across age cohorts under the EEOC 80% rule, documenting empirical selection ratios and governance protocols in a standardized Model Card.*
-- *Authored a comprehensive test suite of 96 automated unit and integration tests (113 total with frontend) covering preprocessing, calibration, SHAP, policy rules, database persistence, history APIs, demographic fairness, counterfactual intelligence, input boundaries, and OOD detection.*
+- *Authored a comprehensive test suite of **111 automated unit and integration tests** (128 total with frontend) covering preprocessing, calibration, SHAP, policy rules, database persistence, history APIs, demographic fairness, counterfactual intelligence, input boundaries, and OOD detection.*
 
 ---
 
-## 30. Exact Current State Summary
+## 31. Exact Current State Summary
 
 ## CURRENT STATE SNAPSHOT
 
@@ -794,20 +841,21 @@ The following bullet points are empirically verified and ready for professional 
 - **SHAP:** TreeSHAP (`shap.TreeExplainer`) generating exact local attributions and non-causal reason codes.
 - **Risk Policy:** 3-Tier Policy (`illustrative_policy_v1`): `PD < 0.10` $\to$ APPROVE (5.39% default rate); `0.10 <= PD < 0.20` $\to$ MANUAL_REVIEW (13.45% default rate); `PD >= 0.20` $\to$ REJECT (25.63% default rate).
 - **Scenario Intelligence:** What-If Simulator and Deterministic Counterfactual Search (`src/counterfactual.py`) with batched inference (~11–15ms warm), normalized relative distance ranking, in-memory execution, and strict non-causal disclaimers.
-- **Fairness:** Implemented in `src/fairness.py` & `scripts/run_fairness_analysis.py`; evaluated on age cohorts (<25, 25-34, 35-49, 50-64, 65+); documented in `reports/phase5/fairness_analysis.md`.
-- **Governance:** Comprehensive Model Card published in `docs/model_card.md` covering MRM principles; Robustness governance report published in `reports/phase7/ROBUSTNESS_REPORT.md` and `docs/robustness.md`.
+- **Fairness & Bias Governance:** Production-grade `FairnessAuditEngine` (`src/fairness.py`, `scripts/run_fairness_analysis.py`, `scripts/run_phase8_fairness.py`); evaluated across 8 dimensions (Age, Gender, Marital Status, Income/Pensioner, Education, Housing, Region Distress, Intersectional); documented in `reports/phase8/FAIRNESS_REPORT.md` and `reports/phase8/fairness_metrics.json`.
+- **Governance:** Comprehensive Model Card published in `docs/model_card.md` covering MRM principles; Robustness report in `reports/phase7/ROBUSTNESS_REPORT.md` and `docs/robustness.md`; Fairness audit report in `reports/phase8/FAIRNESS_REPORT.md`.
 - **Robustness & OOD:** Input boundary validation (23/23 passed), local prediction sensitivity analysis (median $\Delta$PD = 0.00000), 8-profile edge-case benchmark suite (100% valid), guarded segment disparity analysis ($N \ge 100, E \ge 10$), and dual-layer OOD anomaly detection (`models/ood_detector.joblib`, 1.35% test FPR, 100% outlier recall).
 - **Backend:** FastAPI 0.115+ (`GET /health`, `GET /presets`, `POST /assess`, `GET /history`, `GET /history/{id}`, `POST /assess/batch`, `POST /assess/simulate`, `POST /assess/counterfactual`) with Pydantic v2 validation and optional `enable_ood` advisory assessment.
 - **Frontend:** React 19 + Vite 8 interactive single-page application with authentic applicant presets, TreeSHAP charts, Audit History Ledger, Policy Boundary Visualizer, What-If Simulator, and Counterfactual Panel.
 - **Database:** PostgreSQL 16 Alpine via Docker Compose (host port 5433) with persistent volume; SQLAlchemy 2.0 ORM; Alembic migration tracking.
 - **Monitoring:** Implemented in `src/monitoring.py` via Population Stability Index (PSI); baseline validation vs test PSI: `0.0002` (stable); stressed batch PSI: `0.5904`.
-- **Test Suite:** **96/96 automated backend tests + 17 frontend contract tests passing** (100% pass rate, 113 total passing tests).
-- **Current Phase:** **Phase 7 COMPLETE**.
+- **Test Suite:** **111/111 automated backend tests + 17 frontend contract tests passing** (100% pass rate, 128 total passing tests).
+- **Current Phase:** **Phase 8 COMPLETE**.
 
 ---
 
-## 31. Source of Truth
+## 32. Source of Truth
 
-> **This document describes the repository as it exists at the time of generation (Phase 7 Complete, September 2026). When future changes are made, this document should be updated.**
+> **This document describes the repository as it exists at the time of generation (Phase 8 Complete, September 2026). When future changes are made, this document should be updated.**
+
 
 
