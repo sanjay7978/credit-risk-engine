@@ -47,6 +47,7 @@ class DecisionEngineArtifacts:
     model_version: str = DEFAULT_MODEL_VERSION
     bundle_id: str | None = None
     bundle_hash: str | None = None
+    bundle_model_version: str | None = None
     calibration_version: str = "platt_v1.0.0"
     feature_pipeline_version: str = "features_v1.0.0"
     policy_version: str = "illustrative_policy_v1"
@@ -93,9 +94,10 @@ def load_engine_artifacts(artifacts_dir: str = "models") -> DecisionEngineArtifa
                 model=bundle.model,
                 feature_columns=bundle.feature_columns,
                 calibrator=bundle.calibrator,
-                model_version=m_ver,
+                model_version=DEFAULT_MODEL_VERSION,
                 bundle_id=bundle.bundle_id,
                 bundle_hash=bundle.bundle_hash,
+                bundle_model_version=m_ver,
                 calibration_version=c_ver,
                 feature_pipeline_version=f_ver,
                 policy_version=p_ver,
@@ -221,6 +223,7 @@ def assess_applicant(
         },
         "bundle_id": getattr(artifacts, "bundle_id", None),
         "bundle_hash": getattr(artifacts, "bundle_hash", None),
+        "bundle_model_version": getattr(artifacts, "bundle_model_version", None),
         "calibration_version": getattr(artifacts, "calibration_version", "platt_v1.0.0"),
         "feature_pipeline_version": getattr(artifacts, "feature_pipeline_version", "features_v1.0.0"),
     }
