@@ -45,6 +45,11 @@ class DecisionEngineArtifacts:
     feature_columns: list[str]
     calibrator: object
     model_version: str = DEFAULT_MODEL_VERSION
+    bundle_id: str | None = None
+    bundle_hash: str | None = None
+    calibration_version: str = "platt_v1.0.0"
+    feature_pipeline_version: str = "features_v1.0.0"
+    policy_version: str = "illustrative_policy_v1"
 
 
 def _ensure_unpickling_compatibility() -> None:
@@ -58,11 +63,45 @@ def _ensure_unpickling_compatibility() -> None:
             setattr(main_module, "CalibratedCreditRiskPredictor", src.calibration.CalibratedCreditRiskPredictor)
 
 
-@lru_cache(maxsize=2)
+@lru_cache(maxsize=4)
 def load_engine_artifacts(artifacts_dir: str = "models") -> DecisionEngineArtifacts:
-    """Load and cache Phase 1 candidate model, preprocessor, and Phase 2A calibrator."""
+    """Load and cache Phase 1 candidate model, preprocessor, and Phase 2A calibrator.
+
+    Prefers verified Phase 9 ModelBundle when available in artifacts_dir or models/bundles/champion-v1.0.0.
+    """
     root = Path(artifacts_dir)
     _ensure_unpickling_compatibility()
+
+    # Check for verified ModelBundle
+    target_bundle_path = None
+    if (root / "bundle_manifest.json").exists():
+        target_bundle_path = root
+    elif (root / "bundles" / "champion-v1.0.0" / "bundle_manifest.json").exists():
+        target_bundle_path = root / "bundles" / "champion-v1.0.0"
+
+    if target_bundle_path is not None:
+        try:
+            from src.mlops.bundle import ModelBundle
+            bundle = ModelBundle.load(target_bundle_path)
+            vm = bundle.manifest.get("version_metadata", {})
+            m_ver = bundle.manifest.get("model_version") or vm.get("model_version", DEFAULT_MODEL_VERSION)
+            c_ver = bundle.manifest.get("calibration_version") or vm.get("calibration_version", "platt_v1.0.0")
+            f_ver = bundle.manifest.get("feature_pipeline_version") or vm.get("feature_pipeline_version", "features_v1.0.0")
+            p_ver = bundle.manifest.get("policy_version") or vm.get("policy_version", "illustrative_policy_v1")
+            return DecisionEngineArtifacts(
+                preprocessor=bundle.preprocessor,
+                model=bundle.model,
+                feature_columns=bundle.feature_columns,
+                calibrator=bundle.calibrator,
+                model_version=m_ver,
+                bundle_id=bundle.bundle_id,
+                bundle_hash=bundle.bundle_hash,
+                calibration_version=c_ver,
+                feature_pipeline_version=f_ver,
+                policy_version=p_ver,
+            )
+        except Exception:
+            pass  # Fallback to direct file loading if bundle loading fails
 
     preprocessor = joblib.load(root / "candidate" / "xgboost_preprocessor.joblib")
     model = joblib.load(root / "candidate" / "xgboost_model.joblib")
@@ -76,6 +115,8 @@ def load_engine_artifacts(artifacts_dir: str = "models") -> DecisionEngineArtifa
         feature_columns=feature_columns,
         calibrator=calibrator,
         model_version=DEFAULT_MODEL_VERSION,
+        bundle_id="champion-v1.0.0",
+        bundle_hash=None,
     )
 
 
@@ -178,6 +219,10 @@ def assess_applicant(
             "policy_version": decision_result["policy_version"],
             "thresholds": decision_result["thresholds"],
         },
+        "bundle_id": getattr(artifacts, "bundle_id", None),
+        "bundle_hash": getattr(artifacts, "bundle_hash", None),
+        "calibration_version": getattr(artifacts, "calibration_version", "platt_v1.0.0"),
+        "feature_pipeline_version": getattr(artifacts, "feature_pipeline_version", "features_v1.0.0"),
     }
 
     if enable_ood:

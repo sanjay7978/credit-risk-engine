@@ -1,12 +1,13 @@
-"""SQLAlchemy models for PostgreSQL audit persistence."""
+"""SQLAlchemy models for PostgreSQL audit persistence and MLOps model registry."""
 
 from __future__ import annotations
 
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Column, DateTime, Float, Integer, String
+from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Index, Integer, String, text
 from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import relationship
 from sqlalchemy.types import JSON
 
 from backend.database import Base
@@ -45,6 +46,18 @@ class AssessmentAudit(Base):
     feature_pipeline_version = Column(String(50), nullable=False)
     policy_version = Column(String(50), nullable=False)
 
+    # Phase 9 additions: Bundle provenance
+    bundle_id = Column(String(100), nullable=True, index=True)
+    bundle_hash = Column(String(64), nullable=True)
+
+    # Relationship to outcome
+    outcome = relationship(
+        "LoanOutcome",
+        back_populates="assessment",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
+
     def to_dict(self) -> dict:
         """Serialize audit record for API response."""
         return {
@@ -61,4 +74,156 @@ class AssessmentAudit(Base):
             "calibration_version": self.calibration_version,
             "feature_pipeline_version": self.feature_pipeline_version,
             "policy_version": self.policy_version,
+            "bundle_id": self.bundle_id,
+            "bundle_hash": self.bundle_hash,
+        }
+
+
+class ModelRegistry(Base):
+    """Authoritative system of record for model packages and champion/candidate state."""
+
+    __tablename__ = "model_registry"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    bundle_id = Column(String(100), unique=True, nullable=False, index=True)
+    bundle_path = Column(String(500), nullable=False)
+    bundle_hash = Column(String(64), nullable=False)
+    status = Column(String(30), nullable=False, index=True, default="candidate")
+    is_active_champion = Column(Boolean, nullable=False, default=False)
+
+    # Decoupled 4-dimension version metadata
+    model_version = Column(String(50), nullable=False)
+    calibration_version = Column(String(50), nullable=False)
+    feature_pipeline_version = Column(String(50), nullable=False)
+    policy_version = Column(String(50), nullable=False)
+
+    # Timestamps & governance
+    registered_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+    promoted_at = Column(DateTime(timezone=True), nullable=True)
+    archived_at = Column(DateTime(timezone=True), nullable=True)
+    registered_by = Column(String(100), nullable=False, default="system")
+    promotion_reason = Column(String(500), nullable=True)
+    rollback_reason = Column(String(500), nullable=True)
+
+    manifest_metadata = Column(JsonType, nullable=False)
+    gate_evaluation_results = Column(JsonType, nullable=True)
+
+    # Relationships
+    lifecycle_events = relationship(
+        "ModelLifecycleEvent",
+        back_populates="model",
+        cascade="all, delete-orphan",
+        order_by="ModelLifecycleEvent.timestamp.desc()",
+    )
+
+    __table_args__ = (
+        Index(
+            "uq_active_champion",
+            "is_active_champion",
+            unique=True,
+            postgresql_where=(text("is_active_champion = true")),
+            sqlite_where=(text("is_active_champion = 1")),
+        ),
+    )
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "bundle_id": self.bundle_id,
+            "bundle_path": self.bundle_path,
+            "bundle_hash": self.bundle_hash,
+            "status": self.status,
+            "is_active_champion": self.is_active_champion,
+            "model_version": self.model_version,
+            "calibration_version": self.calibration_version,
+            "feature_pipeline_version": self.feature_pipeline_version,
+            "policy_version": self.policy_version,
+            "registered_at": self.registered_at.isoformat() if self.registered_at else None,
+            "promoted_at": self.promoted_at.isoformat() if self.promoted_at else None,
+            "archived_at": self.archived_at.isoformat() if self.archived_at else None,
+            "registered_by": self.registered_by,
+            "promotion_reason": self.promotion_reason,
+            "rollback_reason": self.rollback_reason,
+            "manifest_metadata": self.manifest_metadata,
+            "gate_evaluation_results": self.gate_evaluation_results,
+        }
+
+
+class ModelLifecycleEvent(Base):
+    """Immutable audit trail for all model lifecycle status changes."""
+
+    __tablename__ = "model_lifecycle_events"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    bundle_id = Column(
+        String(100),
+        ForeignKey("model_registry.bundle_id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    event_type = Column(String(50), nullable=False, index=True)
+    timestamp = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        index=True,
+        default=lambda: datetime.now(timezone.utc),
+    )
+    actor = Column(String(100), nullable=False, default="system")
+    details = Column(JsonType, nullable=True)
+
+    model = relationship("ModelRegistry", back_populates="lifecycle_events")
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "bundle_id": self.bundle_id,
+            "event_type": self.event_type,
+            "timestamp": self.timestamp.isoformat() if self.timestamp else None,
+            "actor": self.actor,
+            "details": self.details,
+        }
+
+
+class LoanOutcome(Base):
+    """Realized loan performance events for mature credit cohorts."""
+
+    __tablename__ = "loan_outcomes"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    assessment_id = Column(
+        String(36),
+        ForeignKey("assessment_audit.assessment_id", ondelete="CASCADE"),
+        unique=True,
+        nullable=False,
+        index=True,
+    )
+    recorded_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        default=lambda: datetime.now(timezone.utc),
+    )
+    maturity_months = Column(Integer, nullable=False)
+    performance_status = Column(String(50), nullable=False)
+    days_past_due = Column(Integer, nullable=False, default=0)
+    realized_default = Column(Integer, nullable=True)
+    loss_given_default = Column(Float, nullable=True)
+    metadata_info = Column(JsonType, nullable=True)
+
+    assessment = relationship("AssessmentAudit", back_populates="outcome")
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "assessment_id": self.assessment_id,
+            "recorded_at": self.recorded_at.isoformat() if self.recorded_at else None,
+            "maturity_months": self.maturity_months,
+            "performance_status": self.performance_status,
+            "days_past_due": self.days_past_due,
+            "realized_default": self.realized_default,
+            "loss_given_default": self.loss_given_default,
+            "metadata_info": self.metadata_info,
         }
