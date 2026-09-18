@@ -8,14 +8,14 @@
   <img src="https://img.shields.io/badge/React-19-61DAFB?logo=react" alt="React" />
   <img src="https://img.shields.io/badge/XGBoost-3.4%2B-eb5424" alt="XGBoost" />
   <img src="https://img.shields.io/badge/SHAP-TreeSHAP-ff69b4" alt="SHAP" />
-  <img src="https://img.shields.io/badge/tests-128%2F128%20passing-brightgreen" alt="Tests" />
+  <img src="https://img.shields.io/badge/tests-145%2F145%20passing-brightgreen" alt="Tests" />
   <img src="https://img.shields.io/badge/license-MIT-lightgrey" alt="License" />
 </p>
 
 An end-to-end, production-grade AI/ML system for estimating **Probability of Default (PD)** at loan origination, calibrating risk probabilities, explaining individual predictions with TreeSHAP, converting risk estimates into transparent lending decisions, logging immutable application audits to PostgreSQL, simulating candidate scenarios, searching actionable counterfactuals, safeguarding against out-of-distribution anomalies, and evaluating multi-attribute fairness and bias across borrower cohorts.
 
 > [!NOTE]
-> **Project Status:** **Phases 1 through 8 Complete**  
+> **Project Status:** **Phases 1 through 9 Complete**  
 > **Backend:** FastAPI REST service with automated schema validation, audit persistence, history APIs, batch processing, What-If simulation, Counterfactual search, and advisory OOD detection  
 > **Database:** PostgreSQL 16 Alpine containerized via Docker Compose with SQLAlchemy 2.0 ORM and Alembic migrations  
 > **Frontend:** React + Vite interactive dashboard with authentic presets, Audit Ledger, Policy Boundary Visualizer, What-If Simulator, and Counterfactual Panel  
@@ -653,6 +653,67 @@ node --test frontend/tests/phase6_integration.test.js
 ```
 
 ---
+
+
+---
+
+## 18. Phase 9: Production MLOps & Model Lifecycle Management
+
+Phase 9 operationalizes the decision engine with an enterprise-grade, dependency-minimal MLOps framework (no MLflow, Airflow, or Kubernetes overhead):
+
+### Key Components
+
+1. **Self-Contained Model Packaging (`src/mlops/bundle.py`)**:
+   - Packaged champion at `models/bundles/champion-v1.0.0/` containing model, preprocessor, calibrator, OOD detector, and `bundle_manifest.json`.
+   - **Non-Circular SHA-256 Hashing**: Prevents hash circularity by hashing artifacts first, computing the canonical manifest hash without the hash key, and injecting the digest into the final manifest.
+   - **Tamper Detection**: Single-bit corruption of model weights or manifest attributes raises an immediate `ModelIntegrityError`.
+
+2. **Decoupled 4-Dimension Version Provenance**:
+   - Tracks 4 distinct version dimensions: `model_version` (`v1.0.0`), `calibration_version` (`platt_v1.0.0`), `feature_pipeline_version` (`features_v1.0.0`), and `policy_version` (`illustrative_policy_v1`).
+
+3. **PostgreSQL Model Registry State Machine (`backend/models.py`, `src/mlops/registry.py`)**:
+   - `model_registry` and `model_lifecycle_events` tables managed via Alembic.
+   - Enforces a **single active champion invariant** via PostgreSQL partial unique index.
+   - Provides **zero-downtime rollback** to restore prior verified champions.
+
+4. **5-Dimensional Promotion Quality Gates (`src/mlops/gates.py`)**:
+   - **Data / Schema Gate**: 23 numerical boundaries validated with 0 failures.
+   - **Discrimination Performance Gate**: Full test ROC-AUC = 0.6813 (>= 0.6800), PR-AUC = 0.1607 (>= 0.1550).
+   - **Calibration Quality Gate**: Test Brier = 0.0716 (<= 0.0730), Ratio = 0.9932 (in [0.90, 1.10]), ECE = 0.0037 (<= 0.0060).
+   - **Robustness & Reliability Gate**: 8 deterministic edge cases pass without crash, segment concentration ratio = 1.1997 (< 1.35).
+   - **Fairness & Bias Screening Gate**: Adverse Impact Ratio (AIR) screening under EEOC 80% rule with statistical sample size guards.
+
+5. **Delayed Outcome Tracking & Realized Drift (`src/mlops/outcomes.py`)**:
+   - **Explicit Repayment Mapping**: 90+ DPD / charge-off -> Y=1; paid off / settled -> Y=0; active <90 DPD -> censored / pending.
+   - **Realized Calibration Drift**: Computes empirical Brier score, ROC-AUC, and calibration ratio on mature cohorts with qualified alert tiers (`CRITICAL`, `WARNING`, `INFO`).
+
+6. **Operational Probes & API Traceability (`backend/main.py`)**:
+   - `/liveness`: Verifies FastAPI process is alive (`{"status": "alive"}`).
+   - `/readiness`: Verifies database connection and champion bundle cryptographic integrity.
+   - `/health`: Backward-compatible alias (`{"status": "ok"}`).
+   - `/assess`: Persists `bundle_id` and `bundle_hash` into `AssessmentAudit` for 100% decision traceability.
+
+### Operator CLI Commands
+
+```bash
+# Evaluate quality gates on candidate model bundle
+python scripts/promote_model.py evaluate --bundle-path models/bundles/champion-v1.0.0
+
+# Promote candidate bundle to active champion
+python scripts/promote_model.py promote --bundle-path models/bundles/champion-v1.0.0 --reason "Phase 9 champion signoff"
+
+# Emergency rollback to previous champion
+python scripts/promote_model.py rollback --reason "Automated performance guard trigger"
+
+# Check active champion status and lifecycle history
+python scripts/promote_model.py status
+
+# Record mature loan repayment outcome
+python scripts/record_loan_outcomes.py record --assessment-id <UUID> --status paid_off --maturity 12
+
+# Evaluate realized calibration and performance drift
+python scripts/record_loan_outcomes.py evaluate --min-samples 30
+```
 
 ## 19. Disclaimers & Limitations
 
