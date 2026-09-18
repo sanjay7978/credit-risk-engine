@@ -288,10 +288,21 @@ class PromotionQualityGateEngine:
     ) -> dict[str, Any]:
         """Execute all 5 promotion quality gates and produce unified audit payload."""
         if test_df is None:
-            # Load default test split
-            from src.train import make_splits
-            full_df = pd.read_csv("data/raw/application_train.csv")
-            _, _, test_df = make_splits(full_df, random_seed=42)
+            # Prefer frozen benchmark dataset for reproducible quality gate promotion
+            benchmark_path = Path("data/evaluation/test_benchmark.csv.gz")
+            raw_path = Path("data/raw/application_train.csv")
+            if benchmark_path.exists():
+                logger.info(f"Loading frozen promotion benchmark from {benchmark_path}")
+                test_df = pd.read_csv(benchmark_path)
+            elif raw_path.exists():
+                logger.info(f"Benchmark not found; generating test split from local raw data {raw_path}")
+                from src.train import make_splits
+                full_df = pd.read_csv(raw_path)
+                _, _, test_df = make_splits(full_df, random_seed=42)
+            else:
+                raise FileNotFoundError(
+                    f"Neither promotion benchmark '{benchmark_path}' nor raw dataset '{raw_path}' found."
+                )
 
         if sample_record is None and len(test_df) > 0:
             sample_record = test_df.iloc[0].to_dict()

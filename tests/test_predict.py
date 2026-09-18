@@ -1,5 +1,6 @@
 """End-to-end integration tests for Phase 2B assess_applicant interface (Criterion 16)."""
 
+from pathlib import Path
 import pandas as pd
 import pytest
 
@@ -10,6 +11,9 @@ from src.predict import CreditRiskPredictor, assess_applicant
 @pytest.fixture
 def sample_applicant_row() -> pd.DataFrame:
     """Load a real applicant row from the dataset."""
+    benchmark_path = Path("data/evaluation/test_benchmark.csv.gz")
+    if benchmark_path.exists():
+        return pd.read_csv(benchmark_path, nrows=1)
     return pd.read_csv("data/raw/application_train.csv", nrows=1)
 
 
