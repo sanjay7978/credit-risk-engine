@@ -58,6 +58,13 @@ class AssessmentAudit(Base):
         cascade="all, delete-orphan",
     )
 
+    @property
+    def bundle_model_version(self) -> str | None:
+        """Extract semantic model version from bundle identifier if present (e.g. champion-v1.0.0 -> v1.0.0)."""
+        if self.bundle_id and "-v" in self.bundle_id:
+            return "v" + self.bundle_id.split("-v", 1)[1]
+        return None
+
     def to_dict(self) -> dict:
         """Serialize audit record for API response."""
         return {
@@ -76,6 +83,7 @@ class AssessmentAudit(Base):
             "policy_version": self.policy_version,
             "bundle_id": self.bundle_id,
             "bundle_hash": self.bundle_hash,
+            "bundle_model_version": self.bundle_model_version,
         }
 
 

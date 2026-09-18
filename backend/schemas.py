@@ -126,6 +126,7 @@ class AssessmentResponse(BaseModel):
     policy: PolicyInfo
     bundle_id: str | None = Field(default=None, description="Active champion bundle identifier")
     bundle_hash: str | None = Field(default=None, description="SHA-256 integrity hash of active champion bundle")
+    bundle_model_version: str | None = Field(default=None, description="MLOps semantic model version from active champion bundle")
 
 
 class AssessmentHistoryItem(BaseModel):
@@ -140,6 +141,7 @@ class AssessmentHistoryItem(BaseModel):
     model_version: str
     policy_version: str
     bundle_id: str | None = None
+    bundle_model_version: str | None = None
 
 
 class AssessmentHistoryResponse(BaseModel):
@@ -169,6 +171,7 @@ class AssessmentDetailResponse(BaseModel):
     policy_version: str
     bundle_id: str | None = None
     bundle_hash: str | None = None
+    bundle_model_version: str | None = None
 
 
 class BatchAssessmentRequest(BaseModel):
