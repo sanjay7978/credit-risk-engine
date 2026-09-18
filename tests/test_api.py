@@ -18,7 +18,11 @@ def real_applicant_payload() -> dict:
         presets = json.loads(preset_file.read_text())
         return presets["medium_risk"]
     import pandas as pd
-    df = pd.read_csv("data/raw/application_train.csv", nrows=1)
+    benchmark_path = Path("data/evaluation/test_benchmark.csv.gz")
+    if benchmark_path.exists():
+        df = pd.read_csv(benchmark_path, nrows=1)
+    else:
+        df = pd.read_csv("data/raw/application_train.csv", nrows=1)
     return df.iloc[0].to_dict()
 
 

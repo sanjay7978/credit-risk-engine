@@ -16,6 +16,7 @@ from typing import Any
 class DatasetConfig:
     """Dataset file location and identification."""
 
+    benchmark_data_path: str = "data/evaluation/test_benchmark.csv.gz"
     raw_data_path: str = "data/raw/application_train.csv"
     target_column: str = "TARGET"
     id_column: str = "SK_ID_CURR"

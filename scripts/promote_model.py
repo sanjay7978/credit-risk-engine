@@ -74,10 +74,19 @@ def main() -> None:
             test_df = None
             if args.sample_size:
                 print(f"Using test sample of {args.sample_size} rows...")
-                df = pd.read_csv("data/raw/application_train.csv", nrows=args.sample_size * 2)
-                from src.train import make_splits
-                _, _, test_df = make_splits(df, random_seed=42)
-                test_df = test_df.iloc[:args.sample_size]
+                benchmark_path = Path("data/evaluation/test_benchmark.csv.gz")
+                raw_path = Path("data/raw/application_train.csv")
+                if benchmark_path.exists():
+                    test_df = pd.read_csv(benchmark_path, nrows=args.sample_size)
+                elif raw_path.exists():
+                    df = pd.read_csv(raw_path, nrows=args.sample_size * 2)
+                    from src.train import make_splits
+                    _, _, test_df = make_splits(df, random_seed=42)
+                    test_df = test_df.iloc[:args.sample_size]
+                else:
+                    raise FileNotFoundError(
+                        f"Neither promotion benchmark '{benchmark_path}' nor raw dataset '{raw_path}' found."
+                    )
 
             gate_results = engine.evaluate_all_gates(bundle, test_df=test_df)
             print(json.dumps(gate_results, indent=2))
