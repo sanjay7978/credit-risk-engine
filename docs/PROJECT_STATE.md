@@ -586,6 +586,7 @@ credit-risk-engine/
 | **Phase 6: Counterfactual & What-If**| **COMPLETE** | What-if simulation pipeline, deterministic actionable counterfactual search, policy boundary visualizer, in-memory execution without DB audit pollution, non-causal scenario framing, benchmarked ~11-15ms warm search latency, test suite expanded to 85 tests. |
 | **Phase 7: Robustness & Reliability**| **COMPLETE** | Input boundary rejection testing, local prediction sensitivity distributions, decision boundary flip analysis, 8-profile edge-case benchmark suite, guarded segment analysis (N >= 100, E >= 10), dual-layer OOD anomaly safeguard (quantile envelopes + Isolation Forest), test suite expanded to 96 tests. |
 | **Phase 8: Fairness & Bias Governance**| **COMPLETE** | Production-grade multi-attribute fairness framework, held-out test evaluation (N=46,127), statistical sample/event guards (N>=100, E>=20), stratified 95% bootstrap CIs, calibration fidelity & ratio analysis, error-rate parity (FPR/FNR), EEOC 80% rule screening heuristic, observational contributing factor analysis, automated PASS/WARNING/INVESTIGATE triage, test suite expanded to 111 backend tests. |
+| **Phase 9: Production MLOps & Model Lifecycle** | **COMPLETE** | Non-circular SHA-256 model bundling, 4-dimension version provenance, PostgreSQL model registry with single-champion invariant, zero-downtime rollback, 5-gate quality engine, delayed outcome tracking (90+ DPD override), realized calibration drift monitoring, /liveness and /readiness operational probes, GitHub Actions CI workflow, test suite expanded to 133 tests. |
 
 ### Operational State Breakdown:
 - **Fully Working:** ML training, evaluation, calibration, TreeSHAP attributions, non-causal reason codes, decision policy, unified inference, FastAPI backend, React dashboard, drift monitoring (PSI), PostgreSQL audit ledger, What-If simulation (`/assess/simulate`), Counterfactual search (`/assess/counterfactual`), input robustness validation, local prediction sensitivity analysis, edge-case benchmarking, guarded segment disparity evaluation, dual-layer OOD anomaly detection, production-grade multi-attribute demographic fairness & bias audit engine (`src/fairness.py`), 111 automated backend tests + 17 frontend tests (128 total passing tests).
@@ -772,7 +773,50 @@ credit-risk-engine/
 
 ---
 
-## 28. Future Roadmap
+## 28. Phase 9 Implementation Summary: Production MLOps & Model Lifecycle (Complete)
+
+### Phase 9 Name
+**Production MLOps, Model Packaging, Lifecycle Governance & Realized Drift Monitoring**
+
+### Completed Deliverables:
+1. **Model Packaging & Non-Circular SHA-256 Hashing (`src/mlops/bundle.py`)**:
+   - Packaged production champion into `models/bundles/champion-v1.0.0/` containing model, preprocessor, calibrator, OOD detector, and `bundle_manifest.json`.
+   - Built a two-tier non-circular manifest hashing algorithm eliminating hash circularity: artifact hashes -> canonical manifest without hash -> SHA-256 digest -> stored in final manifest.
+   - Built tamper detection raising `ModelIntegrityError` upon any single-bit modification of model weights or manifest metadata.
+   - Implemented `dry_run_self_test()` verifying end-to-end execution on synthetic applicant profiles.
+
+2. **Decoupled 4-Dimension Version Provenance (`src/mlops/config.py`)**:
+   - Separated model semantic versioning (`model_version = v1.0.0`), calibration versioning (`calibration_version = platt_v1.0.0`), feature pipeline versioning (`feature_pipeline_version = features_v1.0.0`), and policy versioning (`policy_version = illustrative_policy_v1`).
+
+3. **PostgreSQL Model Registry & State Machine (`backend/models.py`, `src/mlops/registry.py`, `alembic/`)**:
+   - Implemented `model_registry` and `model_lifecycle_events` tables with Alembic migration `e8a1d2c3b4a5_phase9_mlops_tables.py`.
+   - Enforced single-active-champion constraint via database partial unique index and atomic two-phase application demotion.
+   - Built emergency rollback mechanism (`manager.rollback_champion()`) restoring prior verified champion with zero downtime.
+
+4. **Production Promotion Quality Gates Engine (`src/mlops/gates.py`)**:
+   - Gate 1: Data/Schema (23 numerical boundaries validated, 0 failures).
+   - Gate 2: Discrimination Performance (Test ROC-AUC = 0.6813 >= 0.6800, PR-AUC = 0.1607 >= 0.1550).
+   - Gate 3: Calibration Quality (Test Brier = 0.0716 <= 0.0730, Ratio = 0.9932 in [0.90, 1.10], ECE = 0.0037 <= 0.0060).
+   - Gate 4: Robustness & Reliability (8/8 deterministic edge cases pass without crashing, segment CR = 1.1997 < 1.35).
+   - Gate 5: Fairness & Bias Screening (AIR screening heuristic under EEOC 80% rule with sample size guards).
+
+5. **Delayed Outcome Tracking & Realized Drift (`src/mlops/outcomes.py`, `scripts/record_loan_outcomes.py`)**:
+   - Established explicit repayment mapping chain: 90+ DPD / charge-off -> Y=1, paid off / settled -> Y=0, active <90 DPD -> censored / pending.
+   - Implemented realized Brier score, ROC-AUC, and calibration ratio monitoring on mature cohorts with qualified alert tiers (CRITICAL, WARNING, INFO).
+
+6. **Operational Probes & API Traceability (`backend/main.py`)**:
+   - Added `/liveness` (process alive) and `/readiness` (database alive + champion bundle verified).
+   - Preserved `/health` as 100% backward-compatible alias.
+   - Updated `/assess` and `AssessmentAudit` to persist `bundle_id` and `bundle_hash` for complete audit traceability.
+   - Added `/mlops/champion`, `/mlops/models`, `/mlops/promote`, `/mlops/rollback`, `/mlops/outcomes`.
+
+7. **Automated CI Workflow & Comprehensive Test Suite (`.github/workflows/ci.yml`, `tests/test_phase9_mlops.py`)**:
+   - GitHub Actions CI workflow executing migrations, bundle verification, gate evaluation, and backend/frontend tests.
+   - 17/17 Phase 9 tests passing cleanly.
+
+---
+
+## 29. Future Roadmap
 
 ### P0 — High Value / Core Priorities
 - Credit Scorecard representation (scaling calibrated PD to classic FICO-style 300–850 scores with Points to Double Odds).
@@ -849,13 +893,13 @@ The following bullet points are empirically verified and ready for professional 
 - **Database:** PostgreSQL 16 Alpine via Docker Compose (host port 5433) with persistent volume; SQLAlchemy 2.0 ORM; Alembic migration tracking.
 - **Monitoring:** Implemented in `src/monitoring.py` via Population Stability Index (PSI); baseline validation vs test PSI: `0.0002` (stable); stressed batch PSI: `0.5904`.
 - **Test Suite:** **111/111 automated backend tests + 17 frontend contract tests passing** (100% pass rate, 128 total passing tests).
-- **Current Phase:** **Phase 8 COMPLETE**.
+- **Current Phase:** **Phase 9 COMPLETE**.
 
 ---
 
 ## 32. Source of Truth
 
-> **This document describes the repository as it exists at the time of generation (Phase 8 Complete, September 2026). When future changes are made, this document should be updated.**
+> **This document describes the repository as it exists at the time of generation (Phase 9 Complete, September 2026). When future changes are made, this document should be updated.**
 
 
 
