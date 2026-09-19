@@ -124,6 +124,9 @@ class AssessmentResponse(BaseModel):
     decision: str
     reason_codes: list[ReasonCodeItem]
     policy: PolicyInfo
+    bundle_id: str | None = Field(default=None, description="Active champion bundle identifier")
+    bundle_hash: str | None = Field(default=None, description="SHA-256 integrity hash of active champion bundle")
+    bundle_model_version: str | None = Field(default=None, description="MLOps semantic model version from active champion bundle")
 
 
 class AssessmentHistoryItem(BaseModel):
@@ -137,6 +140,8 @@ class AssessmentHistoryItem(BaseModel):
     decision: str
     model_version: str
     policy_version: str
+    bundle_id: str | None = None
+    bundle_model_version: str | None = None
 
 
 class AssessmentHistoryResponse(BaseModel):
@@ -164,6 +169,9 @@ class AssessmentDetailResponse(BaseModel):
     calibration_version: str
     feature_pipeline_version: str
     policy_version: str
+    bundle_id: str | None = None
+    bundle_hash: str | None = None
+    bundle_model_version: str | None = None
 
 
 class BatchAssessmentRequest(BaseModel):
@@ -262,3 +270,25 @@ class CounterfactualResponse(BaseModel):
     policy: PolicyInfo
     disclaimer: str
 
+
+
+# Phase 9 MLOps Schemas
+class PromoteCandidateRequest(BaseModel):
+    bundle_id: str
+    reason: str
+    actor: str = "system"
+
+
+class RollbackCandidateRequest(BaseModel):
+    target_bundle_id: str | None = None
+    reason: str
+    actor: str = "system"
+
+
+class LoanOutcomeCreateRequest(BaseModel):
+    assessment_id: str
+    maturity_months: int
+    performance_status: str
+    days_past_due: int = 0
+    loss_given_default: float | None = None
+    metadata_info: dict[str, Any] | None = None

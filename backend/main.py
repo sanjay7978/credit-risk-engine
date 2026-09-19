@@ -8,14 +8,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from fastapi import Depends, FastAPI, HTTPException, Query, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import desc, func, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
-from backend.database import get_db
-from backend.models import AssessmentAudit
+from backend.database import check_database_health, get_db
+from backend.models import AssessmentAudit, LoanOutcome, ModelLifecycleEvent, ModelRegistry
 from backend.schemas import (
     ApplicantRequest,
     AssessmentDetailResponse,
@@ -26,8 +26,18 @@ from backend.schemas import (
     BatchAssessmentResponse,
     CounterfactualRequest,
     CounterfactualResponse,
+    LoanOutcomeCreateRequest,
+    PromoteCandidateRequest,
+    RollbackCandidateRequest,
     SimulationRequest,
     SimulationResponse,
+)
+from src.mlops.bundle import ModelBundle, ModelIntegrityError
+from src.mlops.registry import (
+    InvalidStateTransitionError,
+    ModelNotFoundError,
+    ModelRegistryManager,
+    resolve_active_champion_bundle,
 )
 from src.counterfactual import find_counterfactual, simulate_scenario
 from src.predict import assess_applicant
@@ -57,10 +67,52 @@ app.add_middleware(
 PRESETS_PATH = Path(__file__).parent / "presets.json"
 
 
+@app.get("/liveness", status_code=status.HTTP_200_OK)
+def liveness_check() -> dict[str, str]:
+    """Liveness probe: verifies the API process is alive and responsive."""
+    return {"status": "alive"}
+
+
 @app.get("/health", status_code=status.HTTP_200_OK)
 def health_check() -> dict[str, str]:
-    """Liveness health check endpoint."""
+    """Liveness health check endpoint (backward-compatible alias)."""
     return {"status": "ok"}
+
+
+@app.get("/readiness", status_code=status.HTTP_200_OK)
+def readiness_check(response: Response, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Readiness probe: verifies database connection and champion model bundle integrity."""
+    db_ok = check_database_health()
+    bundle_ok = False
+    bundle_info: dict[str, Any] = {}
+
+    try:
+        champion_bundle = resolve_active_champion_bundle(db=db)
+        bundle_ok = True
+        bundle_info = {
+            "bundle_id": champion_bundle.bundle_id,
+            "bundle_hash": champion_bundle.bundle_hash,
+            "model_version": champion_bundle.manifest.get("model_version", "unknown"),
+            "policy_version": champion_bundle.manifest.get("policy_version", "unknown"),
+        }
+    except Exception as exc:
+        bundle_info = {"error": str(exc)}
+
+    if not db_ok or not bundle_ok:
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        return {
+            "status": "unready",
+            "database": "connected" if db_ok else "disconnected",
+            "champion_bundle": "healthy" if bundle_ok else "unhealthy",
+            "details": bundle_info,
+        }
+
+    return {
+        "status": "ready",
+        "database": "connected",
+        "champion_bundle": "healthy",
+        "details": bundle_info,
+    }
 
 
 @app.get("/presets", status_code=status.HTTP_200_OK)
@@ -133,6 +185,8 @@ def assess(
             calibration_version=str(result.get("calibration_version", "platt_scaling_validation_v1")),
             feature_pipeline_version=str(result.get("feature_pipeline_version", "phase1_features_v1")),
             policy_version=str(policy_version),
+            bundle_id=result.get("bundle_id"),
+            bundle_hash=result.get("bundle_hash"),
         )
         db.add(audit_record)
         db.commit()
@@ -189,6 +243,7 @@ def get_history(
                 decision=rec.decision,
                 model_version=rec.model_version,
                 policy_version=rec.policy_version,
+                bundle_id=rec.bundle_id,
             )
             for rec in records
         ]
@@ -276,6 +331,8 @@ def assess_batch(
             calibration_version=str(result.get("calibration_version", "platt_scaling_validation_v1")),
             feature_pipeline_version=str(result.get("feature_pipeline_version", "phase1_features_v1")),
             policy_version=str(policy_version),
+            bundle_id=result.get("bundle_id"),
+            bundle_hash=result.get("bundle_hash"),
         )
         db.add(audit_record)
         result["assessment_id"] = assessment_id
@@ -370,6 +427,99 @@ def counterfactual(request: CounterfactualRequest) -> dict[str, Any]:
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"An error occurred during counterfactual search: {exc}",
         ) from exc
+
+
+
+
+# Phase 9: Model Lifecycle & MLOps Endpoints
+@app.get("/mlops/champion", status_code=status.HTTP_200_OK, summary="Get current active champion model metadata")
+def get_mlops_champion(db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Retrieve metadata, gate evaluation results, and version provenance for the active champion."""
+    manager = ModelRegistryManager(db=db)
+    champ = manager.get_champion()
+    if not champ:
+        # Filesystem fallback
+        try:
+            bundle = resolve_active_champion_bundle(db=db)
+            return {
+                "status": "champion_active_unregistered_db",
+                "bundle_id": bundle.bundle_id,
+                "bundle_hash": bundle.bundle_hash,
+                "manifest": bundle.manifest,
+            }
+        except Exception as exc:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No active champion found.") from exc
+    return champ.to_dict()
+
+
+@app.get("/mlops/models", status_code=status.HTTP_200_OK, summary="List registered models across all lifecycle states")
+def list_mlops_models(
+    model_status: str | None = Query(default=None, alias="status", description="Filter by status"),
+    db: Session = Depends(get_db),
+) -> list[dict[str, Any]]:
+    """List all registered model packages and their lifecycle statuses."""
+    manager = ModelRegistryManager(db=db)
+    models = manager.list_models(status=model_status)
+    return [m.to_dict() for m in models]
+
+
+@app.post("/mlops/promote", status_code=status.HTTP_200_OK, summary="Promote candidate to active champion")
+def promote_candidate(request: PromoteCandidateRequest, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Promote a candidate model to champion, automatically demoting the previous champion."""
+    manager = ModelRegistryManager(db=db)
+    try:
+        promoted = manager.promote_to_champion(
+            bundle_id=request.bundle_id,
+            reason=request.reason,
+            actor=request.actor,
+        )
+        return {"status": "success", "promoted": promoted.to_dict()}
+    except ModelNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except ModelIntegrityError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)) from exc
+
+
+@app.post("/mlops/rollback", status_code=status.HTTP_200_OK, summary="Rollback champion to target or previous model")
+def rollback_champion(request: RollbackCandidateRequest, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Execute model rollback to restore previously verified champion."""
+    manager = ModelRegistryManager(db=db)
+    try:
+        rolled_back = manager.rollback_champion(
+            target_bundle_id=request.target_bundle_id,
+            reason=request.reason,
+            actor=request.actor,
+        )
+        return {"status": "success", "restored_champion": rolled_back.to_dict()}
+    except ModelNotFoundError as exc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+    except InvalidStateTransitionError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)) from exc
+
+
+@app.post("/mlops/outcomes", status_code=status.HTTP_201_CREATED, summary="Record realized loan outcome")
+def record_outcome(request: LoanOutcomeCreateRequest, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Record mature loan performance outcome for ground truth drift monitoring."""
+    from src.mlops.outcomes import record_loan_outcome
+    try:
+        outcome = record_loan_outcome(
+            db=db,
+            assessment_id=request.assessment_id,
+            maturity_months=request.maturity_months,
+            performance_status=request.performance_status,
+            days_past_due=request.days_past_due,
+            loss_given_default=request.loss_given_default,
+            metadata_info=request.metadata_info,
+        )
+        return {"status": "success", "outcome": outcome.to_dict()}
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)) from exc
 
 
 if __name__ == "__main__":
