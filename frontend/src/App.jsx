@@ -17,91 +17,11 @@ import {
   formatCurrency,
 } from './phase6Helpers';
 import * as api from './api/client';
-
-function PolicyBoundaryBar({ currentPd, simulatedPd = null, cfPd = null }) {
-  const MAX_DISPLAY_PD = 0.40;
-  const currentPct = Math.min(98, Math.max(2, (currentPd / MAX_DISPLAY_PD) * 100));
-  const simPct = simulatedPd !== null ? Math.min(98, Math.max(2, (simulatedPd / MAX_DISPLAY_PD) * 100)) : null;
-  const cfPct = cfPd !== null ? Math.min(98, Math.max(2, (cfPd / MAX_DISPLAY_PD) * 100)) : null;
-
-  return (
-    <div className="policy-boundary-wrapper" id="policy-boundary-visualizer">
-      <div className="boundary-header">
-        <span className="boundary-title">Decision Policy Calibration & Risk Boundaries</span>
-        <span className="boundary-subtitle">Approve &lt; 10% | Review 10%–20% | Reject &gt; 20%</span>
-      </div>
-
-      <div className="boundary-track-container">
-        <div className="boundary-track">
-          <div className="boundary-segment seg-approve" style={{ width: '25%' }}>
-            <span className="segment-label">APPROVE</span>
-          </div>
-          <div className="boundary-segment seg-review" style={{ width: '25%' }}>
-            <span className="segment-label">MANUAL REVIEW</span>
-          </div>
-          <div className="boundary-segment seg-reject" style={{ width: '50%' }}>
-            <span className="segment-label">REJECT</span>
-          </div>
-
-          {/* Current Calibrated PD Pin */}
-          <div
-            className="pd-pin pin-current"
-            style={{ left: `${currentPct}%` }}
-            id="pin-current-pd"
-            title={`Current Calibrated PD: ${(currentPd * 100).toFixed(2)}%`}
-          >
-            <div className="pin-badge">Current {(currentPd * 100).toFixed(1)}%</div>
-            <div className="pin-line" />
-            <div className="pin-dot" />
-          </div>
-
-          {/* Simulated PD Pin (if active) */}
-          {simPct !== null && (
-            <div
-              className={`pd-pin pin-simulated ${simulatedPd <= currentPd ? 'improved' : 'worsened'}`}
-              style={{ left: `${simPct}%` }}
-              id="pin-simulated-pd"
-              title={`Simulated Calibrated PD: ${(simulatedPd * 100).toFixed(2)}%`}
-            >
-              <div className="pin-badge">Simulated {(simulatedPd * 100).toFixed(1)}%</div>
-              <div className="pin-line" />
-              <div className="pin-dot" />
-            </div>
-          )}
-
-          {/* Counterfactual Scenario Pin (if active and no sim active) */}
-          {cfPct !== null && simPct === null && (
-            <div
-              className="pd-pin pin-counterfactual"
-              style={{ left: `${cfPct}%` }}
-              id="pin-counterfactual-pd"
-              title={`Target Scenario PD: ${(cfPd * 100).toFixed(2)}%`}
-            >
-              <div className="pin-badge">Scenario {(cfPd * 100).toFixed(1)}%</div>
-              <div className="pin-line" />
-              <div className="pin-dot" />
-            </div>
-          )}
-        </div>
-      </div>
-
-      <div className="boundary-legend">
-        <div className="legend-item">
-          <span className="legend-swatch swatch-approve" />
-          <span>&lt; 10% Auto-Approve</span>
-        </div>
-        <div className="legend-item">
-          <span className="legend-swatch swatch-review" />
-          <span>10% – 20% Underwriter Review</span>
-        </div>
-        <div className="legend-item">
-          <span className="legend-swatch swatch-reject" />
-          <span>&gt; 20% Adverse Policy Decision</span>
-        </div>
-      </div>
-    </div>
-  );
-}
+import PolicyBoundaryBar from './components/PolicyBoundaryBar';
+import DecisionBanner from './components/DecisionBanner';
+import MetricBoxes from './components/MetricBoxes';
+import ReasonCodeList from './components/ReasonCodeList';
+import HistoryRow from './components/HistoryRow';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState('assess'); // 'assess' | 'history'
@@ -1048,15 +968,14 @@ export default function App() {
                 <>
                   <div className="card" id="results-card">
                     {/* Decision Callout Banner */}
-                    <div className={`decision-banner ${assessment.decision}`} id="decision-banner">
-                      <div>
-                        <div className="decision-label">Lending Decision</div>
-                        <div className="decision-val" id="decision-val">{assessment.decision.replace('_', ' ')}</div>
-                      </div>
-                      <div className={`risk-badge ${assessment.risk_category}`} id="risk-category-badge">
-                        {assessment.risk_category} Risk
-                      </div>
-                    </div>
+                    <DecisionBanner
+                      decision={assessment.decision}
+                      riskCategory={assessment.risk_category}
+                      label="Lending Decision"
+                      id="decision-banner"
+                      valueId="decision-val"
+                      badgeId="risk-category-badge"
+                    />
 
                     {/* Audit Record Identifier */}
                     {assessment.assessment_id && (
@@ -1067,20 +986,12 @@ export default function App() {
                     )}
 
                     {/* Numerical Metrics */}
-                    <div className="metrics-row">
-                      <div className="metric-box">
-                        <div className="metric-box-title">Calibrated PD</div>
-                        <div className="metric-box-val" id="calibrated-pd">
-                          {(assessment.pd * 100).toFixed(2)}%
-                        </div>
-                      </div>
-                      <div className="metric-box">
-                        <div className="metric-box-title">Raw Model Score</div>
-                        <div className="metric-box-val" id="raw-probability">
-                          {(assessment.raw_probability * 100).toFixed(2)}%
-                        </div>
-                      </div>
-                    </div>
+                    <MetricBoxes
+                      pd={assessment.pd}
+                      rawProbability={assessment.raw_probability}
+                      pdId="calibrated-pd"
+                      rawId="raw-probability"
+                    />
 
                     {/* Decision Policy Boundary Visualizer */}
                     <PolicyBoundaryBar
@@ -1095,21 +1006,7 @@ export default function App() {
                         <span>Model Attribution Drivers</span>
                         <span className="reasons-sub">TreeSHAP Explanations</span>
                       </div>
-                      <div className="reasons-list" id="reason-codes-list">
-                        {assessment.reason_codes.map((code, idx) => (
-                          <div className="reason-item" key={idx}>
-                            <div className={`reason-indicator ${code.direction}`}>
-                              {code.direction === 'increases_risk' ? '+' : '−'}
-                            </div>
-                            <div>
-                              <div className="reason-text">{code.reason}</div>
-                              <div className="reason-feature">
-                                Feature: {code.feature} (SHAP: {code.shap_value > 0 ? `+${code.shap_value.toFixed(4)}` : code.shap_value.toFixed(4)})
-                              </div>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
+                      <ReasonCodeList codes={assessment.reason_codes} id="reason-codes-list" />
                     </div>
 
                     {/* Policy & Governance Metadata */}
@@ -1657,37 +1554,12 @@ export default function App() {
                 </thead>
                 <tbody>
                   {historyItems.map((item) => (
-                    <tr key={item.assessment_id}>
-                      <td className="col-id">
-                        <code>{item.assessment_id.slice(0, 8)}...</code>
-                      </td>
-                      <td className="col-date">
-                        {item.created_at ? new Date(item.created_at).toLocaleString() : 'N/A'}
-                      </td>
-                      <td className="col-pd">
-                        {(item.calibrated_pd * 100).toFixed(2)}%
-                      </td>
-                      <td>
-                        <span className={`badge-pill risk-${item.risk_category.toLowerCase()}`}>
-                          {item.risk_category}
-                        </span>
-                      </td>
-                      <td>
-                        <span className={`badge-pill dec-${item.decision.toLowerCase()}`}>
-                          {item.decision.replace('_', ' ')}
-                        </span>
-                      </td>
-                      <td>
-                        <button
-                          type="button"
-                          className="btn-inspect"
-                          onClick={() => handleInspect(item.assessment_id)}
-                          disabled={detailLoading}
-                        >
-                          Inspect Record
-                        </button>
-                      </td>
-                    </tr>
+                    <HistoryRow
+                      key={item.assessment_id}
+                      item={item}
+                      onInspect={handleInspect}
+                      disabled={detailLoading}
+                    />
                   ))}
                 </tbody>
               </table>
@@ -1716,48 +1588,25 @@ export default function App() {
 
             <div className="modal-body">
               {/* Summary Bar */}
-              <div className={`decision-banner ${selectedRecord.decision}`}>
-                <div>
-                  <div className="decision-label">Recorded Decision</div>
-                  <div className="decision-val">{selectedRecord.decision.replace('_', ' ')}</div>
-                </div>
-                <div className={`risk-badge ${selectedRecord.risk_category}`}>
-                  {selectedRecord.risk_category} Risk
-                </div>
-              </div>
+              <DecisionBanner
+                decision={selectedRecord.decision}
+                riskCategory={selectedRecord.risk_category}
+                label="Recorded Decision"
+              />
 
               {/* Metrics */}
-              <div className="metrics-row" style={{ marginTop: '16px' }}>
-                <div className="metric-box">
-                  <div className="metric-box-title">Calibrated PD</div>
-                  <div className="metric-box-val">{(selectedRecord.calibrated_pd * 100).toFixed(2)}%</div>
-                </div>
-                <div className="metric-box">
-                  <div className="metric-box-title">Raw Model Score</div>
-                  <div className="metric-box-val">{(selectedRecord.raw_probability * 100).toFixed(2)}%</div>
-                </div>
-              </div>
+              <MetricBoxes
+                pd={selectedRecord.calibrated_pd}
+                rawProbability={selectedRecord.raw_probability}
+                style={{ marginTop: '16px' }}
+              />
 
               {/* TreeSHAP Reason Codes */}
               <div className="reasons-section">
                 <div className="reasons-title">
                   <span>Persisted TreeSHAP Reason Codes</span>
                 </div>
-                <div className="reasons-list">
-                  {selectedRecord.reason_codes && selectedRecord.reason_codes.map((code, idx) => (
-                    <div className="reason-item" key={idx}>
-                      <div className={`reason-indicator ${code.direction}`}>
-                        {code.direction === 'increases_risk' ? '+' : '−'}
-                      </div>
-                      <div>
-                        <div className="reason-text">{code.reason}</div>
-                        <div className="reason-feature">
-                          Feature: {code.feature} (SHAP: {code.shap_value > 0 ? `+${code.shap_value.toFixed(4)}` : code.shap_value.toFixed(4)})
-                        </div>
-                      </div>
-                    </div>
-                  ))}
-                </div>
+                <ReasonCodeList codes={selectedRecord.reason_codes} />
               </div>
 
               {/* Snapshot of Applicant Data */}
