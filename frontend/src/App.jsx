@@ -10,15 +10,13 @@ import {
   validateWhatIfInputs,
   buildSimulatePayload,
   buildCounterfactualPayload,
-  parseApiError,
   extractCounterfactualModifications,
   getSliderBounds,
   calculateDerivedRatios,
   validateStep,
   formatCurrency,
 } from './phase6Helpers';
-
-const API_BASE_URL = 'http://localhost:8000';
+import * as api from './api/client';
 
 function PolicyBoundaryBar({ currentPd, simulatedPd = null, cfPd = null }) {
   const MAX_DISPLAY_PD = 0.40;
@@ -206,18 +204,7 @@ export default function App() {
         goodsPrice: whatIfGoodsPrice,
       });
 
-      const response = await fetch(`${API_BASE_URL}/assess/simulate`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-
-      if (!response.ok) {
-        const errData = await response.json().catch(() => ({}));
-        throw new Error(parseApiError(response.status, errData));
-      }
-
-      const data = await response.json();
+      const data = await api.simulate(payload);
       setSimResult(data);
     } catch (err) {
       setSimError(err.message || 'Simulation error');
@@ -245,18 +232,7 @@ export default function App() {
     setCfError(null);
     try {
       const payload = buildCounterfactualPayload(formData, cfTarget);
-      const response = await fetch(`${API_BASE_URL}/assess/counterfactual`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-
-      if (!response.ok) {
-        const errData = await response.json().catch(() => ({}));
-        throw new Error(parseApiError(response.status, errData));
-      }
-
-      const data = await response.json();
+      const data = await api.counterfactual(payload);
       setCfResult(data);
     } catch (err) {
       setCfError(err.message || 'Counterfactual search error');
@@ -278,18 +254,7 @@ export default function App() {
 
     setSimLoading(true);
     setSimError(null);
-    fetch(`${API_BASE_URL}/assess/simulate`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ applicant: formData, modifications }),
-    })
-      .then(async (res) => {
-        if (!res.ok) {
-          const errData = await res.json().catch(() => ({}));
-          throw new Error(parseApiError(res.status, errData));
-        }
-        return res.json();
-      })
+    api.simulate({ applicant: formData, modifications })
       .then((data) => setSimResult(data))
       .catch((err) => setSimError(err.message || 'Simulation error'))
       .finally(() => setSimLoading(false));
@@ -298,15 +263,7 @@ export default function App() {
   const fetchHistory = async (decisionFilter = '') => {
     setHistoryLoading(true);
     try {
-      let url = `${API_BASE_URL}/history?limit=30`;
-      if (decisionFilter) {
-        url += `&decision=${encodeURIComponent(decisionFilter)}`;
-      }
-      const response = await fetch(url);
-      if (!response.ok) {
-        throw new Error(`Failed to load history (${response.status})`);
-      }
-      const data = await response.json();
+      const data = await api.getHistory({ decision: decisionFilter, limit: 30 });
       setHistoryItems(data.items || []);
       setHistoryTotal(data.total_count || 0);
     } catch (err) {
@@ -325,11 +282,7 @@ export default function App() {
   const handleInspect = async (assessmentId) => {
     setDetailLoading(true);
     try {
-      const response = await fetch(`${API_BASE_URL}/history/${assessmentId}`);
-      if (!response.ok) {
-        throw new Error(`Failed to fetch detail for ${assessmentId}`);
-      }
-      const data = await response.json();
+      const data = await api.getAssessment(assessmentId);
       setSelectedRecord(data);
     } catch (err) {
       alert(`Could not load audit details: ${err.message}`);
@@ -459,18 +412,7 @@ export default function App() {
     setError(null);
 
     try {
-      const response = await fetch(`${API_BASE_URL}/assess`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(formData),
-      });
-
-      if (!response.ok) {
-        const errData = await response.json().catch(() => ({}));
-        throw new Error(parseApiError(response.status, errData));
-      }
-
-      const data = await response.json();
+      const data = await api.assess(formData);
       setAssessment(data);
     } catch (err) {
       setError(err.message || 'Failed to connect to decision engine backend');
