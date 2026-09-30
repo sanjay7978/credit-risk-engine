@@ -2,7 +2,6 @@ import React, { useState, useEffect } from 'react';
 import { DEFAULT_PRESETS } from './presets';
 import {
   SENTINEL_DAYS_EMPLOYED,
-  isPensionerOrUnemployed,
   daysEmployedToYears,
   yearsToDaysEmployed,
   daysPhoneToYears,
