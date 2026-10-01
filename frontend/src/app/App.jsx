@@ -27,7 +27,7 @@ function useRouteAnnouncements() {
     const match = TITLES.find(([pattern]) => pattern.test(pathname));
     document.title = `${match ? match[1] : 'Not found'} · Credit Risk Workbench`;
     document.getElementById('main')?.focus({ preventScroll: true });
-    window.scrollTo(0, 0);
+    window.scrollTo({ top: 0, behavior: 'instant' });
   }, [pathname]);
 }
 

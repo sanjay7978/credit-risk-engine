@@ -1,10 +1,11 @@
-import { Link, Outlet } from 'react-router-dom';
+import { Link, Outlet, useLocation } from 'react-router-dom';
 
 import SegmentedControl from '../design/components/SegmentedControl';
 import { useThemePreference } from '../design/hooks/useThemePreference';
 import EngineStatus from './EngineStatus';
 import Mark from './Mark';
 import { THEME_OPTIONS } from './theme';
+import { onSectionLinkClick, scrollToTop } from '../lib/scroll';
 
 const SECTIONS = [
   ['#workflow', 'Workflow'],
@@ -15,17 +16,24 @@ const SECTIONS = [
 /** Layout for the public landing page: slim frosted top bar, content, footer. */
 export default function PublicLayout() {
   const [theme, setTheme] = useThemePreference();
+  const { pathname } = useLocation();
+  // Already on the landing page: the logo scrolls back to the top instead of a no-op navigation.
+  const onBrandClick = (event) => {
+    if (pathname !== '/' || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
+    event.preventDefault();
+    scrollToTop();
+  };
   return (
     <div className="public">
       <a className="app-skip" href="#main">Skip to content</a>
       <header className="public-bar">
         <div className="public-bar__inner">
-          <Link to="/" className="app-brand public-bar__brand">
+          <Link to="/" className="app-brand public-bar__brand" onClick={onBrandClick} aria-label="Credit Risk Workbench, back to top">
             <Mark />
             <span className="app-brand__name">Credit Risk Workbench</span>
           </Link>
           <nav className="public-bar__nav" aria-label="Page sections">
-            {SECTIONS.map(([href, label]) => <a key={href} href={href}>{label}</a>)}
+            {SECTIONS.map(([href, label]) => <a key={href} href={href} onClick={onSectionLinkClick}>{label}</a>)}
           </nav>
           <div className="public-bar__actions">
             <EngineStatus />

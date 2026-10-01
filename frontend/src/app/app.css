@@ -790,7 +790,7 @@ a:hover { text-decoration-color: currentColor; }
 }
 .case-bar__link:hover { background: var(--ds-surface-3); color: var(--ds-text-1); }
 .case-bar__link.is-active { color: var(--ds-text-1); }
-.case-bar__link.is-active::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 0; height: 2px; border-radius: 2px; background: var(--ds-text-1); }
+.case-bar__link::after { content: ''; position: absolute; left: 10px; right: 10px; bottom: 0; height: 2px; border-radius: 2px; background: var(--ds-text-1); }
 
 @media (max-width: 960px) {
   .case-bar { display: none; }
@@ -802,4 +802,84 @@ a:hover { text-decoration-color: currentColor; }
 .ds-table td.ds-num.muted-cell { white-space: nowrap; }
 @media (max-width: 1024px) {
   .hide-md { display: none; }
+}
+
+/* ============================================================ Hover & motion polish
+   Short, subtle transitions. Duration tokens drop to 0 under prefers-reduced-motion, so
+   these become instant state changes for users who ask for less motion. */
+
+/* Landing top-bar links: underline grows from the center. */
+.public-bar__nav a { position: relative; }
+.public-bar__nav a::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 2px;
+  height: 1.5px;
+  border-radius: 2px;
+  background: currentColor;
+  transform: scaleX(0);
+  transition: transform var(--ds-duration-slow) var(--ds-ease-out);
+}
+.public-bar__nav a:hover::after,
+.public-bar__nav a:focus-visible::after { transform: scaleX(1); }
+
+/* Logo: gentle mark lift on hover. */
+.app-brand .app-mark { transition: transform var(--ds-duration-slow) var(--ds-ease-out); }
+.app-brand:hover .app-mark { transform: translateY(-1px) scale(1.04); }
+.app-mark rect { transition: transform var(--ds-duration-slow) var(--ds-ease-out); transform-origin: bottom; transform-box: fill-box; }
+.app-brand:hover .app-mark rect:nth-child(1) { transform: scaleY(1.12); }
+.app-brand:hover .app-mark rect:nth-child(2) { transform: scaleY(1.06); transition-delay: 40ms; }
+
+/* Sidebar nav: icon nudges toward the label. */
+.app-nav__link .ds-icon { transition: transform var(--ds-duration-base) var(--ds-ease-out); }
+.app-nav__link:hover .ds-icon { transform: translateX(2px); }
+
+/* Workflow steps: tint, index darkens, arrow slides. */
+.workflow__step { transition: background-color var(--ds-duration-base) var(--ds-ease-out); }
+.workflow__step:hover { background: var(--ds-surface-2); }
+.workflow__index { transition: color var(--ds-duration-base) var(--ds-ease-out); }
+.workflow__step:hover .workflow__index { color: var(--ds-text-1); }
+.workflow__link { display: inline-block; text-decoration: none; transition: color var(--ds-duration-fast) var(--ds-ease-out); }
+.workflow__link::after { display: inline-block; transition: transform var(--ds-duration-base) var(--ds-ease-out); }
+.workflow__link:hover { color: var(--ds-text-1); text-decoration: underline; text-underline-offset: 3px; }
+.workflow__step:hover .workflow__link::after { transform: translateX(3px); }
+
+/* Limits: soft tint on hover. */
+.limits__item { transition: background-color var(--ds-duration-base) var(--ds-ease-out); }
+.limits__item:hover { background: var(--ds-surface-2); }
+
+/* Capability panels and the hero preview: slightly deeper shadow on hover. */
+.capability__panel,
+.landing-preview__frame { transition: box-shadow var(--ds-duration-slow) var(--ds-ease-out), transform 300ms var(--ds-ease-out); }
+.capability__panel:hover { box-shadow: var(--ds-shadow-3), inset 0 1px 0 var(--ds-highlight); }
+
+/* Overview action cards: icon tile inverts, title arrow appears. */
+.action-card__icon { transition: background-color var(--ds-duration-base) var(--ds-ease-out), color var(--ds-duration-base) var(--ds-ease-out), transform var(--ds-duration-base) var(--ds-ease-out); }
+.action-card:hover .action-card__icon { background: var(--ds-text-1); color: var(--ds-surface-1); transform: scale(1.04); }
+.action-card__title::after { content: ' →'; display: inline-block; opacity: 0; transform: translateX(-4px); transition: opacity var(--ds-duration-base) var(--ds-ease-out), transform var(--ds-duration-base) var(--ds-ease-out); }
+.action-card:hover .action-card__title::after { opacity: 1; transform: none; }
+
+/* Footer and sidebar text links: underline slides in. */
+.public-footer__nav a,
+.app-sidebar__about span {
+  text-decoration: none;
+  background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat;
+  transition: background-size var(--ds-duration-slow) var(--ds-ease-out), color var(--ds-duration-fast) var(--ds-ease-out);
+}
+.public-footer__nav a:hover,
+.app-sidebar__about:hover span { background-size: 100% 1px; color: var(--ds-text-1); }
+.app-sidebar__about:hover { text-decoration: none; }
+
+/* Case jump links already highlight; give the active underline a grow-in. */
+.case-bar__link::after { transform: scaleX(0); transition: transform var(--ds-duration-base) var(--ds-ease-out); }
+.case-bar__link.is-active::after { transform: scaleX(1); }
+@media (prefers-reduced-motion: reduce) {
+  .app-brand:hover .app-mark,
+  .app-brand:hover .app-mark rect,
+  .app-nav__link:hover .ds-icon,
+  .workflow__step:hover .workflow__link::after,
+  .action-card:hover .action-card__icon,
+  .action-card__title::after { transform: none; }
 }
