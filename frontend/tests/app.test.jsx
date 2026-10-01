@@ -1,0 +1,251 @@
+/**
+ * Behavior tests for the workbench pages, rendered through the real router against a mocked API.
+ */
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { MemoryRouter, useLocation } from 'react-router-dom';
+import { describe, expect, it, vi } from 'vitest';
+
+import App from '../src/app/App';
+import { DEFAULT_PRESETS } from '../src/presets';
+
+const POLICY = { policy_version: 'illustrative_policy_v1', thresholds: { approve_threshold: 0.1, review_threshold: 0.2 } };
+const CASE_ID = '802f9a9a-79d0-4811-84ee-3ec1084c1ce4';
+const APPLICANT = DEFAULT_PRESETS.medium_risk.data;
+
+const REASON_CODES = [
+  { feature: 'employment_years', direction: 'increases_risk', shap_value: 0.2399, reason: '' },
+  { feature: 'AMT_GOODS_PRICE', direction: 'increases_risk', shap_value: 0.2279, reason: '' },
+  { feature: 'goods_to_credit', direction: 'decreases_risk', shap_value: -0.0745, reason: '' },
+];
+
+const RECORD = {
+  id: 1,
+  assessment_id: CASE_ID,
+  created_at: '2026-09-30T19:17:00+00:00',
+  applicant_data: APPLICANT,
+  raw_probability: 0.6531,
+  calibrated_pd: 0.1543,
+  risk_category: 'MEDIUM',
+  decision: 'MANUAL_REVIEW',
+  reason_codes: REASON_CODES,
+  model_version: 'xgboost_calibrated_v1',
+  calibration_version: 'platt_v1.0.0',
+  feature_pipeline_version: 'features_v1.0.0',
+  policy_version: 'illustrative_policy_v1',
+  bundle_id: 'champion-v1.0.0',
+  bundle_hash: '6638420e4c0522d5807f22eaddbbbce1f69295065ea8f363f077533e98e19270',
+  bundle_model_version: 'v1.0.0',
+};
+
+const SUMMARY = (pd, decision) => ({ pd, raw_probability: 0.6, risk_category: 'MEDIUM', decision });
+const SIMULATE_SAME = { original: SUMMARY(0.1543, 'MANUAL_REVIEW'), scenario: SUMMARY(0.1543, 'MANUAL_REVIEW'), changes: [], threshold_crossed: false, decision_change: 'NONE', policy: POLICY, disclaimer: '' };
+
+function json(body, status = 200) {
+  return { ok: status >= 200 && status < 300, status, json: async () => body };
+}
+
+/** Route mocked fetch calls by "METHOD /path" (path without query). */
+function mockApi(routes) {
+  const fetchMock = vi.fn(async (url, init = {}) => {
+    const { pathname, searchParams } = new URL(url);
+    const key = `${init.method ?? 'GET'} ${pathname}`;
+    const handler = routes[key] ?? (pathname === '/health' ? () => json({ status: 'ok' }) : null);
+    if (!handler) throw new Error(`Unmocked request: ${key}`);
+    return handler({ searchParams, body: init.body ? JSON.parse(init.body) : undefined });
+  });
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
+
+function LocationProbe() {
+  const location = useLocation();
+  return <div data-testid="location">{`${location.pathname}${location.search}`}</div>;
+}
+
+function renderAt(path) {
+  return render(
+    <MemoryRouter initialEntries={[path]}>
+      <App />
+      <LocationProbe />
+    </MemoryRouter>,
+  );
+}
+
+describe('New assessment', () => {
+  it('validates each step and navigates to the recorded case on success', async () => {
+    const api = mockApi({
+      'POST /assess': ({ body }) => json({ ...RECORD, ...{ pd: 0.1543, policy: POLICY, assessment_id: CASE_ID, reason_codes: REASON_CODES }, applicant_echo: body }),
+      [`GET /history/${CASE_ID}`]: () => json(RECORD),
+      'POST /assess/simulate': () => json(SIMULATE_SAME),
+    });
+    const user = userEvent.setup();
+    renderAt('/assess');
+
+    expect(screen.getByRole('heading', { level: 1, name: 'New assessment' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+
+    // Step 2: an invalid income blocks progress and is announced on the field.
+    const income = screen.getByLabelText('Annual income');
+    await user.clear(income);
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(income).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('Annual income must be greater than zero.')).toBeInTheDocument();
+    await user.type(income, '202500');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+
+    expect(screen.getByText('These are the exact inputs sent to the model.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Run assessment' }));
+
+    expect(await screen.findByText('Recorded in the audit ledger')).toBeInTheDocument();
+    expect(screen.getByTestId('location')).toHaveTextContent(`/cases/${CASE_ID}`);
+    const sent = api.mock.calls.find(([url, init]) => url.endsWith('/assess') && init?.method === 'POST');
+    expect(JSON.parse(sent[1].body).AMT_INCOME_TOTAL).toBe(202500);
+  });
+
+  it('says plainly that nothing was recorded when the audit write fails (503)', async () => {
+    mockApi({ 'POST /assess': () => json({ detail: 'Database audit persistence failed.' }, 503) });
+    const user = userEvent.setup();
+    renderAt('/assess');
+    for (let i = 0; i < 3; i += 1) await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await user.click(screen.getByRole('button', { name: 'Run assessment' }));
+
+    const alert = await screen.findByRole('alert');
+    expect(within(alert).getByText('Decision not recorded')).toBeInTheDocument();
+    expect(alert).toHaveTextContent('Nothing was recorded');
+    expect(screen.getByTestId('location')).toHaveTextContent('/assess');
+  });
+
+  it('offers only categories the serving model knows', () => {
+    mockApi({});
+    renderAt('/assess');
+    const options = within(screen.getByLabelText('Housing')).getAllByRole('option').map((o) => o.textContent);
+    expect(options).toEqual(['Co-op apartment', 'House / apartment', 'Municipal apartment', 'Office apartment', 'Rented apartment', 'With parents']);
+  });
+});
+
+describe('Case view', () => {
+  it('answers decision, PD, drivers and next step from the audit record', async () => {
+    mockApi({
+      [`GET /history/${CASE_ID}`]: () => json(RECORD),
+      'POST /assess/simulate': () => json(SIMULATE_SAME),
+    });
+    renderAt(`/cases/${CASE_ID}`);
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Case 802f9a9a' })).toBeInTheDocument();
+    const hero = screen.getByRole('region', { name: 'Assessment outcome' });
+    expect(within(hero).getByText('Manual review')).toBeInTheDocument();
+    expect(within(hero).getByText('MEDIUM')).toBeInTheDocument();
+
+    expect(await screen.findByText(/within the manual review band \(10%–20%\)/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Route to an underwriter' })).toBeInTheDocument();
+    expect(screen.getByText(/between the 10% approve and 20% review thresholds/)).toBeInTheDocument();
+    expect(screen.getByText('Calibrated PD 15.43% falls in the manual review band (10% ≤ PD < 20%) under illustrative_policy_v1.')).toBeInTheDocument();
+    expect(await screen.findByText('matches the recorded PD')).toBeInTheDocument();
+    expect(screen.queryByText(/is not stored/)).toBeNull();
+  });
+
+  it('does not draw bands when the recorded policy is no longer served', async () => {
+    mockApi({
+      [`GET /history/${CASE_ID}`]: () => json({ ...RECORD, policy_version: 'retired_policy_v0' }),
+      'POST /assess/simulate': () => json(SIMULATE_SAME),
+    });
+    renderAt(`/cases/${CASE_ID}`);
+    expect(await screen.findByText('Policy thresholds unavailable')).toBeInTheDocument();
+    expect(screen.queryByText(/falls in the manual review band/)).toBeNull();
+  });
+
+  it('flags a recorded PD the current engine no longer reproduces', async () => {
+    mockApi({
+      [`GET /history/${CASE_ID}`]: () => json(RECORD),
+      'POST /assess/simulate': () => json({ ...SIMULATE_SAME, original: SUMMARY(0.171, 'MANUAL_REVIEW') }),
+    });
+    renderAt(`/cases/${CASE_ID}`);
+    expect(await screen.findByText('differs from the recorded 15.43%')).toBeInTheDocument();
+  });
+
+  it('shows a not-found state for an unknown case', async () => {
+    mockApi({ [`GET /history/${CASE_ID}`]: () => json({ detail: 'not found' }, 404) });
+    renderAt(`/cases/${CASE_ID}`);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Case not found' })).toBeInTheDocument();
+  });
+});
+
+describe('Cases ledger', () => {
+  const item = (n, decision) => ({
+    assessment_id: `${String(n).padStart(8, '0')}-0000-0000-0000-000000000000`,
+    created_at: '2026-09-30T19:17:00+00:00',
+    raw_probability: 0.4,
+    calibrated_pd: 0.05 + n / 1000,
+    risk_category: 'LOW',
+    decision,
+    model_version: 'xgboost_calibrated_v1',
+    policy_version: 'illustrative_policy_v1',
+    bundle_id: 'champion-v1.0.0',
+  });
+
+  it('lists cases, keeps the filter in the URL and pages through results', async () => {
+    mockApi({
+      'GET /history': ({ searchParams }) => {
+        const decision = searchParams.get('decision');
+        const limit = Number(searchParams.get('limit'));
+        const offset = Number(searchParams.get('offset') ?? 0);
+        if (limit === 1) return json({ items: [], total_count: { APPROVE: 26, MANUAL_REVIEW: 13, REJECT: 3 }[decision], limit, offset });
+        const total = decision === 'REJECT' ? 3 : 42;
+        const count = Math.max(0, Math.min(limit, total - offset));
+        return json({ items: Array.from({ length: count }, (_, i) => item(offset + i, decision ?? 'APPROVE')), total_count: total, limit, offset });
+      },
+    });
+    const user = userEvent.setup();
+    renderAt('/cases');
+
+    expect(await screen.findByText('1–25 of 42')).toBeInTheDocument();
+    expect(screen.getAllByRole('row')).toHaveLength(26);
+    expect(await screen.findByText('26 · 62%')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Next' }));
+    expect(await screen.findByText('26–42 of 42')).toBeInTheDocument();
+    expect(screen.getByTestId('location')).toHaveTextContent('/cases?page=2');
+
+    await user.click(screen.getByRole('radio', { name: 'Reject' }));
+    expect(await screen.findByText('1–3 of 3')).toBeInTheDocument();
+    expect(screen.getByTestId('location')).toHaveTextContent('/cases?decision=REJECT');
+  });
+
+  it('explains an unavailable ledger', async () => {
+    mockApi({ 'GET /history': () => json({ detail: 'db down' }, 503) });
+    renderAt('/cases');
+    expect(await screen.findByText('Audit ledger unavailable')).toBeInTheDocument();
+  });
+});
+
+describe('Model & system', () => {
+  it('shows the champion, artifacts, served policy and an on-demand readiness check', async () => {
+    mockApi({
+      'GET /mlops/champion': () => json({
+        status: 'champion_active_unregistered_db',
+        bundle_id: 'champion-v1.0.0',
+        bundle_hash: RECORD.bundle_hash,
+        manifest: {
+          model_version: 'v1.0.0', calibration_version: 'platt_v1.0.0', feature_pipeline_version: 'features_v1.0.0', policy_version: 'illustrative_policy_v1',
+          created_at: '2026-09-16T15:11:41+00:00', git_commit: 'f7f095be1559b8c72b7514dd3f554102877b1255', feature_columns: Array(55).fill('f'),
+          artifacts: { 'model.joblib': { sha256: 'bcb386f61d56c5d1afecc7141299da550133445e666dde6c9090d20cdd6b671a', size_bytes: 590027 } },
+        },
+      }),
+      'POST /assess/simulate': () => json(SIMULATE_SAME),
+      'GET /readiness': () => json({ status: 'ready', database: 'connected', champion_bundle: 'healthy', details: {} }),
+    });
+    const user = userEvent.setup();
+    renderAt('/model');
+
+    expect(await screen.findByText('Unregistered')).toBeInTheDocument();
+    expect(screen.getByText('model.joblib')).toBeInTheDocument();
+    expect(screen.getByText(/55 features/)).toBeInTheDocument();
+    expect(await screen.findByText('PD < 10%')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: 'Run check' }));
+    expect(await screen.findByText('Ready')).toBeInTheDocument();
+    expect(screen.getByText('connected')).toBeInTheDocument();
+  });
+});
