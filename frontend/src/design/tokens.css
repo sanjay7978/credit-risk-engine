@@ -19,6 +19,8 @@
   /* ---- Typography ---- */
   --ds-font-sans: 'IBM Plex Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --ds-font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  /* Editorial serif for page titles and headline figures only; never for body or data labels. */
+  --ds-font-display: 'IBM Plex Serif', Georgia, 'Times New Roman', serif;
 
   --ds-text-12: 0.75rem;
   --ds-text-13: 0.8125rem;
@@ -115,12 +117,22 @@
   --ds-viz-marker: light-dark(#0d1320, #f2f4f7);
 
   /* ---- Elevation ---- */
-  --ds-shadow-color: light-dark(rgba(16, 24, 40, 0.08), rgba(0, 0, 0, 0.45));
-  --ds-shadow-1: 0 1px 2px var(--ds-shadow-color);
-  --ds-shadow-2: 0 1px 2px var(--ds-shadow-color), 0 4px 12px -2px var(--ds-shadow-color);
-  --ds-shadow-3: 0 2px 4px var(--ds-shadow-color), 0 16px 40px -8px var(--ds-shadow-color);
+  /* Two-part shadows: a tight contact shadow plus a soft ambient one. */
+  --ds-shadow-color: light-dark(rgba(16, 24, 40, 0.07), rgba(0, 0, 0, 0.5));
+  --ds-shadow-ambient: light-dark(rgba(16, 24, 40, 0.05), rgba(0, 0, 0, 0.35));
+  --ds-shadow-1: 0 1px 2px var(--ds-shadow-color), 0 2px 8px -4px var(--ds-shadow-ambient);
+  --ds-shadow-2: 0 1px 2px var(--ds-shadow-color), 0 8px 24px -8px var(--ds-shadow-ambient);
+  --ds-shadow-3: 0 2px 4px var(--ds-shadow-color), 0 24px 56px -12px var(--ds-shadow-ambient);
   /* Dark mode leans on surface steps + a top highlight instead of heavy shadow. */
-  --ds-highlight: light-dark(rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.04));
+  --ds-highlight: light-dark(rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.05));
+
+  /* ---- Backdrop & interaction ---- */
+  /* Dot grid drawn behind app content; very low contrast by design. */
+  --ds-backdrop-dot: light-dark(rgba(20, 26, 38, 0.07), rgba(232, 235, 240, 0.055));
+  /* Cursor-following highlight on cards (Spotlight). */
+  --ds-spotlight: light-dark(rgba(20, 26, 38, 0.045), rgba(232, 235, 240, 0.06));
+  /* Translucent bars over scrolling content; solid fallback is --ds-page. */
+  --ds-frost: light-dark(rgba(245, 246, 248, 0.82), rgba(11, 14, 20, 0.78));
 }
 
 .ds-root[data-theme='light'] {
