@@ -16,6 +16,7 @@ import { recallPolicy, rememberPolicy } from '../lib/policyCache';
 import { formatDateTime, shortId } from '../lib/time';
 import NextSteps from './case/NextSteps';
 import { ApplicantRecord, RecordDetails } from './case/RecordPanels';
+import CaseBar from './case/CaseBar';
 import ScenarioLab from './case/ScenarioLab';
 
 function useCaseRecord(id) {
@@ -143,61 +144,81 @@ export default function CasePage() {
         </InlineAlert>
       )}
 
-      <div className="case">
-        <div className="case__top">
-          <DecisionHero
-            decision={data.decision}
-            riskCategory={data.risk_category}
-            pd={data.calibrated_pd}
-            thresholds={thresholds}
-            policyVersion={data.policy_version}
-          />
-          <NextSteps decision={data.decision} reasonCodes={data.reason_codes} applicant={data.applicant_data} thresholds={thresholds} />
-        </div>
+      <CaseBar record={data} />
 
-        <Card as="section" eyebrow="Calibrated PD" title="Where the estimate sits in the policy" subtitle="Bands and labels come from the policy thresholds returned by the API.">
-          {thresholds ? (
-            <PdBandBar pd={data.calibrated_pd} thresholds={thresholds} policyVersion={data.policy_version} />
-          ) : policyRetired ? (
-            <InlineAlert tone="info" title="Policy thresholds unavailable">
-              This case was decided under <code>{data.policy_version}</code>, but the API now serves <code>{served.policy_version}</code>. Thresholds are not stored with audit records, so the bands are not drawn.
-            </InlineAlert>
-          ) : recompute.status === 'error' ? (
-            <InlineAlert tone="info" title="Policy thresholds unavailable">The engine could not be reached to read the policy thresholds. The recorded decision above is unaffected.</InlineAlert>
-          ) : (
-            <Skeleton height={88} radius={10} />
-          )}
-        </Card>
+      <div className="case case-layout">
+        <div className="case-layout__main">
+          <div id="decision" className="case-area case-area--hero">
+            <DecisionHero
+              decision={data.decision}
+              riskCategory={data.risk_category}
+              pd={data.calibrated_pd}
+              thresholds={thresholds}
+              policyVersion={data.policy_version}
+              actions={<a href="#scenario-lab" className="ds-button ds-button--secondary ds-button--sm hero-link"><span className="ds-button__content">Try scenarios</span></a>}
+            />
+          </div>
 
-        <Card
-          as="section"
-          eyebrow="Explanation"
-          title="Why the model assessed this risk"
-          subtitle="Factors that moved the model’s score for this applicant. They describe the model’s behavior, not causes."
-          actions={<SegmentedControl size="sm" label="Detail level" value={detail} onChange={setDetail} options={[{ value: 'plain', label: 'Plain' }, { value: 'technical', label: 'Technical' }]} />}
-          footer="TreeSHAP attributions on the uncalibrated model’s log-odds, as recorded. Bar length is relative to the largest factor shown."
-        >
-          <DriverChart codes={data.reason_codes} applicant={data.applicant_data} showTechnical={detail === 'technical'} />
-        </Card>
-
-        {recompute.status === 'ready' && thresholds ? (
-          <ScenarioLab
-            applicant={data.applicant_data}
-            baseline={{ pd: recompute.data.original.pd, decision: recompute.data.original.decision }}
-            thresholds={thresholds}
-            policyVersion={data.policy_version}
-          />
-        ) : recompute.status === 'error' ? (
-          <Card as="section" id="scenario-lab" eyebrow="Scenario lab" title="Scenarios unavailable">
-            <InlineAlert tone="info">Scenarios need the decision engine, which could not be reached: {recompute.message}</InlineAlert>
+          <Card as="section" id="policy" className="case-area case-area--policy" eyebrow="Calibrated PD" title="Where the estimate sits in the policy" subtitle="Bands and labels come from the policy thresholds returned by the API.">
+            {thresholds ? (
+              <PdBandBar pd={data.calibrated_pd} thresholds={thresholds} policyVersion={data.policy_version} />
+            ) : policyRetired ? (
+              <InlineAlert tone="info" title="Policy thresholds unavailable">
+                This case was decided under <code>{data.policy_version}</code>, but the API now serves <code>{served.policy_version}</code>. Thresholds are not stored with audit records, so the bands are not drawn.
+              </InlineAlert>
+            ) : recompute.status === 'error' ? (
+              <InlineAlert tone="info" title="Policy thresholds unavailable">The engine could not be reached to read the policy thresholds. The recorded decision above is unaffected.</InlineAlert>
+            ) : (
+              <Skeleton height={88} radius={10} />
+            )}
           </Card>
-        ) : null}
 
-        <div className="case__records">
-          <ApplicantRecord applicant={data.applicant_data} />
-          <RecordDetails record={data} recompute={recompute} />
+          <Card
+            as="section"
+            id="drivers"
+            className="case-area case-area--drivers"
+            eyebrow="Explanation"
+            title="Why the model assessed this risk"
+            subtitle="Factors that moved the model’s score for this applicant. They describe the model’s behavior, not causes."
+            actions={<SegmentedControl size="sm" label="Detail level" value={detail} onChange={setDetail} options={[{ value: 'plain', label: 'Plain' }, { value: 'technical', label: 'Technical' }]} />}
+            footer="TreeSHAP attributions on the uncalibrated model’s log-odds, as recorded. Bar length is relative to the largest factor shown."
+          >
+            <DriverChart codes={data.reason_codes} applicant={data.applicant_data} showTechnical={detail === 'technical'} />
+          </Card>
+
+          <div className="case-area case-area--lab">
+            {recompute.status === 'ready' && thresholds ? (
+              <ScenarioLab
+                applicant={data.applicant_data}
+                baseline={{ pd: recompute.data.original.pd, decision: recompute.data.original.decision }}
+                thresholds={thresholds}
+                policyVersion={data.policy_version}
+              />
+            ) : recompute.status === 'error' ? (
+              <Card as="section" id="scenario-lab" eyebrow="Scenario lab" title="Scenarios unavailable">
+                <InlineAlert tone="info">Scenarios need the decision engine, which could not be reached: {recompute.message}</InlineAlert>
+              </Card>
+            ) : (
+              <Card as="section" id="scenario-lab" eyebrow="Scenario lab" title="Preparing scenarios">
+                <Skeleton lines={3} height={10} />
+              </Card>
+            )}
+          </div>
         </div>
+
+        <aside className="case-layout__rail" aria-label="Next step and provenance">
+          <div className="case-area case-area--next">
+            <NextSteps decision={data.decision} reasonCodes={data.reason_codes} applicant={data.applicant_data} thresholds={thresholds} />
+          </div>
+          <div className="case-area case-area--prov">
+            <RecordDetails record={data} recompute={recompute} />
+          </div>
+        </aside>
       </div>
+
+      <section id="record" className="case-record" aria-label="Submitted application">
+        <ApplicantRecord applicant={data.applicant_data} />
+      </section>
     </div>
   );
 }
