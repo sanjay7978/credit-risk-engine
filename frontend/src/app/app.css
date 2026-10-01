@@ -726,3 +726,35 @@ a:hover { text-decoration-color: currentColor; }
 @media (prefers-reduced-motion: reduce) {
   .reveal { opacity: 1; transform: none; transition: none; }
 }
+
+/* ============================================================ Intake v2 */
+.stepper-wrap { display: grid; gap: var(--ds-space-3); }
+.stepper-meta { display: flex; align-items: baseline; gap: var(--ds-space-3); }
+.stepper-meta__count { font-family: var(--ds-font-mono); font-size: var(--ds-text-12); color: var(--ds-text-3); }
+.stepper-meta__title { font-family: var(--ds-font-display); font-size: var(--ds-text-20); font-weight: var(--ds-weight-medium); letter-spacing: -0.01em; }
+.stepper-progress { position: relative; height: 2px; border-radius: 2px; background: var(--ds-border); overflow: hidden; }
+.stepper-progress__fill {
+  position: absolute;
+  inset: 0;
+  background: var(--ds-text-1);
+  transform-origin: left;
+  transform: scaleX(var(--progress, 0));
+  transition: transform var(--ds-duration-slow) var(--ds-ease-out);
+}
+.stepper-wrap .stepper__button { border-bottom: 0; padding-bottom: 4px; }
+.stepper-wrap .stepper__item--current .stepper__button,
+.stepper-wrap .stepper__item--done .stepper__button { border-bottom: 0; }
+.run-note {
+  margin-top: var(--ds-space-6);
+  padding: var(--ds-space-4);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface-2);
+  border: 1px solid var(--ds-border);
+  display: grid;
+  gap: 4px;
+}
+.run-note p { margin: 0; font-size: var(--ds-text-13); color: var(--ds-text-2); line-height: var(--ds-leading-snug); }
+.intake__card { box-shadow: var(--ds-shadow-2), inset 0 1px 0 var(--ds-highlight); }
+@media (max-width: 640px) {
+  .stepper-meta__title { font-size: var(--ds-text-16); }
+}
