@@ -10,6 +10,7 @@ import InlineAlert from '../design/components/InlineAlert';
 import SegmentedControl from '../design/components/SegmentedControl';
 import Skeleton from '../design/components/Skeleton';
 import { formatPct } from '../lib/format';
+import { useDecisionCounts } from '../lib/hooks';
 import { DECISIONS } from '../lib/policy';
 import { formatDateTimeCompact, shortId } from '../lib/time';
 
@@ -36,22 +37,6 @@ function useLedgerPage(decision, page, reloadKey) {
   return state.key === requestKey ? state : { status: 'loading' };
 }
 
-/** Recorded decision counts across the whole ledger (one count query per decision). */
-function useDecisionCounts(reloadKey) {
-  const [state, setState] = useState(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    Promise.all(
-      Object.keys(DECISIONS).map((decision) =>
-        getHistory({ decision, limit: 1 }, { signal: controller.signal }).then((r) => [decision, r.total_count]),
-      ),
-    )
-      .then((entries) => setState({ reloadKey, counts: Object.fromEntries(entries) }))
-      .catch(() => {});
-    return () => controller.abort();
-  }, [reloadKey]);
-  return state?.reloadKey === reloadKey ? state.counts : null;
-}
 
 function DecisionMix({ counts }) {
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
@@ -117,7 +102,7 @@ export default function LedgerPage() {
         actions={<Button variant="primary" icon="plus" onClick={() => navigate('/assess')}>New assessment</Button>}
       />
 
-      {counts && <DecisionMix counts={counts} />}
+      {counts.status === 'ready' && <DecisionMix counts={counts.counts} />}
 
       <div className="ledger-toolbar">
         <SegmentedControl size="sm" label="Filter by decision" value={decision} onChange={setFilter} options={FILTERS} />

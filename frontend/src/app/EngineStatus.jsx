@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { API_BASE_URL, ENGINE_EVENT, getHealth } from '../api/client';
+import { StatusDot } from '../design/components/StatusBadge';
 
 const POLL_MS = 30000;
 
@@ -43,10 +44,10 @@ export default function EngineStatus() {
   }, []);
 
   const label = { checking: 'Checking engine…', online: 'Engine online', offline: 'Engine unreachable' }[state];
+  const status = { checking: 'pending', online: 'ok', offline: 'error' }[state];
   return (
-    <div className={`app-status app-status--${state}`} role="status" title={`${API_BASE_URL}/health`}>
-      <span className="app-status__dot" aria-hidden="true" />
-      <span>{label}</span>
+    <div className="app-status" role="status" title={`${API_BASE_URL}/health`}>
+      <StatusDot status={status} label={label} />
     </div>
   );
 }

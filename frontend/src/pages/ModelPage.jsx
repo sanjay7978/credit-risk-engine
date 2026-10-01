@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-import { getChampion, getReadiness, simulate } from '../api/client';
+import { getChampion, getReadiness } from '../api/client';
 import PageHeader from '../app/PageHeader';
 import Badge from '../design/components/Badge';
 import Button from '../design/components/Button';
@@ -9,11 +9,11 @@ import CopyButton from '../design/components/CopyButton';
 import InlineAlert from '../design/components/InlineAlert';
 import Skeleton from '../design/components/Skeleton';
 import { normalizeChampion } from '../lib/champion';
+import { GOVERNANCE } from '../lib/governance';
+import { useServedPolicy } from '../lib/hooks';
 import { formatThreshold, shortHash } from '../lib/format';
 import { policyBands } from '../lib/policy';
-import { rememberPolicy } from '../lib/policyCache';
 import { formatDateTime } from '../lib/time';
-import { DEFAULT_PRESETS } from '../presets';
 
 function useChampion() {
   const [state, setState] = useState({ status: 'loading' });
@@ -29,23 +29,6 @@ function useChampion() {
   return state;
 }
 
-/** The served policy, read with a non-recorded scenario call on a dataset sample. */
-function useServedPolicy() {
-  const [state, setState] = useState({ status: 'loading' });
-  useEffect(() => {
-    const controller = new AbortController();
-    simulate({ applicant: DEFAULT_PRESETS.medium_risk.data, modifications: {} }, { signal: controller.signal })
-      .then((data) => {
-        rememberPolicy(data.policy);
-        setState({ status: 'ready', policy: data.policy, at: new Date().toISOString() });
-      })
-      .catch((error) => {
-        if (error?.name !== 'AbortError') setState({ status: 'error', error });
-      });
-    return () => controller.abort();
-  }, []);
-  return state;
-}
 
 function Row({ label, children }) {
   return (
@@ -199,14 +182,6 @@ function ReadinessCard() {
   );
 }
 
-const GOVERNANCE = [
-  ['Decision thresholds', 'Illustrative project settings (src/decision.py), not an approved credit policy or regulatory standard.'],
-  ['Probability of default', 'XGBoost output calibrated with Platt scaling fitted on a held-out validation split.'],
-  ['Explanations', 'TreeSHAP attributions on the uncalibrated model’s log-odds. They describe model behavior, not causes, and have not been reviewed as adverse-action reasons.'],
-  ['Fairness screening', 'Four-fifths-rule screening runs in the promotion gates as an exploratory diagnostic. It records flagged cohorts but does not block promotion.'],
-  ['Out-of-distribution checks', 'Implemented in the engine but not applied to API assessments; cases carry no OOD flag.'],
-  ['Scenarios', 'What-if and nearest-scenario results are model-based, never recorded, and not recommendations.'],
-];
 
 export default function ModelPage() {
   const champion = useChampion();

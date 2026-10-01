@@ -249,3 +249,45 @@ describe('Model & system', () => {
     expect(screen.getByText('connected')).toBeInTheDocument();
   });
 });
+
+describe('Landing page', () => {
+  it('explains the engine with links into the workbench and a labelled example', () => {
+    mockApi({});
+    renderAt('/');
+    expect(screen.getByRole('heading', { level: 1, name: /calibrated, explained and on the record/ })).toBeInTheDocument();
+    const main = screen.getByRole('main');
+    expect(within(main).getAllByRole('link', { name: /Open workbench/ })[0]).toHaveAttribute('href', '/overview');
+    expect(within(main).getAllByRole('link', { name: 'Run an assessment' })[0]).toHaveAttribute('href', '/assess');
+    expect(screen.getByText(/Example output for a dataset sample \(Sample B\)/)).toBeInTheDocument();
+    // The real pipeline, in order.
+    const steps = within(screen.getByRole('list', { name: 'Assessment workflow steps' })).getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
+    expect(steps).toEqual(['Application', 'Validation', 'Feature pipeline', 'Model score', 'Calibration', 'Explanation', 'Decision policy', 'Audit record']);
+    expect(screen.getByRole('heading', { name: 'What this system does not claim' })).toBeInTheDocument();
+  });
+});
+
+describe('Overview', () => {
+  it('shows recorded decision counts, recent cases and the served policy from existing endpoints', async () => {
+    mockApi({
+      'GET /history': ({ searchParams }) => {
+        const limit = Number(searchParams.get('limit'));
+        const decision = searchParams.get('decision');
+        if (limit === 1) return json({ items: [], total_count: { APPROVE: 84, MANUAL_REVIEW: 55, REJECT: 16 }[decision], limit, offset: 0 });
+        return json({ items: [{ ...RECORD, calibrated_pd: 0.0549, decision: 'APPROVE', policy_version: 'illustrative_policy_v1' }], total_count: 155, limit, offset: 0 });
+      },
+      'POST /assess/simulate': () => json(SIMULATE_SAME),
+    });
+    renderAt('/overview');
+    expect(await screen.findByText('155')).toBeInTheDocument();
+    expect(screen.getByText('54% of recorded decisions')).toBeInTheDocument();
+    expect(await screen.findByText('5.49%')).toBeInTheDocument();
+    expect(await screen.findByText('PD < 10%')).toBeInTheDocument();
+  });
+
+  it('explains an unavailable ledger instead of showing zeros', async () => {
+    mockApi({ 'GET /history': () => json({ detail: 'db down' }, 503), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
+    renderAt('/overview');
+    expect(await screen.findByText('Audit ledger unavailable')).toBeInTheDocument();
+    expect(screen.queryByText('0')).toBeNull();
+  });
+});
