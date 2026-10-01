@@ -17,8 +17,8 @@
   color-scheme: light dark;
 
   /* ---- Typography ---- */
-  --ds-font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --ds-font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
+  --ds-font-sans: 'IBM Plex Sans', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --ds-font-mono: 'IBM Plex Mono', ui-monospace, 'SF Mono', Menlo, monospace;
 
   --ds-text-12: 0.75rem;
   --ds-text-13: 0.8125rem;
@@ -85,13 +85,14 @@
   --ds-text-2: light-dark(#475264, #b3bccb);
   --ds-text-3: light-dark(#5f6a7c, #8b96a8);
 
-  /* ---- Brand accent (interactive UI only; never a data color) ---- */
-  --ds-accent: light-dark(#4f46e5, #615aec);
-  --ds-accent-hover: light-dark(#4338ca, #5750e6);
-  --ds-accent-ink: light-dark(#ffffff, #ffffff);
-  --ds-accent-text: light-dark(#4338ca, #a9a4ff);
-  --ds-accent-tint: light-dark(#eef0ff, #1e1d3a);
-  --ds-focus-ring: light-dark(#4f46e5, #a9a4ff);
+  /* ---- Primary (interactive UI only; never a data color) ----
+   * Ink, not a brand hue: color in this product is reserved for meaning (decisions, data). */
+  --ds-accent: light-dark(#141a26, #e8ebf0);
+  --ds-accent-hover: light-dark(#2a3242, #ffffff);
+  --ds-accent-ink: light-dark(#ffffff, #0b0e14);
+  --ds-accent-text: light-dark(#141a26, #f2f4f7);
+  --ds-accent-tint: light-dark(#e9ecf1, #232a37);
+  --ds-focus-ring: light-dark(#141a26, #e8ebf0);
 
   /* ---- Decision semantics (always paired with icon + label) ---- */
   --ds-approve: light-dark(#0f7a47, #16804a);

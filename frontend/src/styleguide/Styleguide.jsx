@@ -184,7 +184,7 @@ function Components() {
       <Card title="Buttons" subtitle="Primary for the one main action per view.">
         <div className="sg-stack">
           <div className="sg-row">
-            <Button variant="primary" icon="spark">Assess application</Button>
+            <Button variant="primary" icon="arrowRight">Run assessment</Button>
             <Button>Secondary</Button>
             <Button variant="ghost">Ghost</Button>
           </div>

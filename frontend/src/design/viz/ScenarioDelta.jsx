@@ -60,7 +60,7 @@ export default function ScenarioDelta({ baseline, scenario, thresholds, policyVe
 
       {decisionChanged ? (
         <div className={`ds-scenario__callout ds-scenario__callout--${decisionMeta(scenario.decision).tone}`} role="note">
-          <Icon name="spark" size={16} />
+          <Icon name={decisionMeta(scenario.decision).tone} size={16} />
           <span>
             Crosses the {crossings.join(' and ')}:{' '}
             <strong>{decisionMeta(baseline.decision).label}</strong> → <strong>{decisionMeta(scenario.decision).label}</strong>
