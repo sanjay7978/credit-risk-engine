@@ -173,7 +173,7 @@ export default function LedgerPage() {
                 <th scope="col" className="is-num">Calibrated PD</th>
                 <th scope="col">Decision</th>
                 <th scope="col" className="hide-sm">Policy</th>
-                <th scope="col" className="hide-sm">Model bundle</th>
+                <th scope="col" className="hide-md">Model bundle</th>
               </tr>
             </thead>
             <tbody>
@@ -181,7 +181,7 @@ export default function LedgerPage() {
                 ? Array.from({ length: 6 }, (_, i) => (
                   <tr key={i}>
                     {[64, 110, 56, 96, 120, 110].map((w, j) => (
-                      <td key={j} className={j > 3 ? 'hide-sm' : undefined}><Skeleton width={w} height={10} /></td>
+                      <td key={j} className={j === 5 ? 'hide-md' : j === 4 ? 'hide-sm' : undefined}><Skeleton width={w} height={10} /></td>
                     ))}
                   </tr>
                 ))
@@ -199,7 +199,7 @@ export default function LedgerPage() {
                     </td>
                     <td><DecisionPill decision={item.decision} /></td>
                     <td className="hide-sm"><code className="mono muted-cell">{item.policy_version}</code></td>
-                    <td className="hide-sm"><code className="mono muted-cell">{item.bundle_id ?? '—'}</code></td>
+                    <td className="hide-md"><code className="mono muted-cell">{item.bundle_id ?? '—'}</code></td>
                   </tr>
                 ))}
             </tbody>
