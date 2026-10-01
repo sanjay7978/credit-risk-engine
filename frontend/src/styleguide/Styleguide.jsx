@@ -24,7 +24,7 @@ import DecisionHero from '../design/viz/DecisionHero';
 import DriverChart from '../design/viz/DriverChart';
 import PdBandBar from '../design/viz/PdBandBar';
 import ScenarioDelta from '../design/viz/ScenarioDelta';
-import { ENGINE_FIXTURES } from './fixtures';
+import { ENGINE_FIXTURES } from '../lib/fixtures';
 
 const PRESET_OPTIONS = [
   { value: 'low_risk', label: 'Low risk' },
