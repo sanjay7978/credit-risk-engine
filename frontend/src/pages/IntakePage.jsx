@@ -1,0 +1,311 @@
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+
+import { assess } from '../api/client';
+import PageHeader from '../app/PageHeader';
+import Button from '../design/components/Button';
+import Card from '../design/components/Card';
+import { CheckboxField, NumberField, SelectField } from '../design/components/Field';
+import Icon from '../design/components/Icon';
+import InlineAlert from '../design/components/InlineAlert';
+import SegmentedControl from '../design/components/SegmentedControl';
+import { applicantSections, submittedDocuments } from '../lib/applicant';
+import { describeAssessError } from '../lib/errors';
+import { formatAmount } from '../lib/format';
+import { rememberPolicy } from '../lib/policyCache';
+import { MODEL_CATEGORIES } from '../lib/vocab';
+import {
+  SENTINEL_DAYS_EMPLOYED,
+  daysEmployedToYears,
+  daysPhoneToYears,
+  validateStep,
+  yearsToDaysEmployed,
+  yearsToDaysPhone,
+} from '../phase6Helpers';
+import { DEFAULT_PRESETS } from '../presets';
+
+const STEPS = ['Applicant', 'Income & employment', 'Loan request', 'Review'];
+
+const SAMPLE_OPTIONS = [
+  { value: 'low_risk', label: 'Sample A' },
+  { value: 'medium_risk', label: 'Sample B' },
+  { value: 'high_risk', label: 'Sample C' },
+];
+
+const YES_NO = [
+  { value: 'Y', label: 'Yes' },
+  { value: 'N', label: 'No' },
+];
+
+function ratio(numerator, denominator) {
+  const n = Number(numerator);
+  const d = Number(denominator);
+  return Number.isFinite(n) && Number.isFinite(d) && d > 0 ? n / d : null;
+}
+
+function Stepper({ current, onSelect }) {
+  return (
+    <ol className="stepper" aria-label="Application steps">
+      {STEPS.map((label, index) => {
+        const step = index + 1;
+        const state = step < current ? 'done' : step === current ? 'current' : 'todo';
+        return (
+          <li key={label} className={`stepper__item stepper__item--${state}`}>
+            <button
+              type="button"
+              className="stepper__button"
+              onClick={() => onSelect(step)}
+              disabled={state === 'todo'}
+              aria-current={state === 'current' ? 'step' : undefined}
+            >
+              <span className="stepper__index" aria-hidden="true">
+                {state === 'done' ? <Icon name="check" size={12} strokeWidth={2.5} /> : step}
+              </span>
+              <span className="stepper__label">{label}</span>
+            </button>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+function DerivedRatios({ data }) {
+  const rows = [
+    ['Credit / income', ratio(data.AMT_CREDIT, data.AMT_INCOME_TOTAL), (v) => `${v.toFixed(2)}×`],
+    ['Annuity / income', ratio(data.AMT_ANNUITY, data.AMT_INCOME_TOTAL), (v) => `${(v * 100).toFixed(1)}%`],
+    ['Goods / credit', ratio(data.AMT_GOODS_PRICE, data.AMT_CREDIT), (v) => `${v.toFixed(2)}×`],
+  ];
+  return (
+    <dl className="kv kv--compact">
+      {rows.map(([label, value, format]) => (
+        <div key={label} className="kv__row">
+          <dt>{label}</dt>
+          <dd className="ds-num">{value === null ? '—' : format(value)}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+export default function IntakePage() {
+  const navigate = useNavigate();
+  const [sample, setSample] = useState('medium_risk');
+  const [data, setData] = useState(DEFAULT_PRESETS.medium_risk.data);
+  const [step, setStep] = useState(1);
+  const [errors, setErrors] = useState({});
+  const [submitting, setSubmitting] = useState(false);
+  const [failure, setFailure] = useState(null);
+
+  const notEmployed = Number(data.DAYS_EMPLOYED) === SENTINEL_DAYS_EMPLOYED;
+  const set = (key) => (value) => {
+    setData((current) => ({ ...current, [key]: value }));
+    setErrors((current) => {
+      if (!current[key]) return current;
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+  };
+
+  const loadSample = (key) => {
+    setSample(key);
+    setData(DEFAULT_PRESETS[key].data);
+    setErrors({});
+    setFailure(null);
+  };
+
+  const next = () => {
+    const found = validateStep(step, data);
+    setErrors(found);
+    if (Object.keys(found).length === 0) setStep((s) => Math.min(4, s + 1));
+  };
+
+  const submit = async (event) => {
+    event.preventDefault();
+    setSubmitting(true);
+    setFailure(null);
+    try {
+      const result = await assess(data);
+      rememberPolicy(result.policy);
+      navigate(`/cases/${result.assessment_id}`, { state: { result, applicant: data } });
+    } catch (error) {
+      setFailure(describeAssessError(error));
+      setSubmitting(false);
+    }
+  };
+
+  const sections = applicantSections(data);
+  const documents = submittedDocuments(data);
+
+  return (
+    <div className="page page--intake">
+      <PageHeader
+        title="New assessment"
+        description="Score an application with the serving model. The result and its inputs are written to the audit ledger."
+        actions={
+          <div className="sample-picker">
+            <span className="sample-picker__label" id="sample-label">Start from</span>
+            <SegmentedControl size="sm" label="Start from a dataset sample" value={sample} onChange={loadSample} options={SAMPLE_OPTIONS} />
+          </div>
+        }
+      />
+
+      <p className="page-note">
+        Samples are rows from the Home Credit training data ({DEFAULT_PRESETS[sample].description.toLowerCase()}). Edit any field before running the assessment.
+      </p>
+
+      <div className="intake">
+        <form className="intake__form" onSubmit={submit} noValidate>
+          <Stepper current={step} onSelect={(s) => { setErrors({}); setStep(s); }} />
+
+          <Card className="intake__card">
+            {step === 1 && (
+              <fieldset className="form-section">
+                <legend className="form-section__title">Applicant</legend>
+                <div className="form-grid">
+                  <NumberField label="Household size" value={data.CNT_FAM_MEMBERS} onChange={set('CNT_FAM_MEMBERS')} min={1} step={1} error={errors.CNT_FAM_MEMBERS} hint="People living in the home, including the applicant." />
+                  <NumberField label="Children" value={data.CNT_CHILDREN} onChange={set('CNT_CHILDREN')} min={0} step={1} error={errors.CNT_CHILDREN} />
+                  <SelectField label="Housing" value={data.NAME_HOUSING_TYPE} onChange={set('NAME_HOUSING_TYPE')} options={MODEL_CATEGORIES.NAME_HOUSING_TYPE} />
+                  <SelectField label="Accompanied by" value={data.NAME_TYPE_SUITE} onChange={set('NAME_TYPE_SUITE')} options={MODEL_CATEGORIES.NAME_TYPE_SUITE} placeholder="Not recorded" />
+                  <SelectField label="Owns real estate" value={data.FLAG_OWN_REALTY} onChange={set('FLAG_OWN_REALTY')} options={YES_NO} />
+                  <SelectField
+                    label="Owns a car"
+                    value={data.FLAG_OWN_CAR}
+                    onChange={(value) => setData((current) => ({ ...current, FLAG_OWN_CAR: value, OWN_CAR_AGE: value === 'Y' ? current.OWN_CAR_AGE : null }))}
+                    options={YES_NO}
+                  />
+                  {data.FLAG_OWN_CAR === 'Y' && (
+                    <NumberField label="Car age" value={data.OWN_CAR_AGE} onChange={set('OWN_CAR_AGE')} min={0} step={1} unit="yrs" hint="Leave empty if unknown; the model imputes it." />
+                  )}
+                  <NumberField
+                    label="Time since last phone change"
+                    value={daysPhoneToYears(data.DAYS_LAST_PHONE_CHANGE)}
+                    onChange={(v) => set('DAYS_LAST_PHONE_CHANGE')(yearsToDaysPhone(v))}
+                    min={0}
+                    step={0.1}
+                    unit="yrs"
+                    error={errors.DAYS_LAST_PHONE_CHANGE}
+                  />
+                </div>
+              </fieldset>
+            )}
+
+            {step === 2 && (
+              <fieldset className="form-section">
+                <legend className="form-section__title">Income & employment</legend>
+                <div className="form-grid">
+                  <NumberField label="Annual income" value={data.AMT_INCOME_TOTAL} onChange={set('AMT_INCOME_TOTAL')} min={1} step={1000} error={errors.AMT_INCOME_TOTAL} hint="Amounts are in the dataset's currency units." />
+                  <SelectField label="Income type" value={data.NAME_INCOME_TYPE} onChange={set('NAME_INCOME_TYPE')} options={MODEL_CATEGORIES.NAME_INCOME_TYPE} />
+                  <SelectField label="Occupation" value={data.OCCUPATION_TYPE} onChange={set('OCCUPATION_TYPE')} options={MODEL_CATEGORIES.OCCUPATION_TYPE} placeholder="Not recorded" />
+                  <SelectField label="Employer type" value={data.ORGANIZATION_TYPE} onChange={set('ORGANIZATION_TYPE')} options={MODEL_CATEGORIES.ORGANIZATION_TYPE} />
+                  <div className="ds-field--wide form-employment">
+                    <CheckboxField
+                      label="Not employed or pensioner"
+                      checked={notEmployed}
+                      onChange={(checked) => set('DAYS_EMPLOYED')(checked ? SENTINEL_DAYS_EMPLOYED : yearsToDaysEmployed(1))}
+                      hint="Recorded with the dataset's sentinel value; the model treats employment length as missing."
+                    />
+                    {!notEmployed && (
+                      <NumberField
+                        label="Employment length"
+                        value={daysEmployedToYears(data.DAYS_EMPLOYED)}
+                        onChange={(v) => set('DAYS_EMPLOYED')(yearsToDaysEmployed(v))}
+                        min={0}
+                        step={0.1}
+                        unit="yrs"
+                        error={errors.DAYS_EMPLOYED}
+                      />
+                    )}
+                  </div>
+                </div>
+              </fieldset>
+            )}
+
+            {step === 3 && (
+              <fieldset className="form-section">
+                <legend className="form-section__title">Loan request</legend>
+                <div className="form-grid">
+                  <SelectField label="Contract type" value={data.NAME_CONTRACT_TYPE} onChange={set('NAME_CONTRACT_TYPE')} options={MODEL_CATEGORIES.NAME_CONTRACT_TYPE} />
+                  <NumberField label="Credit amount" value={data.AMT_CREDIT} onChange={set('AMT_CREDIT')} min={1} step={1000} error={errors.AMT_CREDIT} />
+                  <NumberField label="Annuity" value={data.AMT_ANNUITY} onChange={set('AMT_ANNUITY')} min={0} step={100} error={errors.AMT_ANNUITY} hint="Annual repayment amount." />
+                  <NumberField label="Goods price" value={data.AMT_GOODS_PRICE} onChange={set('AMT_GOODS_PRICE')} min={0} step={1000} error={errors.AMT_GOODS_PRICE} hint="Price of goods financed, if any." />
+                </div>
+              </fieldset>
+            )}
+
+            {step === 4 && (
+              <div className="form-section">
+                <h2 className="form-section__title">Review</h2>
+                <p className="form-section__lead">These are the exact inputs sent to the model.</p>
+                <div className="review">
+                  {sections.map((section, index) => (
+                    <section key={section.title} className="review__section">
+                      <header className="review__header">
+                        <h3>{section.title}</h3>
+                        {index < 3 && (
+                          <button type="button" className="link-button" onClick={() => setStep(index + 1)}>Edit</button>
+                        )}
+                      </header>
+                      <dl className="kv">
+                        {section.rows.map((row) => (
+                          <div key={row.key} className="kv__row">
+                            <dt>{row.label}</dt>
+                            <dd className={row.missing ? 'is-missing' : 'ds-num'}>{row.value}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </section>
+                  ))}
+                  <section className="review__section">
+                    <header className="review__header"><h3>Documents</h3></header>
+                    <p className="review__text">{documents.length ? documents.join(', ') : 'None submitted'}</p>
+                  </section>
+                </div>
+              </div>
+            )}
+
+            {failure && (
+              <InlineAlert tone="error" title={failure.title} className="intake__alert">
+                {failure.text}
+                {failure.detail && (
+                  <details className="alert-detail">
+                    <summary>Engine response</summary>
+                    <code>{failure.detail}</code>
+                  </details>
+                )}
+              </InlineAlert>
+            )}
+
+            <div className="form-actions">
+              {step > 1 ? (
+                <Button variant="ghost" icon="chevronLeft" onClick={() => { setErrors({}); setStep((s) => s - 1); }}>Back</Button>
+              ) : <span />}
+              {step < 4 ? (
+                <Button variant="primary" onClick={next}>Continue</Button>
+              ) : (
+                <Button variant="primary" type="submit" loading={submitting}>Run assessment</Button>
+              )}
+            </div>
+          </Card>
+        </form>
+
+        <aside className="intake__summary" aria-label="Application summary">
+          <Card title="Application" subtitle="Live summary of the inputs.">
+            <dl className="kv kv--compact">
+              <div className="kv__row"><dt>Income</dt><dd className="ds-num">{formatAmount(data.AMT_INCOME_TOTAL) ?? '—'}</dd></div>
+              <div className="kv__row"><dt>Credit</dt><dd className="ds-num">{formatAmount(data.AMT_CREDIT) ?? '—'}</dd></div>
+              <div className="kv__row"><dt>Annuity</dt><dd className="ds-num">{formatAmount(data.AMT_ANNUITY) ?? '—'}</dd></div>
+              <div className="kv__row"><dt>Employment</dt><dd>{notEmployed ? 'Not employed / pensioner' : `${daysEmployedToYears(data.DAYS_EMPLOYED) ?? 0} yrs`}</dd></div>
+            </dl>
+            <div className="intake__derived">
+              <div className="ds-eyebrow">Derived</div>
+              <DerivedRatios data={data} />
+              <p className="ds-field__hint">Computed with the same ratios the model's feature pipeline uses.</p>
+            </div>
+          </Card>
+        </aside>
+      </div>
+    </div>
+  );
+}
