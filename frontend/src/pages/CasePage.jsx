@@ -1,0 +1,203 @@
+import { useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+
+import { getAssessment, simulate } from '../api/client';
+import PageHeader from '../app/PageHeader';
+import Button from '../design/components/Button';
+import Card from '../design/components/Card';
+import CopyButton from '../design/components/CopyButton';
+import InlineAlert from '../design/components/InlineAlert';
+import SegmentedControl from '../design/components/SegmentedControl';
+import Skeleton from '../design/components/Skeleton';
+import DecisionHero from '../design/viz/DecisionHero';
+import DriverChart from '../design/viz/DriverChart';
+import PdBandBar from '../design/viz/PdBandBar';
+import { recallPolicy, rememberPolicy } from '../lib/policyCache';
+import { formatDateTime, shortId } from '../lib/time';
+import NextSteps from './case/NextSteps';
+import { ApplicantRecord, RecordDetails } from './case/RecordPanels';
+import ScenarioLab from './case/ScenarioLab';
+
+function useCaseRecord(id) {
+  const [state, setState] = useState({ status: 'loading', id });
+  useEffect(() => {
+    const controller = new AbortController();
+    getAssessment(id, { signal: controller.signal })
+      .then((data) => setState({ status: 'ready', id, data }))
+      .catch((error) => {
+        if (error?.name === 'AbortError') return;
+        setState({ status: error.status === 404 ? 'notfound' : 'error', id, error });
+      });
+    return () => controller.abort();
+  }, [id]);
+  // A navigation to a different case shows loading until its own request resolves.
+  return state.id === id ? state : { status: 'loading', id };
+}
+
+/**
+ * Recompute the recorded application through /assess/simulate (never audited). This yields
+ * the thresholds of the policy the API serves now, and a reproducibility check against the
+ * recorded PD.
+ */
+function useRecompute(record) {
+  const [state, setState] = useState({ status: 'idle' });
+  const recordId = record?.assessment_id;
+  useEffect(() => {
+    if (!record) return undefined;
+    const controller = new AbortController();
+    simulate({ applicant: record.applicant_data, modifications: {} }, { signal: controller.signal })
+      .then((data) => {
+        rememberPolicy(data.policy);
+        setState({ status: 'ready', recordId: record.assessment_id, data });
+      })
+      .catch((error) => {
+        if (error?.name !== 'AbortError') setState({ status: 'error', recordId: record.assessment_id, message: error.message });
+      });
+    return () => controller.abort();
+  }, [record]);
+  if (!record) return { status: 'idle' };
+  return state.recordId === recordId ? state : { status: 'loading' };
+}
+
+function CaseSkeleton() {
+  return (
+    <div className="case" aria-busy="true">
+      <p className="ds-visually-hidden" role="status">Loading case…</p>
+      <div className="case__top">
+        <Card><Skeleton width="30%" height={12} /><div style={{ height: 16 }} /><Skeleton width="45%" height={44} /><div style={{ height: 16 }} /><Skeleton lines={2} height={10} /></Card>
+        <Card><Skeleton lines={4} height={10} /></Card>
+      </div>
+      <Card><Skeleton height={60} /></Card>
+    </div>
+  );
+}
+
+export default function CasePage() {
+  const { id } = useParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const record = useCaseRecord(id);
+  const data = record.status === 'ready' ? record.data : null;
+  const recompute = useRecompute(data);
+  const [detail, setDetail] = useState('plain');
+
+  const justAssessed = location.state?.result?.assessment_id === id;
+
+  const recalled = data ? recallPolicy(data.policy_version) : null;
+  const served = recompute.status === 'ready' ? recompute.data.policy : null;
+  // Only use thresholds the API returned for the exact policy version this case recorded.
+  const policy = served?.policy_version === data?.policy_version ? served : recalled;
+  const thresholds = policy?.thresholds ?? null;
+  const policyRetired = served && data && served.policy_version !== data.policy_version && !recalled;
+
+  const crumb = <Link to="/cases" className="crumb-link">Cases</Link>;
+
+  if (record.status === 'loading') {
+    return (
+      <div className="page">
+        <PageHeader breadcrumb={crumb} title={`Case ${shortId(id)}`} />
+        <CaseSkeleton />
+      </div>
+    );
+  }
+
+  if (record.status === 'notfound') {
+    return (
+      <div className="page">
+        <PageHeader breadcrumb={crumb} title="Case not found" />
+        <InlineAlert tone="info" title="No audit record with this ID">
+          <code>{id}</code> is not in the ledger. It may have been mistyped, or recorded in a different database.
+        </InlineAlert>
+      </div>
+    );
+  }
+
+  if (record.status === 'error') {
+    return (
+      <div className="page">
+        <PageHeader breadcrumb={crumb} title={`Case ${shortId(id)}`} />
+        <InlineAlert tone="error" title={record.error.status === 503 ? 'Audit ledger unavailable' : 'Could not load this case'} action={<Button size="sm" onClick={() => window.location.reload()}>Retry</Button>}>
+          {record.error.message}
+        </InlineAlert>
+      </div>
+    );
+  }
+
+  return (
+    <div className="page">
+      <PageHeader
+        breadcrumb={crumb}
+        title={`Case ${shortId(data.assessment_id)}`}
+        meta={
+          <>
+            <span>Recorded {formatDateTime(data.created_at)}</span>
+            <span className="inline-copy"><code className="mono">{data.assessment_id}</code><CopyButton value={data.assessment_id} label="Copy assessment ID" /></span>
+          </>
+        }
+        actions={<Button variant="secondary" icon="plus" onClick={() => navigate('/assess')}>New assessment</Button>}
+      />
+
+      {justAssessed && (
+        <InlineAlert tone="success" title="Recorded in the audit ledger" className="case__notice">
+          The model assessment was written with ID <code>{data.assessment_id}</code>.
+        </InlineAlert>
+      )}
+
+      <div className="case">
+        <div className="case__top">
+          <DecisionHero
+            decision={data.decision}
+            riskCategory={data.risk_category}
+            pd={data.calibrated_pd}
+            thresholds={thresholds}
+            policyVersion={data.policy_version}
+          />
+          <NextSteps decision={data.decision} reasonCodes={data.reason_codes} applicant={data.applicant_data} thresholds={thresholds} />
+        </div>
+
+        <Card as="section" eyebrow="Calibrated PD" title="Where the estimate sits in the policy" subtitle="Bands and labels come from the policy thresholds returned by the API.">
+          {thresholds ? (
+            <PdBandBar pd={data.calibrated_pd} thresholds={thresholds} policyVersion={data.policy_version} />
+          ) : policyRetired ? (
+            <InlineAlert tone="info" title="Policy thresholds unavailable">
+              This case was decided under <code>{data.policy_version}</code>, but the API now serves <code>{served.policy_version}</code>. Thresholds are not stored with audit records, so the bands are not drawn.
+            </InlineAlert>
+          ) : recompute.status === 'error' ? (
+            <InlineAlert tone="info" title="Policy thresholds unavailable">The engine could not be reached to read the policy thresholds. The recorded decision above is unaffected.</InlineAlert>
+          ) : (
+            <Skeleton height={88} radius={10} />
+          )}
+        </Card>
+
+        <Card
+          as="section"
+          eyebrow="Explanation"
+          title="Why the model assessed this risk"
+          subtitle="Factors that moved the model’s score for this applicant. They describe the model’s behavior, not causes."
+          actions={<SegmentedControl size="sm" label="Detail level" value={detail} onChange={setDetail} options={[{ value: 'plain', label: 'Plain' }, { value: 'technical', label: 'Technical' }]} />}
+          footer="TreeSHAP attributions on the uncalibrated model’s log-odds, as recorded. Bar length is relative to the largest factor shown."
+        >
+          <DriverChart codes={data.reason_codes} applicant={data.applicant_data} showTechnical={detail === 'technical'} />
+        </Card>
+
+        {recompute.status === 'ready' && thresholds ? (
+          <ScenarioLab
+            applicant={data.applicant_data}
+            baseline={{ pd: recompute.data.original.pd, decision: recompute.data.original.decision }}
+            thresholds={thresholds}
+            policyVersion={data.policy_version}
+          />
+        ) : recompute.status === 'error' ? (
+          <Card as="section" id="scenario-lab" eyebrow="Scenario lab" title="Scenarios unavailable">
+            <InlineAlert tone="info">Scenarios need the decision engine, which could not be reached: {recompute.message}</InlineAlert>
+          </Card>
+        ) : null}
+
+        <div className="case__records">
+          <ApplicantRecord applicant={data.applicant_data} />
+          <RecordDetails record={data} recompute={recompute} />
+        </div>
+      </div>
+    </div>
+  );
+}
