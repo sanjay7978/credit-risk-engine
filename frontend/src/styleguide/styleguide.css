@@ -296,3 +296,5 @@ body {
     width: 100%;
   }
 }
+
+.sg-depth { min-height: 120px; }
