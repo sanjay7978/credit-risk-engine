@@ -1,9 +1,9 @@
 /**
  * Thin client for the credit-risk decision engine API.
  *
- * Error messages intentionally match what the UI showed before this module existed:
- * POST endpoints surface `parseApiError(status, body)`, and the history endpoints keep
- * their original fixed messages. Network failures propagate unchanged.
+ * Every failure is an ApiError: `status` is the HTTP status, or 0 when the engine could
+ * not be reached at all (network error, server down, CORS). `detail` carries FastAPI's
+ * error detail when present.
  */
 
 import { parseApiError } from '../phase6Helpers';
@@ -11,56 +11,109 @@ import { parseApiError } from '../phase6Helpers';
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
 
 export class ApiError extends Error {
-  constructor(message, status, body = null) {
+  constructor(message, status, body = null, { engineOnline = false } = {}) {
     super(message);
     this.name = 'ApiError';
     this.status = status;
     this.body = body;
+    this.engineOnline = engineOnline;
+  }
+
+  /** True only when the engine itself is down, not when one request failed opaquely. */
+  get unreachable() {
+    return this.status === 0 && !this.engineOnline;
   }
 }
 
-async function postJson(path, payload, { signal } = {}) {
-  const response = await fetch(`${API_BASE_URL}${path}`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload),
-    signal,
+/** Every request outcome doubles as a liveness signal for the status indicator. */
+export const ENGINE_EVENT = 'crw:engine';
+function reportEngine(state) {
+  if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(ENGINE_EVENT, { detail: state }));
+}
+
+async function engineIsOnline() {
+  try {
+    return (await fetch(`${API_BASE_URL}/health`)).ok;
+  } catch {
+    return false;
+  }
+}
+
+async function request(path, { method = 'GET', payload, signal, fallbackMessage } = {}) {
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      method,
+      headers: payload === undefined ? undefined : { 'Content-Type': 'application/json' },
+      body: payload === undefined ? undefined : JSON.stringify(payload),
+      signal,
+    });
+  } catch (error) {
+    if (error?.name === 'AbortError') throw error;
+    // A browser cannot distinguish "server down" from an unhandled server error whose
+    // response lacks CORS headers. Ask /health to tell the two apart.
+    if (await engineIsOnline()) {
+      reportEngine('online');
+      throw new ApiError(
+        'The engine is online, but this request failed without a readable response (usually an unhandled server error).',
+        0,
+        null,
+        { engineOnline: true },
+      );
+    }
+    reportEngine('offline');
+    throw new ApiError(`Can't reach the decision engine at ${API_BASE_URL}.`, 0);
+  }
+  reportEngine('online');
+  if (!response.ok) {
+    const body = await response.json().catch(() => ({}));
+    const message = body?.detail ? parseApiError(response.status, body) : fallbackMessage ?? `Request failed (${response.status})`;
+    throw new ApiError(message, response.status, body);
+  }
+  return response.json();
+}
+
+export function assess(applicant, options = {}) {
+  return request('/assess', { method: 'POST', payload: applicant, ...options });
+}
+
+export function simulate(payload, options = {}) {
+  return request('/assess/simulate', { method: 'POST', payload, ...options });
+}
+
+export function counterfactual(payload, options = {}) {
+  return request('/assess/counterfactual', { method: 'POST', payload, ...options });
+}
+
+export function getHistory({ decision = '', limit = 30, offset = 0 } = {}, options = {}) {
+  const params = new URLSearchParams({ limit: String(limit) });
+  if (offset) params.set('offset', String(offset));
+  if (decision) params.set('decision', decision);
+  return request(`/history?${params}`, { ...options, fallbackMessage: 'Failed to load history' });
+}
+
+export function getAssessment(assessmentId, options = {}) {
+  return request(`/history/${encodeURIComponent(assessmentId)}`, {
+    ...options,
+    fallbackMessage: `Failed to fetch detail for ${assessmentId}`,
   });
-  if (!response.ok) {
-    const errData = await response.json().catch(() => ({}));
-    throw new ApiError(parseApiError(response.status, errData), response.status, errData);
+}
+
+export function getHealth(options = {}) {
+  return request('/health', options);
+}
+
+/** Readiness reloads and dry-runs the champion bundle server-side: call on demand, never poll. */
+export async function getReadiness(options = {}) {
+  try {
+    return await request('/readiness', options);
+  } catch (error) {
+    // 503 carries the readiness report in its body; surface it as data, not as a failure.
+    if (error instanceof ApiError && error.status === 503 && error.body?.status) return error.body;
+    throw error;
   }
-  return response.json();
 }
 
-export function assess(applicant, options) {
-  return postJson('/assess', applicant, options);
-}
-
-export function simulate(payload, options) {
-  return postJson('/assess/simulate', payload, options);
-}
-
-export function counterfactual(payload, options) {
-  return postJson('/assess/counterfactual', payload, options);
-}
-
-export async function getHistory({ decision = '', limit = 30 } = {}, { signal } = {}) {
-  let url = `${API_BASE_URL}/history?limit=${limit}`;
-  if (decision) {
-    url += `&decision=${encodeURIComponent(decision)}`;
-  }
-  const response = await fetch(url, { signal });
-  if (!response.ok) {
-    throw new ApiError(`Failed to load history (${response.status})`, response.status);
-  }
-  return response.json();
-}
-
-export async function getAssessment(assessmentId, { signal } = {}) {
-  const response = await fetch(`${API_BASE_URL}/history/${assessmentId}`, { signal });
-  if (!response.ok) {
-    throw new ApiError(`Failed to fetch detail for ${assessmentId}`, response.status);
-  }
-  return response.json();
+export function getChampion(options = {}) {
+  return request('/mlops/champion', options);
 }
