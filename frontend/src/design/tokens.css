@@ -128,7 +128,10 @@
 
   /* ---- Backdrop & interaction ---- */
   /* Dot grid drawn behind app content; very low contrast by design. */
-  --ds-backdrop-dot: light-dark(rgba(20, 26, 38, 0.07), rgba(232, 235, 240, 0.055));
+  --ds-backdrop-dot: light-dark(rgba(20, 26, 38, 0.09), rgba(232, 235, 240, 0.075));
+  /* Dots near the cursor brighten to this; the glow is a very soft wash under the pointer. */
+  --ds-backdrop-dot-lit: light-dark(rgba(20, 26, 38, 0.32), rgba(232, 235, 240, 0.34));
+  --ds-backdrop-glow: light-dark(rgba(20, 26, 38, 0.035), rgba(232, 235, 240, 0.045));
   /* Cursor-following highlight on cards (Spotlight). */
   --ds-spotlight: light-dark(rgba(20, 26, 38, 0.045), rgba(232, 235, 240, 0.06));
   /* Translucent bars over scrolling content; solid fallback is --ds-page. */

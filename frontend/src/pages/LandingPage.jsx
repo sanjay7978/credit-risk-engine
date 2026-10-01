@@ -23,14 +23,14 @@ const EXAMPLE_CF = ENGINE_FIXTURES.medium_risk_counterfactual;
 // The assessment pipeline in the order src/predict.py runs it, then audit persistence in
 // backend/main.py. Each step names where it is visible in the workbench.
 const WORKFLOW = [
-  ['Application', 'Income, credit, employment, household and bureau fields from the Home Credit application table.', '/assess', 'New assessment'],
-  ['Validation', 'Required fields, identifiers and domain rules are checked; invalid input is rejected before scoring.', '/assess', 'Intake errors'],
-  ['Feature pipeline', 'Raw fields plus engineered ratios such as credit-to-income, then imputed and encoded: 55 model features.', '/model', 'Model & system'],
-  ['Model score', 'Gradient-boosted trees (XGBoost) produce a raw, class-weighted score.', '/model', 'Model & system'],
-  ['Calibration', 'Platt scaling, fitted on a held-out validation split, turns the score into a probability of default.', '/cases', 'Case view'],
-  ['Explanation', 'TreeSHAP attributes the score to individual inputs; reason codes summarize the largest factors.', '/cases', 'Case view'],
-  ['Decision policy', 'Approve, manual review or reject from versioned PD thresholds. The current thresholds are illustrative.', '/model', 'Model & system'],
-  ['Audit record', 'Inputs, PD, decision, reason codes, component versions and the model bundle hash are written to the ledger.', '/cases', 'Cases'],
+  ['Application', 'file', 'Income, credit, employment, household and bureau fields from the Home Credit application table.', '/assess', 'New assessment'],
+  ['Validation', 'shield', 'Required fields, identifiers and domain rules are checked; invalid input is rejected before scoring.', '/assess', 'Intake errors'],
+  ['Feature pipeline', 'sliders', 'Raw fields plus engineered ratios such as credit-to-income, then imputed and encoded: 55 model features.', '/model', 'Model & system'],
+  ['Model score', 'tree', 'Gradient-boosted trees (XGBoost) produce a raw, class-weighted score.', '/model', 'Model & system'],
+  ['Calibration', 'gauge', 'Platt scaling, fitted on a held-out validation split, turns the score into a probability of default.', '/cases', 'Case view'],
+  ['Explanation', 'bars', 'TreeSHAP attributes the score to individual inputs; reason codes summarize the largest factors.', '/cases', 'Case view'],
+  ['Decision policy', 'scale', 'Approve, manual review or reject from versioned PD thresholds. The current thresholds are illustrative.', '/model', 'Model & system'],
+  ['Audit record', 'archive', 'Inputs, PD, decision, reason codes, component versions and the model bundle hash are written to the ledger.', '/cases', 'Cases'],
 ];
 
 function Reveal({ as: Tag = 'section', className = '', children, ...rest }) {
@@ -87,6 +87,24 @@ function Hero() {
   );
 }
 
+function WorkflowStep({ index, title, icon, text, to, where, last }) {
+  const spot = useSpotlight();
+  return (
+    <li className={`workflow__step ds-spotlight ${last ? 'is-last' : ''}`} style={{ '--i': index }} {...spot}>
+      <div className="workflow__head">
+        <span className="workflow__badge" aria-hidden="true"><Icon name={icon} size={18} /></span>
+        <span className="workflow__index" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
+      </div>
+      <h3 className="workflow__title">{title}</h3>
+      <p className="workflow__text">{text}</p>
+      <Link to={to} className="workflow__link">
+        <span>{where}</span>
+        <Icon name="arrowRight" size={14} />
+      </Link>
+    </li>
+  );
+}
+
 function Workflow() {
   return (
     <Reveal id="workflow" className="landing-section" aria-labelledby="workflow-title">
@@ -97,13 +115,8 @@ function Workflow() {
         description="Every assessment runs the same pipeline, in this order."
       />
       <ol className="workflow" aria-label="Assessment workflow steps">
-        {WORKFLOW.map(([title, text, to, where], index) => (
-          <li key={title} className="workflow__step">
-            <span className="workflow__index" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
-            <h3 className="workflow__title">{title}</h3>
-            <p className="workflow__text">{text}</p>
-            <Link to={to} className="workflow__link">{where}</Link>
-          </li>
+        {WORKFLOW.map(([title, icon, text, to, where], index) => (
+          <WorkflowStep key={title} index={index} title={title} icon={icon} text={text} to={to} where={where} last={index === WORKFLOW.length - 1} />
         ))}
       </ol>
     </Reveal>

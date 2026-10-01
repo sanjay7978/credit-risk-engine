@@ -1,5 +1,6 @@
 import { Link, Outlet, useLocation } from 'react-router-dom';
 
+import AmbientBackdrop from '../design/components/AmbientBackdrop';
 import SegmentedControl from '../design/components/SegmentedControl';
 import { useThemePreference } from '../design/hooks/useThemePreference';
 import EngineStatus from './EngineStatus';
@@ -25,6 +26,7 @@ export default function PublicLayout() {
   };
   return (
     <div className="public">
+      <AmbientBackdrop intensity="full" />
       <a className="app-skip" href="#main">Skip to content</a>
       <header className="public-bar">
         <div className="public-bar__inner">
