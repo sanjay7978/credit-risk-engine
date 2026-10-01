@@ -1,6 +1,7 @@
 import { Link, NavLink, Outlet } from 'react-router-dom';
 
 import { API_BASE_URL } from '../api/client';
+import AmbientBackdrop from '../design/components/AmbientBackdrop';
 import Icon from '../design/components/Icon';
 import SegmentedControl from '../design/components/SegmentedControl';
 import { useThemePreference } from '../design/hooks/useThemePreference';
@@ -35,6 +36,7 @@ export default function Shell() {
   const [theme, setTheme] = useThemePreference();
   return (
     <div className="app">
+      <AmbientBackdrop intensity="subtle" />
       <a className="app-skip" href="#main">Skip to content</a>
       <aside className="app-sidebar">
         <Link to="/" className="app-brand" aria-label="Credit Risk Workbench, product overview">
@@ -66,7 +68,7 @@ export default function Shell() {
           <SegmentedControl size="sm" label="Color theme" value={theme} onChange={setTheme} options={THEME_OPTIONS} />
         </div>
       </aside>
-      <main id="main" className="app-main ds-backdrop" tabIndex={-1}>
+      <main id="main" className="app-main" tabIndex={-1}>
         <Outlet />
       </main>
     </div>

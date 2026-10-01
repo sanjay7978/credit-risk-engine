@@ -1,9 +1,13 @@
 /* Application shell and page layouts. Tokens only; component styles live in design.css. */
 
-html,
+/* Only <html> paints the page color. A body background would be painted above the
+   negative-z-index ambient backdrop and hide it. */
+html {
+  background: var(--ds-page);
+}
 body {
   margin: 0;
-  background: var(--ds-page);
+  background: transparent;
 }
 
 a {
@@ -568,24 +572,6 @@ a:hover { text-decoration-color: currentColor; }
 .landing-section { display: grid; gap: var(--ds-space-8); scroll-margin-top: 80px; }
 .landing-section .ds-section-heading__title { font-family: var(--ds-font-display); font-weight: var(--ds-weight-medium); font-size: 2rem; letter-spacing: -0.02em; }
 
-.workflow {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 1px;
-  border: 1px solid var(--ds-border);
-  border-radius: var(--ds-radius-lg);
-  overflow: hidden;
-  background: var(--ds-border);
-}
-.workflow__step { display: grid; gap: 6px; align-content: start; padding: var(--ds-space-6); background: var(--ds-surface-1); }
-.workflow__index { font-family: var(--ds-font-mono); font-size: var(--ds-text-12); color: var(--ds-text-3); }
-.workflow__title { margin: 0; font-size: var(--ds-text-16); font-weight: var(--ds-weight-semibold); letter-spacing: -0.01em; }
-.workflow__text { margin: 0; font-size: var(--ds-text-13); color: var(--ds-text-2); line-height: var(--ds-leading-snug); }
-.workflow__link { margin-top: var(--ds-space-2); font-size: var(--ds-text-12); font-weight: var(--ds-weight-medium); color: var(--ds-text-2); }
-.workflow__link::after { content: ' →'; }
 
 .capabilities { display: grid; gap: 96px; }
 .capability {
@@ -672,7 +658,6 @@ a:hover { text-decoration-color: currentColor; }
 @media (max-width: 1100px) {
   .landing-hero, .capability { grid-template-columns: minmax(0, 1fr); }
   .capability--flip .capability__copy { order: 0; }
-  .workflow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .limits { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .overview-grid { grid-template-columns: minmax(0, 1fr); }
   .overview-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -684,7 +669,6 @@ a:hover { text-decoration-color: currentColor; }
   .public-bar__actions .ds-segmented__option span { display: none; }
   .landing { padding: 0 var(--ds-space-4) var(--ds-space-12); gap: 80px; }
   .landing-hero { padding-top: 48px; }
-  .workflow, .limits, .capability__tiles { grid-template-columns: minmax(0, 1fr); }
   .capabilities { gap: 64px; }
   .public-footer__nav { margin-left: 0; }
 }
@@ -837,14 +821,6 @@ a:hover { text-decoration-color: currentColor; }
 .app-nav__link:hover .ds-icon { transform: translateX(2px); }
 
 /* Workflow steps: tint, index darkens, arrow slides. */
-.workflow__step { transition: background-color var(--ds-duration-base) var(--ds-ease-out); }
-.workflow__step:hover { background: var(--ds-surface-2); }
-.workflow__index { transition: color var(--ds-duration-base) var(--ds-ease-out); }
-.workflow__step:hover .workflow__index { color: var(--ds-text-1); }
-.workflow__link { display: inline-block; text-decoration: none; transition: color var(--ds-duration-fast) var(--ds-ease-out); }
-.workflow__link::after { display: inline-block; transition: transform var(--ds-duration-base) var(--ds-ease-out); }
-.workflow__link:hover { color: var(--ds-text-1); text-decoration: underline; text-underline-offset: 3px; }
-.workflow__step:hover .workflow__link::after { transform: translateX(3px); }
 
 /* Limits: soft tint on hover. */
 .limits__item { transition: background-color var(--ds-duration-base) var(--ds-ease-out); }
@@ -879,7 +855,140 @@ a:hover { text-decoration-color: currentColor; }
   .app-brand:hover .app-mark,
   .app-brand:hover .app-mark rect,
   .app-nav__link:hover .ds-icon,
-  .workflow__step:hover .workflow__link::after,
   .action-card:hover .action-card__icon,
   .action-card__title::after { transform: none; }
+}
+
+/* ============================================================ Landing workflow (v3) */
+.workflow {
+  --wf-gap: 16px;
+  --wf-pad: 24px;
+  --wf-badge: 36px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--wf-gap);
+  counter-reset: none;
+}
+.workflow__step {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-2);
+  padding: var(--wf-pad);
+  border-radius: var(--ds-radius-lg);
+  background: var(--ds-surface-1);
+  border: 1px solid var(--ds-border);
+  box-shadow: var(--ds-shadow-1), inset 0 1px 0 var(--ds-highlight);
+  transition:
+    transform var(--ds-duration-slow) var(--ds-ease-out),
+    box-shadow var(--ds-duration-slow) var(--ds-ease-out),
+    border-color var(--ds-duration-slow) var(--ds-ease-out),
+    opacity 500ms var(--ds-ease-out);
+}
+.workflow__step:hover {
+  transform: translateY(-3px);
+  border-color: var(--ds-border-strong);
+  box-shadow: var(--ds-shadow-3), inset 0 1px 0 var(--ds-highlight);
+  z-index: 1;
+}
+
+/* Connector: from this step's badge to the next card (pipeline order). */
+.workflow__step::before {
+  content: '';
+  position: absolute;
+  top: calc(var(--wf-pad) + var(--wf-badge) / 2);
+  left: calc(var(--wf-pad) + var(--wf-badge) + 12px);
+  right: calc(var(--wf-gap) * -1);
+  height: 1px;
+  background: repeating-linear-gradient(90deg, var(--ds-border-strong) 0 6px, transparent 6px 10px);
+  transform-origin: left center;
+  transition: transform 520ms var(--ds-ease-out), background-color var(--ds-duration-base) var(--ds-ease-out);
+  transition-delay: calc(var(--i, 0) * 90ms + 200ms);
+  pointer-events: none;
+}
+.workflow__step:nth-child(4n)::before,
+.workflow__step.is-last::before { display: none; }
+.workflow__step:hover::before { background: repeating-linear-gradient(90deg, var(--ds-text-2) 0 6px, transparent 6px 10px); }
+
+.workflow__head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--ds-space-2); }
+.workflow__badge {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: var(--wf-badge);
+  height: var(--wf-badge);
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface-3);
+  color: var(--ds-text-2);
+  box-shadow: 0 0 0 4px var(--ds-surface-1);
+  transition: background-color var(--ds-duration-slow) var(--ds-ease-out), color var(--ds-duration-slow) var(--ds-ease-out), transform var(--ds-duration-slow) var(--ds-ease-out);
+}
+.workflow__step:hover .workflow__badge { background: var(--ds-text-1); color: var(--ds-surface-1); transform: scale(1.06) rotate(-3deg); }
+.workflow__index {
+  position: relative;
+  z-index: 1;
+  padding: 2px 0 2px 8px;
+  background: var(--ds-surface-1);
+  font-family: var(--ds-font-mono);
+  font-size: var(--ds-text-12);
+  color: var(--ds-text-3);
+  transition: color var(--ds-duration-base) var(--ds-ease-out);
+}
+.workflow__step:hover .workflow__index { color: var(--ds-text-1); }
+.workflow__title { margin: 0; font-size: var(--ds-text-16); font-weight: var(--ds-weight-semibold); letter-spacing: -0.01em; }
+.workflow__text { margin: 0; font-size: var(--ds-text-13); color: var(--ds-text-2); line-height: var(--ds-leading-snug); }
+.workflow__link {
+  margin-top: auto;
+  padding-top: var(--ds-space-3);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  align-self: flex-start;
+  font-size: var(--ds-text-12);
+  font-weight: var(--ds-weight-medium);
+  color: var(--ds-text-2);
+  text-decoration: none;
+  transition: color var(--ds-duration-fast) var(--ds-ease-out);
+}
+.workflow__link .ds-icon { transition: transform var(--ds-duration-base) var(--ds-ease-out); }
+.workflow__link:hover { color: var(--ds-text-1); }
+.workflow__link:hover span { text-decoration: underline; text-underline-offset: 3px; }
+.workflow__step:hover .workflow__link .ds-icon { transform: translateX(3px); }
+
+/* Entrance: cards rise in order and connectors draw after them (only with the reveal hook). */
+.reveal .workflow__step { transition-delay: calc(var(--i, 0) * 70ms); }
+.reveal:not(.is-visible) .workflow__step { opacity: 0; transform: translateY(12px); }
+.reveal:not(.is-visible) .workflow__step::before { transform: scaleX(0); }
+.reveal.is-visible .workflow__step:hover { transition-delay: 0s; }
+
+@media (max-width: 1100px) {
+  .workflow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .workflow__step:nth-child(4n)::before { display: block; }
+  .workflow__step:nth-child(2n)::before { display: none; }
+}
+@media (max-width: 760px) {
+  .workflow { grid-template-columns: minmax(0, 1fr); --wf-gap: 20px; }
+  .workflow__step:nth-child(2n)::before,
+  .workflow__step:nth-child(4n)::before { display: block; }
+  .workflow__step.is-last::before { display: none; }
+  /* Stacked: a short vertical link bridging the gap between cards, under the icon column. */
+  .workflow__step::before {
+    top: 100%;
+    left: calc(var(--wf-pad) + var(--wf-badge) / 2);
+    right: auto;
+    width: 1px;
+    height: calc(var(--wf-gap) + 2px);
+    background: repeating-linear-gradient(180deg, var(--ds-border-strong) 0 6px, transparent 6px 10px);
+    transform-origin: top center;
+  }
+  .reveal:not(.is-visible) .workflow__step::before { transform: scaleY(0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .workflow__step:hover,
+  .workflow__step:hover .workflow__badge,
+  .workflow__step:hover .workflow__link .ds-icon { transform: none; }
 }

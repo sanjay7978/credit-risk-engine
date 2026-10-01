@@ -45,3 +45,25 @@ describe('status vocabulary', () => {
     expect(screen.getByText('Approve').nextSibling).toHaveAttribute('aria-busy', 'true');
   });
 });
+
+describe('AmbientBackdrop', async () => {
+  const { default: AmbientBackdrop } = await import('../src/design/components/AmbientBackdrop');
+
+  it('renders the cursor-lit layers only for fine pointers without reduced motion', () => {
+    mockMedia({ fine: true, reduced: false });
+    const { container, unmount } = render(<AmbientBackdrop />);
+    const root = container.querySelector('.ambient');
+    expect(root).toHaveAttribute('aria-hidden', 'true');
+    expect(root).toHaveAttribute('data-interactive', 'on');
+    expect(container.querySelector('.ambient__lit')).not.toBeNull();
+    unmount();
+  });
+
+  it('is a static dot grid under reduced motion or touch', () => {
+    mockMedia({ fine: true, reduced: true });
+    const { container } = render(<AmbientBackdrop />);
+    expect(container.querySelector('.ambient')).toHaveAttribute('data-interactive', 'off');
+    expect(container.querySelector('.ambient__lit')).toBeNull();
+    expect(container.querySelector('.ambient__dots')).not.toBeNull();
+  });
+});
