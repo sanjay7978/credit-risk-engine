@@ -13,6 +13,7 @@ import DecisionHero from '../design/viz/DecisionHero';
 import DriverChart from '../design/viz/DriverChart';
 import PdBandBar from '../design/viz/PdBandBar';
 import { recallPolicy, rememberPolicy } from '../lib/policyCache';
+import { onSectionLinkClick } from '../lib/scroll';
 import { formatDateTime, shortId } from '../lib/time';
 import NextSteps from './case/NextSteps';
 import { ApplicantRecord, RecordDetails } from './case/RecordPanels';
@@ -155,7 +156,7 @@ export default function CasePage() {
               pd={data.calibrated_pd}
               thresholds={thresholds}
               policyVersion={data.policy_version}
-              actions={<a href="#scenario-lab" className="ds-button ds-button--secondary ds-button--sm hero-link"><span className="ds-button__content">Try scenarios</span></a>}
+              actions={<a href="#scenario-lab" onClick={onSectionLinkClick} className="ds-button ds-button--secondary ds-button--sm hero-link"><span className="ds-button__content">Try scenarios</span></a>}
             />
           </div>
 

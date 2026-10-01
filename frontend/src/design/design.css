@@ -1153,3 +1153,20 @@
 @media (prefers-reduced-motion: reduce) {
   .ds-histo__col { animation: none; }
 }
+
+/* ============================================================ Button hover lift */
+.ds-button--primary:hover:not(:disabled),
+.ds-button--secondary:hover:not(:disabled) { transform: translateY(-1px); box-shadow: var(--ds-shadow-2); }
+.ds-button--primary:active:not(:disabled),
+.ds-button--secondary:active:not(:disabled) { transform: translateY(0) scale(0.99); box-shadow: var(--ds-shadow-1); }
+.ds-button .ds-icon { transition: transform var(--ds-duration-base) var(--ds-ease-out); }
+.ds-button:hover:not(:disabled) .ds-icon { transform: translateX(1px); }
+
+/* Segmented options: soft hover tint on unselected options. */
+.ds-segmented__option:not(.is-checked):hover { background: color-mix(in srgb, var(--ds-control-thumb) 55%, transparent); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-button--primary:hover:not(:disabled),
+  .ds-button--secondary:hover:not(:disabled),
+  .ds-button:hover:not(:disabled) .ds-icon { transform: none; }
+}

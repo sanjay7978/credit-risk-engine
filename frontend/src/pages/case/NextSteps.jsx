@@ -1,6 +1,7 @@
 import Card from '../../design/components/Card';
 import { describeDriver } from '../../lib/featureLabels';
 import { formatThreshold } from '../../lib/format';
+import { onSectionLinkClick } from '../../lib/scroll';
 
 function adverseDrivers(reasonCodes, applicant, limit = 3) {
   return reasonCodes
@@ -53,7 +54,7 @@ export default function NextSteps({ decision, reasonCodes, applicant, thresholds
         )}
         <p className="next__label">Then</p>
         <ul className="next__list next__list--plain">
-          <li><a href="#scenario-lab">Compare model-based scenarios</a> to see which changes move the estimate across a threshold.</li>
+          <li><a href="#scenario-lab" onClick={onSectionLinkClick}>Compare model-based scenarios</a> to see which changes move the estimate across a threshold.</li>
           <li>Record the underwriter’s decision in your case system. This workbench records the model assessment only.</li>
         </ul>
       </Card>

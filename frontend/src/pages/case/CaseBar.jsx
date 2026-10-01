@@ -1,6 +1,7 @@
 import DecisionPill from '../../design/components/DecisionPill';
 import { useScrollSpy } from '../../design/hooks/useScrollSpy';
 import { formatPct } from '../../lib/format';
+import { onSectionLinkClick } from '../../lib/scroll';
 import { shortId } from '../../lib/time';
 
 const CASE_SECTIONS = [
@@ -30,6 +31,7 @@ export default function CaseBar({ record, sentinelId = 'decision' }) {
             <a
               key={id}
               href={`#${id}`}
+              onClick={onSectionLinkClick}
               className={`case-bar__link ${active === id ? 'is-active' : ''}`}
               aria-current={active === id ? 'location' : undefined}
               tabIndex={pastSentinel ? 0 : -1}
