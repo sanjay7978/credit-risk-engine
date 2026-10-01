@@ -3,19 +3,24 @@ import { bandForPd, decisionMeta } from '../../lib/policy';
 import DecisionPill from '../components/DecisionPill';
 import { useTween } from '../hooks/useTween';
 
-/**
- * Case header answering "what decision was produced?" and "what is the calibrated PD?".
- * The decision shown is the API's decision; the sentence explains which policy band
- * produced it. Risk category is shown as its own label, not merged with the decision.
- */
-export default function DecisionHero({ decision, riskCategory, pd, thresholds, policyVersion, meta }) {
-  const tweened = useTween(pd, { duration: 420 });
+function bandSentence(pd, thresholds) {
   const band = bandForPd(pd, thresholds);
-  const tone = decisionMeta(decision).tone;
-  const bandText =
+  const range =
     band.decision === 'MANUAL_REVIEW'
       ? `${formatThreshold(thresholds.approve_threshold)}–${formatThreshold(thresholds.review_threshold)}`
       : band.rule.replace('PD ', '');
+  return `within the ${decisionMeta(band.decision).label.toLowerCase()} band (${range})`;
+}
+
+/**
+ * Case header answering "what decision was produced?" and "what is the calibrated PD?".
+ * The decision shown is the recorded/API decision; the sentence explains which policy band
+ * produced it. When the policy thresholds are not known, the band is not guessed.
+ * Risk category is shown as its own label, not merged with the decision.
+ */
+export default function DecisionHero({ decision, riskCategory, pd, thresholds = null, policyVersion, meta, actions }) {
+  const tweened = useTween(pd, { duration: 420 });
+  const tone = decisionMeta(decision).tone;
 
   return (
     <section className={`ds-hero ds-hero--${tone}`} aria-label="Assessment outcome">
@@ -41,12 +46,17 @@ export default function DecisionHero({ decision, riskCategory, pd, thresholds, p
       </div>
 
       <p className="ds-hero__summary">
-        Estimated {formatPct(pd)} probability of default — within the{' '}
-        {decisionMeta(band.decision).label.toLowerCase()} band ({bandText})
+        Estimated {formatPct(pd)} probability of default
+        {thresholds ? <> — {bandSentence(pd, thresholds)}</> : null}
         {policyVersion ? <> under <code className="ds-code">{policyVersion}</code></> : null}.
       </p>
 
-      {meta && <div className="ds-hero__meta">{meta}</div>}
+      {(meta || actions) && (
+        <div className="ds-hero__meta">
+          {meta}
+          {actions && <div className="ds-hero__actions">{actions}</div>}
+        </div>
+      )}
     </section>
   );
 }
