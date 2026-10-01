@@ -186,7 +186,8 @@ describe('Cases ledger', () => {
   });
 
   it('lists cases, keeps the filter in the URL and pages through results', async () => {
-    mockApi({
+    const fetchMock = mockApi({
+      'POST /assess/simulate': () => json(SIMULATE_SAME),
       'GET /history': ({ searchParams }) => {
         const decision = searchParams.get('decision');
         const limit = Number(searchParams.get('limit'));
@@ -201,8 +202,13 @@ describe('Cases ledger', () => {
     renderAt('/cases');
 
     expect(await screen.findByText('1–25 of 42')).toBeInTheDocument();
-    expect(screen.getAllByRole('row')).toHaveLength(26);
-    expect(await screen.findByText('26 · 62%')).toBeInTheDocument();
+    const ledgerTable = screen.getByRole('table', { name: 'Recorded assessments' });
+    expect(within(ledgerTable).getAllByRole('row')).toHaveLength(26);
+    expect(await screen.findByText('62% of 42 recorded')).toBeInTheDocument();
+    // The histogram is built from the displayed page: no extra /history request for it.
+    const pageRequests = fetchMock.mock.calls.filter(([url]) => /\/history\?limit=25/.test(url));
+    expect(pageRequests).toHaveLength(1);
+    expect(screen.getByText('PD distribution of the 25 cases on this page', { selector: '.ds-histo__title' })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Next' }));
     expect(await screen.findByText('26–42 of 42')).toBeInTheDocument();
@@ -214,7 +220,7 @@ describe('Cases ledger', () => {
   });
 
   it('explains an unavailable ledger', async () => {
-    mockApi({ 'GET /history': () => json({ detail: 'db down' }, 503) });
+    mockApi({ 'GET /history': () => json({ detail: 'db down' }, 503), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
     renderAt('/cases');
     expect(await screen.findByText('Audit ledger unavailable')).toBeInTheDocument();
   });
@@ -289,5 +295,45 @@ describe('Overview', () => {
     renderAt('/overview');
     expect(await screen.findByText('Audit ledger unavailable')).toBeInTheDocument();
     expect(screen.queryByText('0')).toBeNull();
+  });
+});
+
+describe('Cases visuals honesty', () => {
+  const row = (n, pd, decision, policy_version) => ({
+    assessment_id: `${String(n).padStart(8, '0')}-0000-0000-0000-000000000000`,
+    created_at: '2026-09-30T19:17:00+00:00',
+    raw_probability: 0.4,
+    calibrated_pd: pd,
+    risk_category: 'LOW',
+    decision,
+    model_version: 'xgboost_calibrated_v1',
+    policy_version,
+    bundle_id: 'champion-v1.0.0',
+  });
+  const historyWith = (items) => ({ searchParams }) => {
+    const limit = Number(searchParams.get('limit'));
+    if (limit === 1) return json({ items: [], total_count: 1, limit, offset: 0 });
+    return json({ items, total_count: items.length, limit, offset: 0 });
+  };
+
+  it('draws threshold lines only for a single policy version the engine returned', async () => {
+    mockApi({ 'GET /history': historyWith([row(1, 0.05, 'APPROVE', 'illustrative_policy_v1'), row(2, 0.15, 'MANUAL_REVIEW', 'illustrative_policy_v1')]), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
+    renderAt('/cases');
+    expect(await screen.findByText('Approve below 10%')).toBeInTheDocument();
+  });
+
+  it('shows no threshold lines for mixed policy versions', async () => {
+    mockApi({ 'GET /history': historyWith([row(1, 0.05, 'APPROVE', 'illustrative_policy_v1'), row(2, 0.15, 'APPROVE', 'legacy_policy_v0')]), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
+    renderAt('/cases');
+    expect(await screen.findByText(/decided under different policy versions; thresholds not shown/)).toBeInTheDocument();
+    expect(screen.queryByText('Approve below 10%')).toBeNull();
+  });
+
+  it('keeps the true PD when the meter clamps', async () => {
+    mockApi({ 'GET /history': historyWith([row(1, 0.492, 'REJECT', 'illustrative_policy_v1')]), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
+    renderAt('/cases');
+    const table = await screen.findByRole('table', { name: 'Recorded assessments' });
+    expect(await within(table).findByText('49.20%')).toBeInTheDocument();
+    expect(within(table).getByRole('img', { name: '49.20%, beyond the 30% meter range' })).toBeInTheDocument();
   });
 });

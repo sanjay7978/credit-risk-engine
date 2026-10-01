@@ -1062,3 +1062,94 @@
   .ds-status-dot--pending .ds-status-dot__dot { animation: none; }
   .ds-card--interactive:hover { transform: none; }
 }
+
+/* ============================================================ Viz: PD histogram */
+.ds-histo { margin: 0; display: grid; gap: var(--ds-space-3); }
+.ds-histo__head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--ds-space-2) var(--ds-space-4); }
+.ds-histo__title { font-size: var(--ds-text-13); font-weight: var(--ds-weight-semibold); }
+.ds-histo__legend { list-style: none; margin: 0; padding: 0; display: flex; gap: var(--ds-space-4); font-size: var(--ds-text-12); color: var(--ds-text-2); }
+.ds-histo__legend li { display: inline-flex; align-items: center; gap: 6px; }
+.ds-histo__swatch { width: 8px; height: 8px; border-radius: 2px; }
+.ds-histo__swatch--approve, .ds-histo__seg--approve { background: var(--ds-approve); }
+.ds-histo__swatch--review, .ds-histo__seg--review { background: var(--ds-review); }
+.ds-histo__swatch--reject, .ds-histo__seg--reject { background: var(--ds-reject); }
+
+.ds-histo__plot { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--ds-space-2); }
+.ds-histo__ylabel { display: flex; flex-direction: column; justify-content: space-between; height: 120px; font-size: 11px; color: var(--ds-text-3); font-variant-numeric: tabular-nums; text-align: right; }
+.ds-histo__area { position: relative; padding-bottom: 22px; }
+.ds-histo__bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 2px;
+  height: 120px;
+  border-bottom: 1px solid var(--ds-viz-axis);
+  background: linear-gradient(var(--ds-viz-grid), var(--ds-viz-grid)) 0 0 / 100% 1px no-repeat;
+}
+.ds-histo__bin { flex: 1; height: 100%; display: flex; align-items: flex-end; min-width: 0; }
+.ds-histo__tip { display: flex !important; align-items: flex-end; width: 100%; height: 100%; }
+.ds-histo__col {
+  display: flex;
+  flex-direction: column-reverse;
+  gap: 1px;
+  width: 100%;
+  min-height: 0;
+  border-radius: 3px 3px 0 0;
+  overflow: hidden;
+  outline-offset: 2px;
+  transform-origin: bottom;
+  animation: ds-histo-grow var(--ds-duration-data) var(--ds-ease-out) both;
+}
+.ds-histo__col:focus-visible { outline: 2px solid var(--ds-focus-ring); }
+.ds-histo__col:hover .ds-histo__seg { filter: brightness(1.08); }
+.ds-histo__seg { display: block; min-height: 2px; }
+@keyframes ds-histo-grow { from { transform: scaleY(0); } to { transform: scaleY(1); } }
+
+.ds-histo__line { position: absolute; top: 0; bottom: 22px; width: 0; border-left: 1.5px dashed var(--ds-text-2); pointer-events: none; }
+.ds-histo__line-label {
+  position: absolute;
+  top: -2px;
+  left: 6px;
+  padding: 1px 6px;
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-surface-1);
+  font-size: 11px;
+  color: var(--ds-text-2);
+  white-space: nowrap;
+}
+.ds-histo__axis { position: absolute; left: 0; right: 0; bottom: 0; height: 18px; font-size: 11px; color: var(--ds-text-3); font-variant-numeric: tabular-nums; }
+.ds-histo__axis span { position: absolute; transform: translateX(-50%); }
+.ds-histo__axis span:first-child { transform: none; }
+.ds-histo__axis span:last-child { transform: translateX(-100%); }
+.ds-histo__foot { display: flex; flex-wrap: wrap; gap: 4px var(--ds-space-4); font-size: var(--ds-text-12); color: var(--ds-text-3); }
+
+/* ============================================================ Viz: inline PD meter */
+.ds-meter { position: relative; display: inline-block; width: 72px; height: 10px; vertical-align: middle; }
+.ds-meter__track { position: absolute; left: 0; right: 0; top: 4px; height: 2px; border-radius: 2px; background: var(--ds-border-strong); }
+.ds-meter__fill { position: absolute; left: 0; top: 4px; height: 2px; border-radius: 2px; background: var(--ds-text-3); }
+.ds-meter__tick { position: absolute; top: 1px; width: 1px; height: 8px; background: var(--ds-text-3); }
+.ds-meter__dot {
+  position: absolute;
+  top: 1px;
+  width: 8px;
+  height: 8px;
+  margin-left: -4px;
+  border-radius: 50%;
+  background: var(--ds-viz-marker);
+  box-shadow: 0 0 0 2px var(--ds-surface-1);
+}
+/* Overflow: open chevron cap at the right end; the true value lives in the label. */
+.ds-meter__cap {
+  position: absolute;
+  right: -2px;
+  top: 0;
+  width: 8px;
+  height: 8px;
+  border-top: 2px solid var(--ds-viz-marker);
+  border-right: 2px solid var(--ds-viz-marker);
+  transform: rotate(45deg) translate(-1px, 1px);
+}
+.ds-meter.is-overflow .ds-meter__fill { background: var(--ds-viz-marker); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-histo__col { animation: none; }
+}
