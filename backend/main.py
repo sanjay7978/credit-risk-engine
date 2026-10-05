@@ -33,6 +33,7 @@ from backend.schemas import (
     SimulationResponse,
 )
 from src.mlops.bundle import ModelBundle, ModelIntegrityError
+from src.mlops.config import DEFAULT_ENV_CONFIG
 from src.mlops.registry import (
     InvalidStateTransitionError,
     ModelNotFoundError,
@@ -65,6 +66,35 @@ app.add_middleware(
 )
 
 PRESETS_PATH = Path(__file__).parent / "presets.json"
+
+# Advisory OOD check on every recorded assessment (ENABLE_OOD_SAFEGUARD, default on).
+OOD_ENABLED = DEFAULT_ENV_CONFIG.enable_ood_safeguard
+
+
+def _build_audit_record(assessment_id: str, applicant_dict: dict[str, Any], result: dict[str, Any]) -> AssessmentAudit:
+    """Map one assess_applicant() result onto an immutable audit row."""
+    policy_version = (
+        result.get("policy", {}).get("policy_version", "illustrative_policy_v1")
+        if isinstance(result.get("policy"), dict)
+        else "illustrative_policy_v1"
+    )
+    return AssessmentAudit(
+        assessment_id=assessment_id,
+        created_at=datetime.now(timezone.utc),
+        applicant_data=applicant_dict,
+        raw_probability=float(result["raw_probability"]),
+        calibrated_pd=float(result["pd"]),
+        risk_category=str(result["risk_category"]),
+        decision=str(result["decision"]),
+        reason_codes=result.get("reason_codes", []),
+        model_version=str(result.get("model_version", "xgboost_calibrated_v1")),
+        calibration_version=str(result.get("calibration_version", "platt_scaling_validation_v1")),
+        feature_pipeline_version=str(result.get("feature_pipeline_version", "phase1_features_v1")),
+        policy_version=str(policy_version),
+        bundle_id=result.get("bundle_id"),
+        bundle_hash=result.get("bundle_hash"),
+        ood_assessment=result.get("ood_assessment"),
+    )
 
 
 @app.get("/liveness", status_code=status.HTTP_200_OK)
@@ -152,7 +182,7 @@ def assess(
 
     # Step 2: ML Inference & Decision Policy
     try:
-        result = assess_applicant(applicant_dict)
+        result = assess_applicant(applicant_dict, enable_ood=OOD_ENABLED)
     except (DataValidationError, ValueError) as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -167,27 +197,7 @@ def assess(
     # Step 3: Immutable Audit Persistence
     assessment_id = str(uuid.uuid4())
     try:
-        policy_version = (
-            result.get("policy", {}).get("policy_version", "illustrative_policy_v1")
-            if isinstance(result.get("policy"), dict)
-            else "illustrative_policy_v1"
-        )
-        audit_record = AssessmentAudit(
-            assessment_id=assessment_id,
-            created_at=datetime.now(timezone.utc),
-            applicant_data=applicant_dict,
-            raw_probability=float(result["raw_probability"]),
-            calibrated_pd=float(result["pd"]),
-            risk_category=str(result["risk_category"]),
-            decision=str(result["decision"]),
-            reason_codes=result.get("reason_codes", []),
-            model_version=str(result.get("model_version", "xgboost_calibrated_v1")),
-            calibration_version=str(result.get("calibration_version", "platt_scaling_validation_v1")),
-            feature_pipeline_version=str(result.get("feature_pipeline_version", "phase1_features_v1")),
-            policy_version=str(policy_version),
-            bundle_id=result.get("bundle_id"),
-            bundle_hash=result.get("bundle_hash"),
-        )
+        audit_record = _build_audit_record(assessment_id, applicant_dict, result)
         db.add(audit_record)
         db.commit()
     except Exception as exc:
@@ -244,6 +254,7 @@ def get_history(
                 model_version=rec.model_version,
                 policy_version=rec.policy_version,
                 bundle_id=rec.bundle_id,
+                ood_severity=(rec.ood_assessment or {}).get("severity"),
             )
             for rec in records
         ]
@@ -310,30 +321,10 @@ def assess_batch(
 
     for applicant in batch_request.applicants:
         applicant_dict = applicant.to_applicant_dict()
-        result = assess_applicant(applicant_dict)
+        result = assess_applicant(applicant_dict, enable_ood=OOD_ENABLED)
 
         assessment_id = str(uuid.uuid4())
-        policy_version = (
-            result.get("policy", {}).get("policy_version", "illustrative_policy_v1")
-            if isinstance(result.get("policy"), dict)
-            else "illustrative_policy_v1"
-        )
-        audit_record = AssessmentAudit(
-            assessment_id=assessment_id,
-            created_at=datetime.now(timezone.utc),
-            applicant_data=applicant_dict,
-            raw_probability=float(result["raw_probability"]),
-            calibrated_pd=float(result["pd"]),
-            risk_category=str(result["risk_category"]),
-            decision=str(result["decision"]),
-            reason_codes=result.get("reason_codes", []),
-            model_version=str(result.get("model_version", "xgboost_calibrated_v1")),
-            calibration_version=str(result.get("calibration_version", "platt_scaling_validation_v1")),
-            feature_pipeline_version=str(result.get("feature_pipeline_version", "phase1_features_v1")),
-            policy_version=str(policy_version),
-            bundle_id=result.get("bundle_id"),
-            bundle_hash=result.get("bundle_hash"),
-        )
+        audit_record = _build_audit_record(assessment_id, applicant_dict, result)
         db.add(audit_record)
         result["assessment_id"] = assessment_id
         assessments.append(result)

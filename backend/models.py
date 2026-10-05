@@ -50,6 +50,9 @@ class AssessmentAudit(Base):
     bundle_id = Column(String(100), nullable=True, index=True)
     bundle_hash = Column(String(64), nullable=True)
 
+    # Advisory out-of-distribution check; null for records written before it was applied
+    ood_assessment = Column(JsonType, nullable=True)
+
     # Relationship to outcome
     outcome = relationship(
         "LoanOutcome",
@@ -84,6 +87,7 @@ class AssessmentAudit(Base):
             "bundle_id": self.bundle_id,
             "bundle_hash": self.bundle_hash,
             "bundle_model_version": self.bundle_model_version,
+            "ood_assessment": self.ood_assessment,
         }
 
 
