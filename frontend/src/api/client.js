@@ -85,11 +85,31 @@ export function counterfactual(payload, options = {}) {
   return request('/assess/counterfactual', { method: 'POST', payload, ...options });
 }
 
-export function getHistory({ decision = '', limit = 30, offset = 0 } = {}, options = {}) {
+export function getHistory({ decision = '', limit = 30, offset = 0, reviewStatus = '', sort = '' } = {}, options = {}) {
   const params = new URLSearchParams({ limit: String(limit) });
   if (offset) params.set('offset', String(offset));
   if (decision) params.set('decision', decision);
+  if (reviewStatus) params.set('review_status', reviewStatus);
+  if (sort) params.set('sort', sort);
   return request(`/history?${params}`, { ...options, fallbackMessage: 'Failed to load history' });
+}
+
+/** Record the underwriter's decision. The model's audit record is never modified. */
+export function createReview(assessmentId, review, options = {}) {
+  return request(`/history/${encodeURIComponent(assessmentId)}/review`, {
+    method: 'POST',
+    payload: review,
+    ...options,
+    fallbackMessage: 'Failed to record the review',
+  });
+}
+
+export function getReviewSummary(options = {}) {
+  return request('/reviews/summary', { ...options, fallbackMessage: 'Failed to load the review summary' });
+}
+
+export function getRecentReviews({ limit = 10 } = {}, options = {}) {
+  return request(`/reviews?limit=${limit}`, { ...options, fallbackMessage: 'Failed to load recent reviews' });
 }
 
 export function getAssessment(assessmentId, options = {}) {

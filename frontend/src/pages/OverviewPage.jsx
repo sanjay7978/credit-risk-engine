@@ -11,7 +11,7 @@ import SectionHeading from '../design/components/SectionHeading';
 import Skeleton from '../design/components/Skeleton';
 import StatTile from '../design/components/StatTile';
 import { useSpotlight } from '../design/hooks/usePointerEffects';
-import { useDecisionCounts, useRecentCases, useServedPolicy } from '../lib/hooks';
+import { useDecisionCounts, useRecentCases, useReviewSummary, useServedPolicy } from '../lib/hooks';
 import { formatPct, formatThreshold } from '../lib/format';
 import { DECISIONS } from '../lib/policy';
 import { formatDateTimeCompact, shortId } from '../lib/time';
@@ -90,6 +90,29 @@ function RecentCases({ recent }) {
   );
 }
 
+function ReviewCard({ summary }) {
+  const s = summary.status === 'ready' ? summary.data : null;
+  return (
+    <Card
+      as="section"
+      aria-label="Underwriter decisions"
+      eyebrow="Review queue"
+      title="Underwriter decisions"
+      actions={<Link to="/review" className="link-button">Open queue</Link>}
+    >
+      {summary.status === 'error' && <InlineAlert tone="info" title="Review summary unavailable">{summary.error.message}</InlineAlert>}
+      {summary.status === 'loading' && <Skeleton lines={3} height={10} />}
+      {s && (
+        <dl className="kv">
+          <div className="kv__row"><dt>Waiting for review</dt><dd className="ds-num">{s.pending.toLocaleString('en-US')}</dd></div>
+          <div className="kv__row"><dt>Resolved</dt><dd className="ds-num">{(s.resolved.APPROVE + s.resolved.REJECT).toLocaleString('en-US')}</dd></div>
+          <div className="kv__row"><dt>Override rate</dt><dd className="ds-num">{s.override_rate === null ? '—' : formatPct(s.override_rate, 1)}</dd></div>
+        </dl>
+      )}
+    </Card>
+  );
+}
+
 function PolicyCard({ served }) {
   return (
     <Card as="section" eyebrow="Decision policy" title="Thresholds in force" subtitle="Read from the engine with a scenario call that is not recorded.">
@@ -123,6 +146,7 @@ export default function OverviewPage() {
   const counts = useDecisionCounts();
   const recent = useRecentCases(8);
   const served = useServedPolicy();
+  const reviews = useReviewSummary();
   return (
     <div className="page">
       <PageHeader
@@ -141,6 +165,7 @@ export default function OverviewPage() {
           <RecentCases recent={recent} />
         </section>
         <div className="overview-side">
+          <ReviewCard summary={reviews} />
           <PolicyCard served={served} />
           <nav className="overview-actions" aria-label="Quick actions">
             <ActionCard to="/assess" icon="plus" title="New assessment" text="Score an application and record the decision." />

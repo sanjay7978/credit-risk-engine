@@ -8,6 +8,7 @@ import LandingPage from '../pages/LandingPage';
 import LedgerPage from '../pages/LedgerPage';
 import ModelPage from '../pages/ModelPage';
 import OverviewPage from '../pages/OverviewPage';
+import ReviewQueuePage from '../pages/ReviewQueuePage';
 import PublicLayout from './PublicLayout';
 import Shell from './Shell';
 
@@ -17,6 +18,7 @@ const TITLES = [
   [/^\/assess/, 'New assessment'],
   [/^\/cases\/[^/]+/, 'Case'],
   [/^\/cases/, 'Cases'],
+  [/^\/review/, 'Review queue'],
   [/^\/model/, 'Model & system'],
 ];
 
@@ -53,6 +55,7 @@ export default function App() {
           <Route path="assess" element={<IntakePage />} />
           <Route path="cases" element={<LedgerPage />} />
           <Route path="cases/:id" element={<CasePage />} />
+          <Route path="review" element={<ReviewQueuePage />} />
           <Route path="model" element={<ModelPage />} />
           <Route path="*" element={<NotFound />} />
         </Route>

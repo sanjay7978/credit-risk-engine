@@ -24,6 +24,7 @@ const NAV_GROUPS = [
       { to: '/overview', label: 'Overview', icon: 'monitor' },
       { to: '/assess', label: 'New assessment', icon: 'plus' },
       { to: '/cases', label: 'Cases', icon: 'list' },
+      { to: '/review', label: 'Review queue', icon: 'review' },
     ],
   },
   {

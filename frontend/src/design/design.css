@@ -916,6 +916,7 @@
 .ds-input:disabled { background: var(--ds-surface-2); color: var(--ds-text-3); cursor: not-allowed; }
 .has-error .ds-input { border-color: var(--ds-reject); }
 .ds-input[type='number']::-webkit-inner-spin-button { opacity: 0.4; }
+.ds-textarea { height: auto; min-height: 88px; padding: 10px 12px; line-height: var(--ds-leading-snug); resize: vertical; font-variant-numeric: normal; }
 
 .ds-select {
   appearance: none;
