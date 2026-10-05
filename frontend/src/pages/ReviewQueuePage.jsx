@@ -59,7 +59,7 @@ function SummaryTiles({ summary }) {
   return (
     <div className="overview-tiles">
       <StatTile label="Waiting for review" tone="review" loading={!s} value={s?.pending.toLocaleString('en-US')} caption={s ? `of ${s.manual_review_total.toLocaleString('en-US')} manual-review cases` : undefined} />
-      <StatTile label="Resolved by underwriters" loading={!s} value={s ? (s.resolved.APPROVE + s.resolved.REJECT).toLocaleString('en-US') : null} caption={s ? `${s.resolved.APPROVE} approved · ${s.resolved.REJECT} declined` : undefined} />
+      <StatTile label="Resolved by underwriters" loading={!s} value={s ? (s.resolved.APPROVE + s.resolved.REJECT).toLocaleString('en-US') : null} caption={s ? `${s.resolved.APPROVE} approved · ${s.resolved.REJECT} rejected` : undefined} />
       <StatTile label="Overrides" loading={!s} value={s ? overrides.toLocaleString('en-US') : null} caption={s ? `${s.overrides.low_side} low-side · ${s.overrides.high_side} high-side` : undefined} />
       <StatTile
         label="Override rate"

@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import uuid
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -46,6 +47,8 @@ from src.mlops.registry import (
     resolve_active_champion_bundle,
 )
 from src.counterfactual import find_counterfactual, simulate_scenario
+from src.mlops.outcomes import compute_realized_drift
+from src.monitoring import traffic_drift_report
 from src.predict import assess_applicant
 from src.validation import DataValidationError
 
@@ -71,6 +74,7 @@ app.add_middleware(
 )
 
 PRESETS_PATH = Path(__file__).parent / "presets.json"
+MONITORING_REFERENCE_PATH = Path(__file__).resolve().parent.parent / "models" / "monitoring_reference.json"
 
 # Advisory OOD check on every recorded assessment (ENABLE_OOD_SAFEGUARD, default on).
 OOD_ENABLED = DEFAULT_ENV_CONFIG.enable_ood_safeguard
@@ -519,6 +523,73 @@ def counterfactual(request: CounterfactualRequest) -> dict[str, Any]:
         ) from exc
 
 
+
+
+@lru_cache(maxsize=1)
+def _monitoring_reference() -> dict[str, Any]:
+    """Reference profile built by scripts/build_monitoring_reference.py."""
+    return json.loads(MONITORING_REFERENCE_PATH.read_text())
+
+
+@app.get("/monitoring/summary", status_code=status.HTTP_200_OK, summary="Drift of recent recorded assessments against the reference population")
+def get_monitoring_summary(
+    window: int = Query(default=500, ge=10, le=5000, description="Number of most recent assessments to compare"),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Input and prediction PSI, decision mix and OOD flag rate for the most recent assessments,
+    plus realized performance once enough loan outcomes have been recorded."""
+    try:
+        reference = _monitoring_reference()
+    except FileNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Monitoring reference not found. Run: PYTHONPATH=. python scripts/build_monitoring_reference.py",
+        ) from exc
+
+    try:
+        rows = db.execute(
+            select(
+                AssessmentAudit.applicant_data,
+                AssessmentAudit.calibrated_pd,
+                AssessmentAudit.decision,
+                AssessmentAudit.created_at,
+                AssessmentAudit.ood_assessment,
+            )
+            .order_by(desc(AssessmentAudit.created_at))
+            .limit(window)
+        ).all()
+        realized = compute_realized_drift(db)
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=f"Database error while reading assessments: {exc}") from exc
+
+    report = traffic_drift_report(
+        reference,
+        [row.applicant_data for row in rows],
+        [float(row.calibrated_pd) for row in rows],
+        [row.decision for row in rows],
+    )
+    checked = [row.ood_assessment for row in rows if row.ood_assessment]
+    flagged = sum(1 for ood in checked if ood.get("is_ood"))
+    report["ood"] = {
+        "checked": len(checked),
+        "flagged": flagged,
+        "rate": round(flagged / len(checked), 4) if checked else None,
+        "by_severity": {s: sum(1 for ood in checked if ood.get("severity") == s) for s in ("NORMAL", "MODERATE", "HIGH")},
+    }
+    report["window"] = {
+        "requested": window,
+        "first_recorded_at": rows[-1].created_at.isoformat() if rows else None,
+        "last_recorded_at": rows[0].created_at.isoformat() if rows else None,
+    }
+    report["reference"] = {
+        "version": reference["version"],
+        "generated_at": reference["generated_at"],
+        "source": reference["source"],
+        "bundle_id": reference["bundle_id"],
+        "policy_version": reference["policy_version"],
+    }
+    report["realized_performance"] = realized
+    return report
 
 
 # Phase 9: Model Lifecycle & MLOps Endpoints

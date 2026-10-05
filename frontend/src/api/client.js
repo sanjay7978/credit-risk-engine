@@ -137,3 +137,8 @@ export async function getReadiness(options = {}) {
 export function getChampion(options = {}) {
   return request('/mlops/champion', options);
 }
+
+/** Drift of the most recent recorded assessments against the reference population. */
+export function getMonitoringSummary({ window = 500 } = {}, options = {}) {
+  return request(`/monitoring/summary?window=${window}`, { ...options, fallbackMessage: 'Failed to load monitoring' });
+}

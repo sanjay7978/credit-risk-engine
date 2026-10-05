@@ -7,6 +7,7 @@ import IntakePage from '../pages/IntakePage';
 import LandingPage from '../pages/LandingPage';
 import LedgerPage from '../pages/LedgerPage';
 import ModelPage from '../pages/ModelPage';
+import MonitoringPage from '../pages/MonitoringPage';
 import OverviewPage from '../pages/OverviewPage';
 import ReviewQueuePage from '../pages/ReviewQueuePage';
 import PublicLayout from './PublicLayout';
@@ -20,6 +21,7 @@ const TITLES = [
   [/^\/cases/, 'Cases'],
   [/^\/review/, 'Review queue'],
   [/^\/model/, 'Model & system'],
+  [/^\/monitoring/, 'Monitoring'],
 ];
 
 /** Per-route document title, and focus moved to main content on navigation. */
@@ -57,6 +59,7 @@ export default function App() {
           <Route path="cases/:id" element={<CasePage />} />
           <Route path="review" element={<ReviewQueuePage />} />
           <Route path="model" element={<ModelPage />} />
+          <Route path="monitoring" element={<MonitoringPage />} />
           <Route path="*" element={<NotFound />} />
         </Route>
       </Routes>

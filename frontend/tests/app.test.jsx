@@ -460,7 +460,7 @@ describe('Review workflow', () => {
     const panel = await screen.findByRole('region', { name: 'Reviewer decision' });
     expect(within(panel).queryByRole('button', { name: 'Record decision' })).toBeNull();
     await user.click(within(panel).getByRole('button', { name: 'Confirm or override' }));
-    await user.click(within(panel).getByRole('radio', { name: 'Decline' }));
+    await user.click(within(panel).getByRole('radio', { name: 'Reject' }));
     expect(within(panel).getByText('High-side override')).toBeInTheDocument();
     expect(within(panel).getByText('Declined although the policy said approve.')).toBeInTheDocument();
   });
@@ -485,7 +485,7 @@ describe('Review workflow', () => {
     const user = userEvent.setup();
     renderAt(`/cases/${CASE_ID}`);
     const panel = await screen.findByRole('region', { name: 'Record the underwriter’s decision' });
-    await user.click(within(panel).getByRole('radio', { name: 'Decline' }));
+    await user.click(within(panel).getByRole('radio', { name: 'Reject' }));
     await user.selectOptions(within(panel).getByLabelText('Main reason'), 'AFFORDABILITY');
     await user.type(within(panel).getByLabelText('Note'), 'Repayments are too high for this income.');
     await user.type(within(panel).getByLabelText('Reviewer'), 'b.reviewer');
@@ -531,5 +531,65 @@ describe('Review workflow', () => {
     renderAt('/review');
     expect(await screen.findByText('The queue is clear')).toBeInTheDocument();
     expect(await screen.findByText('No reviews recorded yet')).toBeInTheDocument();
+  });
+});
+
+describe('Monitoring', () => {
+  const bins = Array.from({ length: 10 }, (_, i) => ({
+    bin_index: i, lower_edge: i === 0 ? null : 0.02 + i * 0.01, upper_edge: i === 9 ? null : 0.03 + i * 0.01,
+    expected_proportion: 0.1, actual_proportion: i === 9 ? 0.5 : 0.0556, psi_contribution: 0.01,
+  }));
+  const REPORT = {
+    sample_size: 180, sample_status: 'indicative', min_sample: 50, indicative_below: 200, mean_pd: 0.1712,
+    features: [
+      { feature: 'credit_to_income', psi: 0.412, status: 'significant_shift', current_median: 5.1, reference_median: 3.26, current_count: 180 },
+      { feature: 'AMT_INCOME_TOTAL', psi: 0.04, status: 'stable', current_median: 150000, reference_median: 147150, current_count: 180 },
+    ],
+    prediction: { psi: 0.31, status: 'significant_shift', interpretation: 'Significant distribution shift (PSI >= 0.20); investigation recommended.', reference_mean: 0.0802, reference_median: 0.07, bin_details: bins },
+    decision_mix: { current: { APPROVE: 0.5, MANUAL_REVIEW: 0.37, REJECT: 0.13 }, reference: { APPROVE: 0.7388, MANUAL_REVIEW: 0.2171, REJECT: 0.0442 } },
+    ood: { checked: 20, flagged: 3, rate: 0.15, by_severity: { NORMAL: 17, MODERATE: 2, HIGH: 1 } },
+    window: { requested: 500, first_recorded_at: '2026-10-05T19:00:00+00:00', last_recorded_at: '2026-10-06T10:00:00+00:00' },
+    reference: { version: 'monitoring_reference_v1', generated_at: '2026-10-06T03:11:00+00:00', source: { path: 'data/evaluation/test_benchmark.csv.gz', sha256: 'x', rows: 46127 }, bundle_id: 'champion-v1.0.0', policy_version: 'illustrative_policy_v1' },
+    realized_performance: { status: 'INSUFFICIENT_DATA', sample_size: 4, min_required: 30, alert_level: 'INFO', message: '' },
+  };
+
+  it('shows input and prediction drift against the reference, with honest sample caveats', async () => {
+    const api = mockApi({ 'GET /monitoring/summary': () => json(REPORT) });
+    const user = userEvent.setup();
+    renderAt('/monitoring');
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Monitoring' })).toBeInTheDocument();
+    expect(await screen.findByText('Indicative only')).toBeInTheDocument();
+    expect(screen.getByText('0.310')).toBeInTheDocument();
+    expect(screen.getByText('Reference 8.02%')).toBeInTheDocument();
+    expect(screen.getByText('3 of 20 checked cases')).toBeInTheDocument();
+
+    const drift = screen.getByRole('table', { name: 'Input drift by feature' });
+    const rows = within(drift).getAllByRole('row').slice(1).map((r) => r.textContent);
+    expect(rows[0]).toContain('Credit-to-income ratio');
+    expect(rows[0]).toContain('5.10×');
+    expect(rows[0]).toContain('Significant shift');
+    expect(within(drift).getByRole('img', { name: 'PSI 0.412, beyond the 0.4 axis' })).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Reference vs recent cases by PD decile' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /Recent cases: Approve 50.0%, Manual review 37.0%, Reject 13.0%/ })).toBeInTheDocument();
+    expect(screen.getByText(/4/, { selector: '.monitor-progress .ds-num' })).toBeInTheDocument();
+    expect(screen.getByText('46,127 held-out applications')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('radio', { name: 'Last 100' }));
+    expect(api.mock.calls.some(([url]) => url.includes('/monitoring/summary?window=100'))).toBe(true);
+  });
+
+  it('withholds drift on a tiny sample instead of showing noisy PSI', async () => {
+    mockApi({ 'GET /monitoring/summary': () => json({ ...REPORT, sample_size: 12, sample_status: 'insufficient', features: [], prediction: null }) });
+    renderAt('/monitoring');
+    expect(await screen.findByText('Too few cases to measure drift')).toBeInTheDocument();
+    expect(screen.getByText('Not computed for this sample.')).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Reference vs recent cases by PD decile' })).toBeNull();
+  });
+
+  it('explains when monitoring is unavailable', async () => {
+    mockApi({ 'GET /monitoring/summary': () => json({ detail: 'Monitoring reference not found. Run: PYTHONPATH=. python scripts/build_monitoring_reference.py' }, 503) });
+    renderAt('/monitoring');
+    expect(await screen.findByText('Monitoring unavailable')).toBeInTheDocument();
   });
 });

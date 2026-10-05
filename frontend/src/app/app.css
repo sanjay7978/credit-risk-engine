@@ -358,17 +358,18 @@ a:hover { text-decoration-color: currentColor; }
 .reasons__empty { margin: 0; font-size: var(--ds-text-13); }
 
 /* Reviewer decision */
-.review--pending { border-top: 3px solid var(--ds-review); }
-.review .ds-card__body { display: grid; gap: var(--ds-space-3); }
-.review__lead { margin: 0; font-size: var(--ds-text-13); color: var(--ds-text-2); }
-.review__note { margin: 0; padding: var(--ds-space-3); border-left: 3px solid var(--ds-border-strong); border-radius: 0 var(--ds-radius-sm) var(--ds-radius-sm) 0; background: var(--ds-surface-2); font-size: var(--ds-text-13); color: var(--ds-text-1); white-space: pre-wrap; overflow-wrap: anywhere; }
-.review .card-note { margin-top: 0; }
-.review__form { display: grid; gap: var(--ds-space-4); }
-.review__decision { display: grid; gap: 6px; justify-items: start; }
-.review__outcome { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: var(--ds-text-12); color: var(--ds-text-2); }
-.review__hint { margin: 0; font-size: var(--ds-text-12); color: var(--ds-text-2); }
-.review__warning { margin: 0; font-size: var(--ds-text-12); color: var(--ds-text-3); line-height: var(--ds-leading-snug); }
-.review__actions { display: flex; justify-content: flex-end; gap: var(--ds-space-2); }
+.case-review--pending { border-top: 3px solid var(--ds-review); }
+.case-review .ds-card__body { display: grid; gap: var(--ds-space-3); }
+.case-review__lead { margin: 0; font-size: var(--ds-text-13); color: var(--ds-text-2); }
+.case-review__note { margin: 0; padding: var(--ds-space-3); border-left: 3px solid var(--ds-border-strong); border-radius: 0 var(--ds-radius-sm) var(--ds-radius-sm) 0; background: var(--ds-surface-2); font-size: var(--ds-text-13); color: var(--ds-text-1); white-space: pre-wrap; overflow-wrap: anywhere; }
+.case-review .card-note { margin-top: 0; }
+.case-review .ds-card__body > .ds-button { justify-self: start; }
+.case-review__form { display: grid; gap: var(--ds-space-4); }
+.case-review__decision { display: grid; gap: 6px; justify-items: start; }
+.case-review__outcome { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: var(--ds-text-12); color: var(--ds-text-2); }
+.case-review__hint { margin: 0; font-size: var(--ds-text-12); color: var(--ds-text-2); }
+.case-review__warning { margin: 0; font-size: var(--ds-text-12); color: var(--ds-text-3); line-height: var(--ds-leading-snug); }
+.case-review__actions { display: flex; justify-content: flex-end; gap: var(--ds-space-2); }
 .ledger-review { white-space: nowrap; font-size: var(--ds-text-13); }
 
 .record-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ds-space-6) var(--ds-space-8); }
@@ -438,7 +439,7 @@ a:hover { text-decoration-color: currentColor; }
 /* ============================================================ Model */
 .model-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--ds-space-6); align-items: start; }
 .model-grid__main,
-.model-grid__side { display: grid; gap: var(--ds-space-6); min-width: 0; }
+.model-grid__side { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ds-space-6); min-width: 0; }
 .policy-version { margin: 0 0 var(--ds-space-2); }
 
 /* ============================================================ Responsive */
@@ -1035,3 +1036,14 @@ a:hover { text-decoration-color: currentColor; }
   .workflow__step:hover .workflow__badge,
   .workflow__step:hover .workflow__link .ds-icon { transform: none; }
 }
+
+/* ============================================================ Monitoring page */
+.monitor-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-space-2); }
+.monitor-table-wrap { overflow-x: auto; margin: 0 calc(var(--ds-space-2) * -1); padding: 0 var(--ds-space-2); }
+.monitor-table th[scope='row'] { font-weight: var(--ds-weight-medium); }
+.monitor-table td:nth-child(5) { width: 22%; }
+.monitor-progress { margin: 0 0 var(--ds-space-2); font-size: var(--ds-text-13); color: var(--ds-text-2); }
+.monitor-progress .ds-num { color: var(--ds-text-1); font-weight: var(--ds-weight-semibold); }
+.monitor-progress__bar { display: block; height: 8px; border-radius: 4px; background: var(--ds-surface-3); overflow: hidden; }
+.monitor-progress__bar > span { display: block; height: 100%; background: var(--ds-text-2); border-radius: 4px; }
+.monitor-alerts { margin: var(--ds-space-3) 0 0; padding-left: 1.1em; display: grid; gap: 4px; font-size: var(--ds-text-12); color: var(--ds-text-2); }

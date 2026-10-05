@@ -48,7 +48,7 @@ function useLedgerPage(decision, page, reloadKey) {
 function ReviewCell({ item }) {
   if (item.review_final_decision) {
     const outcome = outcomeMeta(item.review_outcome_type);
-    return <span className="ledger-review">{item.review_final_decision === 'APPROVE' ? 'Approved' : 'Declined'} <span className="muted">· {outcome.label}</span></span>;
+    return <span className="ledger-review">{item.review_final_decision === 'APPROVE' ? 'Approved' : 'Rejected'} <span className="muted">· {outcome.label}</span></span>;
   }
   if (item.decision === 'MANUAL_REVIEW') return <StatusBadge status="pending">Waiting</StatusBadge>;
   return <span className="muted">—</span>;
