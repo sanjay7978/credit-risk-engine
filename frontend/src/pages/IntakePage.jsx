@@ -37,6 +37,15 @@ const YES_NO = [
   { value: 'N', label: 'No' },
 ];
 
+// "Medium Risk (Row 0)" -> "row 0"; only states the source row, which the preset label records.
+function sampleSource(sampleKey, data) {
+  const preset = DEFAULT_PRESETS[sampleKey];
+  const row = /\(Row (\d+)\)/.exec(preset?.label ?? '')?.[1];
+  const edited = preset && JSON.stringify(preset.data) !== JSON.stringify(data);
+  if (!row) return 'Live summary of the inputs.';
+  return `Started from training row ${row}${edited ? ', edited' : ''}.`;
+}
+
 function ratio(numerator, denominator) {
   const n = Number(numerator);
   const d = Number(denominator);
@@ -45,6 +54,14 @@ function ratio(numerator, denominator) {
 
 function Stepper({ current, onSelect }) {
   return (
+    <div className="stepper-wrap">
+      <div className="stepper-meta">
+        <span className="stepper-meta__count">Step {current} of {STEPS.length}</span>
+        <span className="stepper-meta__title">{STEPS[current - 1]}</span>
+      </div>
+      <div className="stepper-progress" aria-hidden="true">
+        <span className="stepper-progress__fill" style={{ '--progress': (current - 1) / (STEPS.length - 1) }} />
+      </div>
     <ol className="stepper" aria-label="Application steps">
       {STEPS.map((label, index) => {
         const step = index + 1;
@@ -67,6 +84,7 @@ function Stepper({ current, onSelect }) {
         );
       })}
     </ol>
+    </div>
   );
 }
 
@@ -162,7 +180,7 @@ export default function IntakePage() {
           <Card className="intake__card">
             {step === 1 && (
               <fieldset className="form-section">
-                <legend className="form-section__title">Applicant</legend>
+                <legend className="form-section__title ds-visually-hidden">Applicant</legend>
                 <div className="form-grid">
                   <NumberField label="Household size" value={data.CNT_FAM_MEMBERS} onChange={set('CNT_FAM_MEMBERS')} min={1} step={1} error={errors.CNT_FAM_MEMBERS} hint="People living in the home, including the applicant." />
                   <NumberField label="Children" value={data.CNT_CHILDREN} onChange={set('CNT_CHILDREN')} min={0} step={1} error={errors.CNT_CHILDREN} />
@@ -193,7 +211,7 @@ export default function IntakePage() {
 
             {step === 2 && (
               <fieldset className="form-section">
-                <legend className="form-section__title">Income & employment</legend>
+                <legend className="form-section__title ds-visually-hidden">Income & employment</legend>
                 <div className="form-grid">
                   <NumberField label="Annual income" value={data.AMT_INCOME_TOTAL} onChange={set('AMT_INCOME_TOTAL')} min={1} step={1000} error={errors.AMT_INCOME_TOTAL} hint="Amounts are in the dataset's currency units." />
                   <SelectField label="Income type" value={data.NAME_INCOME_TYPE} onChange={set('NAME_INCOME_TYPE')} options={MODEL_CATEGORIES.NAME_INCOME_TYPE} />
@@ -224,7 +242,7 @@ export default function IntakePage() {
 
             {step === 3 && (
               <fieldset className="form-section">
-                <legend className="form-section__title">Loan request</legend>
+                <legend className="form-section__title ds-visually-hidden">Loan request</legend>
                 <div className="form-grid">
                   <SelectField label="Contract type" value={data.NAME_CONTRACT_TYPE} onChange={set('NAME_CONTRACT_TYPE')} options={MODEL_CATEGORIES.NAME_CONTRACT_TYPE} />
                   <NumberField label="Credit amount" value={data.AMT_CREDIT} onChange={set('AMT_CREDIT')} min={1} step={1000} error={errors.AMT_CREDIT} />
@@ -265,6 +283,17 @@ export default function IntakePage() {
               </div>
             )}
 
+            {step === 4 && !failure && (
+              <div className="run-note">
+                <div className="ds-eyebrow">When you run it</div>
+                <p>
+                  The inputs are validated, scored by the serving model, calibrated into a probability of default and
+                  checked against the decision policy. The result, its explanation and the component versions are
+                  written to the audit ledger, and you land on the recorded case.
+                </p>
+              </div>
+            )}
+
             {failure && (
               <InlineAlert tone="error" title={failure.title} className="intake__alert">
                 {failure.text}
@@ -291,7 +320,7 @@ export default function IntakePage() {
         </form>
 
         <aside className="intake__summary" aria-label="Application summary">
-          <Card title="Application" subtitle="Live summary of the inputs.">
+          <Card title="Application summary" subtitle={sampleSource(sample, data)}>
             <dl className="kv kv--compact">
               <div className="kv__row"><dt>Income</dt><dd className="ds-num">{formatAmount(data.AMT_INCOME_TOTAL) ?? '—'}</dd></div>
               <div className="kv__row"><dt>Credit</dt><dd className="ds-num">{formatAmount(data.AMT_CREDIT) ?? '—'}</dd></div>

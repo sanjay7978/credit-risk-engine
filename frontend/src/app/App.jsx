@@ -1,14 +1,19 @@
 import { useEffect } from 'react';
-import { Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { Link, Route, Routes, useLocation } from 'react-router-dom';
 
 import ToastProvider from '../design/components/ToastProvider';
 import CasePage from '../pages/CasePage';
 import IntakePage from '../pages/IntakePage';
+import LandingPage from '../pages/LandingPage';
 import LedgerPage from '../pages/LedgerPage';
 import ModelPage from '../pages/ModelPage';
+import OverviewPage from '../pages/OverviewPage';
+import PublicLayout from './PublicLayout';
 import Shell from './Shell';
 
 const TITLES = [
+  [/^\/$/, 'Credit Risk Decision Engine'],
+  [/^\/overview/, 'Overview'],
   [/^\/assess/, 'New assessment'],
   [/^\/cases\/[^/]+/, 'Case'],
   [/^\/cases/, 'Cases'],
@@ -22,7 +27,7 @@ function useRouteAnnouncements() {
     const match = TITLES.find(([pattern]) => pattern.test(pathname));
     document.title = `${match ? match[1] : 'Not found'} · Credit Risk Workbench`;
     document.getElementById('main')?.focus({ preventScroll: true });
-    window.scrollTo(0, 0);
+    window.scrollTo({ top: 0, behavior: 'instant' });
   }, [pathname]);
 }
 
@@ -30,7 +35,7 @@ function NotFound() {
   return (
     <div className="page">
       <h1 className="page-header__title">Page not found</h1>
-      <p className="page-header__description">There is nothing at this address. <Link to="/cases">Go to cases</Link>.</p>
+      <p className="page-header__description">There is nothing at this address. <Link to="/overview">Go to the overview</Link>.</p>
     </div>
   );
 }
@@ -40,8 +45,11 @@ export default function App() {
   return (
     <ToastProvider>
       <Routes>
+        <Route element={<PublicLayout />}>
+          <Route index element={<LandingPage />} />
+        </Route>
         <Route element={<Shell />}>
-          <Route index element={<Navigate to="/assess" replace />} />
+          <Route path="overview" element={<OverviewPage />} />
           <Route path="assess" element={<IntakePage />} />
           <Route path="cases" element={<LedgerPage />} />
           <Route path="cases/:id" element={<CasePage />} />

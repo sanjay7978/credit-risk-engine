@@ -1,19 +1,19 @@
 import { useEffect, useState } from 'react';
 
-import { getChampion, getReadiness, simulate } from '../api/client';
+import { getChampion, getReadiness } from '../api/client';
 import PageHeader from '../app/PageHeader';
-import Badge from '../design/components/Badge';
+import StatusBadge from '../design/components/StatusBadge';
 import Button from '../design/components/Button';
 import Card from '../design/components/Card';
 import CopyButton from '../design/components/CopyButton';
 import InlineAlert from '../design/components/InlineAlert';
 import Skeleton from '../design/components/Skeleton';
 import { normalizeChampion } from '../lib/champion';
+import { GOVERNANCE } from '../lib/governance';
+import { useServedPolicy } from '../lib/hooks';
 import { formatThreshold, shortHash } from '../lib/format';
 import { policyBands } from '../lib/policy';
-import { rememberPolicy } from '../lib/policyCache';
 import { formatDateTime } from '../lib/time';
-import { DEFAULT_PRESETS } from '../presets';
 
 function useChampion() {
   const [state, setState] = useState({ status: 'loading' });
@@ -29,23 +29,6 @@ function useChampion() {
   return state;
 }
 
-/** The served policy, read with a non-recorded scenario call on a dataset sample. */
-function useServedPolicy() {
-  const [state, setState] = useState({ status: 'loading' });
-  useEffect(() => {
-    const controller = new AbortController();
-    simulate({ applicant: DEFAULT_PRESETS.medium_risk.data, modifications: {} }, { signal: controller.signal })
-      .then((data) => {
-        rememberPolicy(data.policy);
-        setState({ status: 'ready', policy: data.policy, at: new Date().toISOString() });
-      })
-      .catch((error) => {
-        if (error?.name !== 'AbortError') setState({ status: 'error', error });
-      });
-    return () => controller.abort();
-  }, []);
-  return state;
-}
 
 function Row({ label, children }) {
   return (
@@ -65,7 +48,7 @@ function ChampionCard({ champion }) {
       eyebrow="Champion bundle"
       title={<code className="mono title-mono">{champion.bundleId}</code>}
       subtitle={champion.source === 'registry' ? 'Resolved from the model registry.' : 'Resolved from the filesystem bundle; the model registry has no active champion.'}
-      actions={<Badge tone={champion.source === 'registry' ? 'approve' : 'neutral'}>{champion.source === 'registry' ? (r.status ?? 'registered') : 'Unregistered'}</Badge>}
+      actions={<StatusBadge status={champion.source === 'registry' ? 'ok' : 'neutral'}>{champion.source === 'registry' ? (r.status ?? 'registered') : 'Unregistered'}</StatusBadge>}
     >
       <dl className="kv">
         <Row label="Bundle hash">
@@ -122,7 +105,7 @@ function GatesCard({ gates }) {
             {Object.values(gates.gates ?? {}).map((gate) => (
               <tr key={gate.gate_name}>
                 <th scope="row">{gate.gate_name}</th>
-                <td><Badge tone={gate.passed ? 'approve' : 'reject'} icon={gate.passed ? 'check' : 'close'}>{gate.passed ? 'Passed' : 'Failed'}</Badge></td>
+                <td><StatusBadge status={gate.passed ? 'ok' : 'error'}>{gate.passed ? 'Passed' : 'Failed'}</StatusBadge></td>
                 <td className="muted-cell">{(gate.reasons ?? []).join(' ')}</td>
               </tr>
             ))}
@@ -187,9 +170,9 @@ function ReadinessCard() {
       {state.status === 'ready' && (
         <>
           <dl className="kv">
-            <Row label="Overall"><Badge tone={state.data.status === 'ready' ? 'approve' : 'reject'} icon={state.data.status === 'ready' ? 'check' : 'close'}>{state.data.status === 'ready' ? 'Ready' : 'Not ready'}</Badge></Row>
-            <Row label="Database"><Badge tone={ok(state.data.database) ? 'approve' : 'reject'}>{state.data.database}</Badge></Row>
-            <Row label="Champion bundle"><Badge tone={ok(state.data.champion_bundle) ? 'approve' : 'reject'}>{state.data.champion_bundle}</Badge></Row>
+            <Row label="Overall"><StatusBadge status={state.data.status === 'ready' ? 'ok' : 'error'}>{state.data.status === 'ready' ? 'Ready' : 'Not ready'}</StatusBadge></Row>
+            <Row label="Database"><StatusBadge status={ok(state.data.database) ? 'ok' : 'error'}>{state.data.database}</StatusBadge></Row>
+            <Row label="Champion bundle"><StatusBadge status={ok(state.data.champion_bundle) ? 'ok' : 'error'}>{state.data.champion_bundle}</StatusBadge></Row>
             {state.data.details?.error && <Row label="Detail"><span className="muted">{state.data.details.error}</span></Row>}
           </dl>
           <p className="card-note">Checked {formatDateTime(state.at)}.</p>
@@ -199,14 +182,6 @@ function ReadinessCard() {
   );
 }
 
-const GOVERNANCE = [
-  ['Decision thresholds', 'Illustrative project settings (src/decision.py), not an approved credit policy or regulatory standard.'],
-  ['Probability of default', 'XGBoost output calibrated with Platt scaling fitted on a held-out validation split.'],
-  ['Explanations', 'TreeSHAP attributions on the uncalibrated model’s log-odds. They describe model behavior, not causes, and have not been reviewed as adverse-action reasons.'],
-  ['Fairness screening', 'Four-fifths-rule screening runs in the promotion gates as an exploratory diagnostic. It records flagged cohorts but does not block promotion.'],
-  ['Out-of-distribution checks', 'Implemented in the engine but not applied to API assessments; cases carry no OOD flag.'],
-  ['Scenarios', 'What-if and nearest-scenario results are model-based, never recorded, and not recommendations.'],
-];
 
 export default function ModelPage() {
   const champion = useChampion();

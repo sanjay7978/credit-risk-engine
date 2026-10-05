@@ -102,8 +102,9 @@ export default function ScenarioLab({ applicant, baseline, thresholds, policyVer
     >
       <div className="lab">
         <div className="lab__controls">
+          <fieldset className="lab__group">
+            <legend className="lab__group-title">Loan</legend>
           <Slider label="Credit amount" value={inputs.credit} {...bounds.credit} onChange={update('credit')} format={formatAmount} />
-          <Slider label="Annual income" value={inputs.income} {...bounds.income} onChange={update('income')} format={formatAmount} />
           <Slider
             label="Annuity"
             value={inputs.annuity === '' ? 0 : inputs.annuity}
@@ -120,6 +121,10 @@ export default function ScenarioLab({ applicant, baseline, thresholds, policyVer
             format={(v) => (inputs.goodsPrice === '' ? 'Not provided' : formatAmount(v))}
             disabled={inputs.goodsPrice === ''}
           />
+          </fieldset>
+          <fieldset className="lab__group">
+            <legend className="lab__group-title">Applicant</legend>
+          <Slider label="Annual income" value={inputs.income} {...bounds.income} onChange={update('income')} format={formatAmount} />
           <Slider
             label="Employment length"
             value={inputs.empYears === '' ? 0 : inputs.empYears}
@@ -129,6 +134,8 @@ export default function ScenarioLab({ applicant, baseline, thresholds, policyVer
             disabled={notEmployed}
             hint={notEmployed ? 'Recorded as not employed / pensioner; employment length is not adjustable.' : undefined}
           />
+
+          </fieldset>
 
           <div className="lab__cf">
             <div className="ds-eyebrow">Nearest scenario search</div>

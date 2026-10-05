@@ -1,8 +1,8 @@
 /**
- * Styleguide fixtures, captured on 2026-10-01 from the local decision engine
+ * Engine fixtures, captured on 2026-10-01 from the local decision engine
  * (champion-v1.0.0) by running assess_applicant() and find_counterfactual() on the three
- * dataset presets in src/presets.js. These are real engine outputs. They are used only
- * by the dev-only styleguide and must not be shown as live data.
+ * dataset presets in src/presets.js. These are real engine outputs. They are used only as
+ * labelled examples (styleguide, landing page) and must never be shown as live data.
  */
 export const ENGINE_FIXTURES = {
   "low_risk": {

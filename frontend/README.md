@@ -24,9 +24,11 @@ The design-system reference lives at `/styleguide/` in dev only. `vite build` sh
 
 | Route | Purpose |
 |---|---|
+| `/` | Landing page: what the engine does, its pipeline in order, capabilities illustrated with captured engine output (labelled as examples), and what it does not claim. |
+| `/overview` | Workbench home: recorded-decision counts, the most recent cases, the served policy and quick actions. Uses existing endpoints only. |
 | `/assess` | Four-step intake. Category fields offer only the values the serving model's encoder knows (`src/lib/vocab.js`). |
 | `/cases/:id` | The case, read from the audit record. It answers four questions in order: the decision, the calibrated PD, why the model scored it that way, and the reviewer's next step. It also includes the scenario lab and provenance. |
-| `/cases` | The audit ledger. The decision filter and page number live in the URL. |
+| `/cases` | The audit ledger. The decision filter and page number live in the URL. A PD histogram is built from the displayed rows, and each row has an inline PD meter. |
 | `/model` | The champion bundle, its artifact hashes and gate results (when stored), the served policy, an on-demand readiness check, and governance limits. |
 
 ## Layout
@@ -34,12 +36,19 @@ The design-system reference lives at `/styleguide/` in dev only. `vite build` sh
 ```
 src/
   api/client.js        API calls; ApiError distinguishes "engine down" from an opaque failure
-  app/                 Router, shell, page header, engine status
+  app/                 Router, shells (app sidebar and public landing layout), page header, engine status
   pages/               One file per route; case/ holds the case-view panels
   design/              Tokens, components and visuals (scoped to .ds-root)
   lib/                 Pure logic: policy bands, feature labels, formatting, scenario mapping
   styleguide/          Dev-only design reference with captured engine output
 ```
+
+## Design language
+
+- **Type:** IBM Plex Sans for the UI, IBM Plex Serif for page titles and headline figures, and IBM Plex Mono for IDs and hashes.
+- **Color:** ink primary actions. Color is reserved for meaning (decisions and data), and decision and data colors are validated for color-vision deficiency and contrast in both themes.
+- **Depth:** layered shadows, a faint dot-grid backdrop, and frosted sticky bars. Cursor effects (`useTilt`, at most 3°, and `useSpotlight`) appear only on decorative surfaces, and are off for touch pointers and reduced motion.
+- **Shared components:** `SectionHeading`, `StatTile`, `StatusDot` / `StatusBadge`, the `.ds-table-card` table container, and the charts in `src/design/viz/`.
 
 ## Presentation rules
 
@@ -51,3 +60,4 @@ These are enforced in code and covered by tests:
 - **Explanations and scenarios use non-causal language.** Scenarios are never written to the audit ledger.
 - **Failures say what happened to the record.** A 503 from `/assess` means nothing was recorded. When the result is unknown, the UI says to check Cases before retrying.
 - **Amounts are currency-neutral.** The source data has no currency.
+- **Historical charts never re-apply today's policy.** Histogram bars use each case's recorded decision. Threshold lines appear only for a single shared policy version the engine returned. The row meter clamps PDs above 30% visually but always states the true value.

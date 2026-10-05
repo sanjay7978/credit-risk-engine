@@ -12,6 +12,10 @@ import SegmentedControl from '../design/components/SegmentedControl';
 import Skeleton from '../design/components/Skeleton';
 import Slider from '../design/components/Slider';
 import Stat from '../design/components/Stat';
+import StatTile from '../design/components/StatTile';
+import StatusBadge, { StatusDot } from '../design/components/StatusBadge';
+import SectionHeading from '../design/components/SectionHeading';
+import { useSpotlight, useTilt } from '../design/hooks/usePointerEffects';
 import ToastProvider from '../design/components/ToastProvider';
 import Tooltip from '../design/components/Tooltip';
 import { useToast } from '../design/components/toastContext';
@@ -20,7 +24,7 @@ import DecisionHero from '../design/viz/DecisionHero';
 import DriverChart from '../design/viz/DriverChart';
 import PdBandBar from '../design/viz/PdBandBar';
 import ScenarioDelta from '../design/viz/ScenarioDelta';
-import { ENGINE_FIXTURES } from './fixtures';
+import { ENGINE_FIXTURES } from '../lib/fixtures';
 
 const PRESET_OPTIONS = [
   { value: 'low_risk', label: 'Low risk' },
@@ -153,6 +157,27 @@ function Foundations() {
   );
 }
 
+function DepthDemo() {
+  const tilt = useTilt();
+  const spot = useSpotlight();
+  return (
+    <div className="sg-grid sg-grid--2">
+      <div className="ds-card ds-tilt sg-depth" {...tilt}>
+        <div className="ds-card__body">
+          <div className="ds-eyebrow">useTilt</div>
+          <p className="sg-muted">Up to 3° perspective, decorative surfaces only. Off for touch and reduced motion.</p>
+        </div>
+      </div>
+      <div className="ds-card ds-spotlight ds-card--interactive sg-depth" {...spot}>
+        <div className="ds-card__body">
+          <div className="ds-eyebrow">useSpotlight + interactive card</div>
+          <p className="sg-muted">Soft highlight follows the cursor; 1px lift on hover.</p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function ToastDemo() {
   const notify = useToast();
   return (
@@ -262,6 +287,33 @@ function Components() {
             hint="Currency-neutral; the source data does not specify a currency."
           />
         </div>
+      </Card>
+
+      <Card title="Tiles & status" subtitle="StatTile for figures; one status vocabulary everywhere.">
+        <div className="sg-stack">
+          <div className="sg-grid sg-grid--3">
+            <StatTile label="Approve" value="83" caption="54% of recorded cases" tone="approve" />
+            <StatTile label="Manual review" value="55" caption="36%" tone="review" />
+            <StatTile label="Loading" loading />
+          </div>
+          <div className="sg-row">
+            <StatusDot status="ok" label="Engine online" />
+            <StatusDot status="error" label="Engine unreachable" />
+            <StatusDot status="pending" label="Checking…" />
+          </div>
+          <div className="sg-row">
+            <StatusBadge status="ok">Passed</StatusBadge>
+            <StatusBadge status="warn">Advisory</StatusBadge>
+            <StatusBadge status="error">Not recorded</StatusBadge>
+            <StatusBadge>Unregistered</StatusBadge>
+          </div>
+        </div>
+      </Card>
+
+      <Card title="Depth" subtitle="Restrained pointer effects.">
+        <SectionHeading eyebrow="SectionHeading" title="Where the estimate sits" description="Eyebrow, title, description and actions." />
+        <div style={{ height: 16 }} />
+        <DepthDemo />
       </Card>
 
       <Card title="Overlays" subtitle="Tooltip (hover/focus, Esc), dialog (native, focus-trapped), toasts (polite live region).">
