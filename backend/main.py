@@ -94,6 +94,7 @@ def _build_audit_record(assessment_id: str, applicant_dict: dict[str, Any], resu
         bundle_id=result.get("bundle_id"),
         bundle_hash=result.get("bundle_hash"),
         ood_assessment=result.get("ood_assessment"),
+        principal_reasons=result.get("principal_reasons"),
     )
 
 

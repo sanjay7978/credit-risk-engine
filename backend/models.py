@@ -52,6 +52,8 @@ class AssessmentAudit(Base):
 
     # Advisory out-of-distribution check; null for records written before it was applied
     ood_assessment = Column(JsonType, nullable=True)
+    # Grouped, eligibility-filtered adverse-action statements; null for older records
+    principal_reasons = Column(JsonType, nullable=True)
 
     # Relationship to outcome
     outcome = relationship(
@@ -88,6 +90,7 @@ class AssessmentAudit(Base):
             "bundle_hash": self.bundle_hash,
             "bundle_model_version": self.bundle_model_version,
             "ood_assessment": self.ood_assessment,
+            "principal_reasons": self.principal_reasons,
         }
 
 

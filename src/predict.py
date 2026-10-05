@@ -30,7 +30,7 @@ class CreditRiskPredictor:
 
 
 from src.decision import DecisionPolicy, evaluate_decision
-from src.reason_codes import generate_reason_codes
+from src.reason_codes import generate_principal_reasons, generate_reason_codes
 from src.validation import IDENTIFIER_COLUMN, validate_application_data
 
 DEFAULT_MODEL_VERSION = "xgboost_calibrated_v1"
@@ -201,15 +201,17 @@ def assess_applicant(
     # 3. Platt calibration
     calibrated_pd = float(artifacts.calibrator.predict_proba(np.array([raw_probability]))[0])
 
-    # 4. SHAP explainability (reusing existing Phase 2A local_explanation)
-    explanation = local_explanation(artifacts.model, transformed_df, row_position=0, top_n=top_n_reasons)
+    # 4. SHAP explainability (reusing existing Phase 2A local_explanation). Every feature's
+    #    attribution is kept: principal reasons group features before ranking them.
+    explanation = local_explanation(artifacts.model, transformed_df, row_position=0, top_n=len(names))
 
-    # 5. Non-causal reason codes
+    # 5. Non-causal reason codes (top contributors) and principal reasons (grouped, eligible)
     reason_codes = generate_reason_codes(
         explanation["increases_risk"],
         explanation["decreases_risk"],
         top_n=top_n_reasons,
     )
+    principal_reasons = generate_principal_reasons(explanation["increases_risk"])
 
     # 6. Policy decision based strictly on calibrated PD
     decision_result = evaluate_decision(calibrated_pd, policy=policy)
@@ -221,6 +223,7 @@ def assess_applicant(
         "risk_category": decision_result["risk_category"],
         "decision": decision_result["decision"],
         "reason_codes": reason_codes,
+        "principal_reasons": principal_reasons,
         "policy": {
             "policy_version": decision_result["policy_version"],
             "thresholds": decision_result["thresholds"],

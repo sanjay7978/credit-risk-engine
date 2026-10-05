@@ -134,6 +134,29 @@ class OODAssessment(BaseModel):
     disclaimer: str
 
 
+class PrincipalReason(BaseModel):
+    code: str
+    group: str
+    statement: str
+    contribution: float = Field(..., description="Summed SHAP log-odds attribution of the group's features")
+    features: list[str]
+
+
+class ExcludedReason(BaseModel):
+    group: str
+    label: str
+    rationale: str
+    contribution: float
+
+
+class PrincipalReasons(BaseModel):
+    """Statements an adverse decision would give, drawn from a fixed list with eligibility rules."""
+
+    version: str
+    reasons: list[PrincipalReason]
+    excluded: list[ExcludedReason]
+
+
 class AssessmentResponse(BaseModel):
     """Structured decision engine output."""
 
@@ -144,6 +167,7 @@ class AssessmentResponse(BaseModel):
     risk_category: str
     decision: str
     reason_codes: list[ReasonCodeItem]
+    principal_reasons: PrincipalReasons | None = None
     policy: PolicyInfo
     bundle_id: str | None = Field(default=None, description="Active champion bundle identifier")
     bundle_hash: str | None = Field(default=None, description="SHA-256 integrity hash of active champion bundle")
@@ -196,6 +220,7 @@ class AssessmentDetailResponse(BaseModel):
     bundle_hash: str | None = None
     bundle_model_version: str | None = None
     ood_assessment: OODAssessment | None = None
+    principal_reasons: PrincipalReasons | None = None
 
 
 class BatchAssessmentRequest(BaseModel):

@@ -17,6 +17,7 @@ import { onSectionLinkClick } from '../lib/scroll';
 import { formatDateTime, shortId } from '../lib/time';
 import NextSteps from './case/NextSteps';
 import OodPanel from './case/OodPanel';
+import PrincipalReasons from './case/PrincipalReasons';
 import { ApplicantRecord, RecordDetails } from './case/RecordPanels';
 import CaseBar from './case/CaseBar';
 import ScenarioLab from './case/ScenarioLab';
@@ -187,6 +188,12 @@ export default function CasePage() {
           >
             <DriverChart codes={data.reason_codes} applicant={data.applicant_data} showTechnical={detail === 'technical'} />
           </Card>
+
+          {data.decision !== 'APPROVE' && (
+            <div className="case-area case-area--reasons">
+              <PrincipalReasons principal={data.principal_reasons} decision={data.decision} />
+            </div>
+          )}
 
           <div className="case-area case-area--lab">
             {recompute.status === 'ready' && thresholds ? (

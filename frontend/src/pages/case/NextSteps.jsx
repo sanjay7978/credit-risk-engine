@@ -74,7 +74,7 @@ export default function NextSteps({ decision, reasonCodes, applicant, thresholds
           </>
         )}
         <p className="next__caveat">
-          These are model attributions. They have not been reviewed as adverse-action reasons and are not a statement of cause.
+          These are model attributions, not causes. <a href="#reasons" onClick={onSectionLinkClick}>Principal reasons</a> lists the statements that may be given to the applicant.
         </p>
       </Card>
     );

@@ -344,6 +344,19 @@ a:hover { text-decoration-color: currentColor; }
 .ood--error { border-top: 3px solid var(--ds-reject); }
 .ood .card-note { margin-top: 0; }
 
+/* Principal reasons (adverse-action preview) */
+.reasons__list { margin: 0; padding: 0; list-style: none; counter-reset: reason; display: grid; gap: var(--ds-space-2); }
+.reasons__item { counter-increment: reason; display: grid; grid-template-columns: 28px 1fr auto; align-items: center; gap: var(--ds-space-3); padding: var(--ds-space-3); border: 1px solid var(--ds-border); border-radius: var(--ds-radius-sm); background: var(--ds-surface-2); }
+.reasons__item::before { content: counter(reason); display: grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--ds-surface-3); font-size: var(--ds-text-12); font-weight: var(--ds-weight-semibold); color: var(--ds-text-2); font-variant-numeric: tabular-nums; }
+.reasons__statement { font-weight: var(--ds-weight-medium); color: var(--ds-text-1); }
+.reasons__code { font-size: var(--ds-text-12); color: var(--ds-text-3); }
+.reasons__excluded { margin-top: var(--ds-space-4); }
+.reasons__label { margin: 0 0 var(--ds-space-2); font-size: var(--ds-text-12); font-weight: var(--ds-weight-semibold); color: var(--ds-text-3); letter-spacing: var(--ds-tracking-caps); text-transform: uppercase; }
+.reasons__excluded-list { margin: 0; padding-left: 1.1em; display: grid; gap: 6px; font-size: var(--ds-text-13); }
+.reasons__excluded-name { font-weight: var(--ds-weight-medium); }
+.reasons__excluded-why { color: var(--ds-text-2); }
+.reasons__empty { margin: 0; font-size: var(--ds-text-13); }
+
 .record-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ds-space-6) var(--ds-space-8); }
 .record-grid__title { margin: 0 0 var(--ds-space-1); font-size: var(--ds-text-12); font-weight: var(--ds-weight-semibold); letter-spacing: var(--ds-tracking-caps); text-transform: uppercase; color: var(--ds-text-3); }
 .record-grid__text { margin: 6px 0 0; font-size: var(--ds-text-13); }
@@ -740,9 +753,10 @@ a:hover { text-decoration-color: currentColor; }
 .case-area--ood { order: 3; }
 .case-area--policy { order: 4; }
 .case-area--drivers { order: 5; }
-.case-area--lab { order: 6; }
-.case-area--prov { order: 7; }
-.case-area, .case-record, #scenario-lab { scroll-margin-top: 88px; }
+.case-area--reasons { order: 6; }
+.case-area--lab { order: 7; }
+.case-area--prov { order: 8; }
+.case-area, .case-record, #scenario-lab, #reasons { scroll-margin-top: 88px; }
 .case-area--hero .ds-hero { height: 100%; }
 .hero-link { text-decoration: none; }
 
