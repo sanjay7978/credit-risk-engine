@@ -195,6 +195,40 @@ describe('Case view', () => {
     expect(within(panel).getByText(/does not change the PD or the decision/)).toBeInTheDocument();
   });
 
+  it('previews the principal reasons a decline would state, and what was left out and why', async () => {
+    const principal = {
+      version: 'principal_reasons_v1',
+      reasons: [
+        { code: 'PR06', group: 'goods', statement: 'Price of goods financed relative to the credit amount', contribution: 0.497, features: ['AMT_GOODS_PRICE'] },
+        { code: 'PR07', group: 'employment', statement: 'Length of employment', contribution: 0.206, features: ['employment_years'] },
+      ],
+      excluded: [{ group: 'region', label: 'Region population density', rationale: 'A geographic characteristic; not stated as a reason because of fair-lending sensitivity.', contribution: 0.3 }],
+    };
+    mockApi({ [`GET /history/${CASE_ID}`]: () => json({ ...RECORD, decision: 'REJECT', calibrated_pd: 0.2422, principal_reasons: principal }), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
+    renderAt(`/cases/${CASE_ID}`);
+
+    const card = await screen.findByRole('region', { name: 'Principal reasons' });
+    const statements = within(card).getAllByRole('listitem').map((li) => li.textContent);
+    expect(statements[0]).toContain('Price of goods financed relative to the credit amount');
+    expect(statements[1]).toContain('Length of employment');
+    expect(within(card).getByText('Region population density')).toBeInTheDocument();
+    expect(within(card).getByText(/fair-lending sensitivity/)).toBeInTheDocument();
+    expect(within(card).getByText(/have not had legal review/)).toBeInTheDocument();
+  });
+
+  it('shows no adverse-action preview for an approval, and explains when an older record has none', async () => {
+    mockApi({ [`GET /history/${CASE_ID}`]: () => json({ ...RECORD, decision: 'APPROVE', calibrated_pd: 0.05 }), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
+    const { unmount } = renderAt(`/cases/${CASE_ID}`);
+    expect(await screen.findByRole('heading', { name: 'Approve under policy' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Principal reasons' })).toBeNull();
+    unmount();
+
+    mockApi({ [`GET /history/${CASE_ID}`]: () => json(RECORD), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
+    renderAt(`/cases/${CASE_ID}`);
+    const card = await screen.findByRole('region', { name: 'Principal reasons' });
+    expect(within(card).getByText(/recorded before principal reasons were generated/)).toBeInTheDocument();
+  });
+
   it('says a case recorded before the check was not checked, instead of implying a pass', async () => {
     mockApi({ [`GET /history/${CASE_ID}`]: () => json(RECORD), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
     renderAt(`/cases/${CASE_ID}`);
