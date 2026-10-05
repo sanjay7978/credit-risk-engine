@@ -15,7 +15,7 @@ import { formatDateTime } from '../../lib/time';
 
 const DECISION_OPTIONS = [
   { value: 'APPROVE', label: 'Approve' },
-  { value: 'REJECT', label: 'Decline' },
+  { value: 'REJECT', label: 'Reject' },
 ];
 
 function RecordedReview({ review }) {
@@ -24,19 +24,19 @@ function RecordedReview({ review }) {
     <Card
       as="section"
       id="review"
-      className="review review--done"
+      className="case-review case-review--done"
       aria-label="Reviewer decision"
       eyebrow="Reviewer decision"
       title={<DecisionPill decision={review.final_decision} />}
       actions={<StatusBadge status={outcome.status}>{outcome.label}</StatusBadge>}
     >
-      <p className="review__lead">{outcome.description}</p>
+      <p className="case-review__lead">{outcome.description}</p>
       <dl className="kv kv--compact">
         <div className="kv__row"><dt>Main reason</dt><dd>{reasonLabel(review.reason_category)}</dd></div>
         <div className="kv__row"><dt>Reviewer</dt><dd>{review.reviewer}</dd></div>
         <div className="kv__row"><dt>Recorded</dt><dd>{formatDateTime(review.created_at) ?? '—'}</dd></div>
       </dl>
-      <blockquote className="review__note">{review.note}</blockquote>
+      <blockquote className="case-review__note">{review.note}</blockquote>
       <p className="card-note">Recorded beside the model assessment, which is unchanged. Reviews can’t be edited.</p>
     </Card>
   );
@@ -68,7 +68,7 @@ function ReviewForm({ assessmentId, modelDecision, hasPrincipalReasons, onRecord
         note: form.note.trim(),
         reviewer: form.reviewer.trim(),
       });
-      notify({ title: 'Reviewer decision recorded', message: `${outcomeMeta(review.outcome_type).label}: ${review.final_decision === 'APPROVE' ? 'approved' : 'declined'}.`, tone: 'success' });
+      notify({ title: 'Reviewer decision recorded', message: `${outcomeMeta(review.outcome_type).label}: ${review.final_decision === 'APPROVE' ? 'approved' : 'rejected'}.`, tone: 'success' });
       onRecorded(review);
     } catch (error) {
       setFailure(error);
@@ -77,18 +77,18 @@ function ReviewForm({ assessmentId, modelDecision, hasPrincipalReasons, onRecord
   };
 
   return (
-    <form className="review__form" onSubmit={submit} noValidate>
-      <div className="review__decision">
+    <form className="case-review__form" onSubmit={submit} noValidate>
+      <div className="case-review__decision">
         <span className="ds-field__label" aria-hidden="true">Final decision</span>
         <SegmentedControl label="Final decision" value={form.finalDecision} onChange={set('finalDecision')} options={DECISION_OPTIONS} />
         {errors.finalDecision && <p className="ds-field__error">{errors.finalDecision}</p>}
         {outcome && outcome !== 'RESOLVED' && (
-          <p className={`review__outcome review__outcome--${outcomeMeta(outcome).status}`}>
+          <p className="case-review__outcome">
             <StatusBadge status={outcomeMeta(outcome).status}>{outcomeMeta(outcome).label}</StatusBadge> {outcomeMeta(outcome).description}
           </p>
         )}
         {form.finalDecision === 'REJECT' && hasPrincipalReasons && (
-          <p className="review__hint">The applicant would be given the <a href="#reasons" onClick={onSectionLinkClick}>principal reasons</a> listed for this case.</p>
+          <p className="case-review__hint">The applicant would be given the <a href="#reasons" onClick={onSectionLinkClick}>principal reasons</a> listed for this case.</p>
         )}
       </div>
       <SelectField label="Main reason" value={form.reasonCategory} onChange={set('reasonCategory')} options={REVIEW_REASONS} placeholder="Choose a reason" error={errors.reasonCategory} />
@@ -106,8 +106,8 @@ function ReviewForm({ assessmentId, modelDecision, hasPrincipalReasons, onRecord
           {failure.status === 409 ? 'Another reviewer recorded a decision for this case. Reload to see it.' : failure.message}
         </InlineAlert>
       )}
-      <p className="review__warning">This is recorded permanently in the audit ledger and can’t be edited. The model’s assessment stays as it is.</p>
-      <div className="review__actions">
+      <p className="case-review__warning">This is recorded permanently in the audit ledger and can’t be edited. The model’s assessment stays as it is.</p>
+      <div className="case-review__actions">
         {onCancel && <Button variant="ghost" onClick={onCancel} disabled={submitting}>Cancel</Button>}
         <Button type="submit" variant="primary" loading={submitting}>Record decision</Button>
       </div>
@@ -136,13 +136,13 @@ export default function ReviewPanel({ record, review, onRecorded }) {
 
   if (manual) {
     return (
-      <Card as="section" id="review" className="review review--pending" aria-label="Record the underwriter’s decision" eyebrow="Reviewer decision" title="Record the underwriter’s decision" subtitle="The policy needs a human decision on this case.">
+      <Card as="section" id="review" className="case-review case-review--pending" aria-label="Record the underwriter’s decision" eyebrow="Reviewer decision" title="Record the underwriter’s decision" subtitle="The policy needs a human decision on this case.">
         {form}
       </Card>
     );
   }
   return (
-    <Card as="section" id="review" className="review" aria-label="Reviewer decision" eyebrow="Reviewer decision" title="Decided by policy" subtitle="No reviewer decision is recorded. The policy decided this case automatically.">
+    <Card as="section" id="review" className="case-review" aria-label="Reviewer decision" eyebrow="Reviewer decision" title="Decided by policy" subtitle="No reviewer decision is recorded. The policy decided this case automatically.">
       {open ? form : <Button size="sm" variant="secondary" onClick={() => setOpen(true)}>Confirm or override</Button>}
     </Card>
   );

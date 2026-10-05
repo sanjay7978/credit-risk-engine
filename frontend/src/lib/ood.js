@@ -28,20 +28,20 @@ const FORMATS = {
   CNT_FAM_MEMBERS: (v) => String(Math.round(Number(v))),
 };
 
-/** A checked value in the unit the feature is measured in (amounts are currency-neutral). */
-export function formatOodValue(feature, value) {
+/** A feature value in the unit it is measured in (amounts are currency-neutral). */
+export function formatFeatureValue(feature, value) {
   if (value === null || value === undefined || Number.isNaN(Number(value))) return '—';
   return (FORMATS[feature] ?? formatAmount)(value);
 }
 
 /** One flagged input, described for display. */
 export function describeOodFlag(flag) {
-  const lower = formatOodValue(flag.feature, flag.lower_bound);
-  const upper = formatOodValue(flag.feature, flag.upper_bound);
+  const lower = formatFeatureValue(flag.feature, flag.lower_bound);
+  const upper = formatFeatureValue(flag.feature, flag.upper_bound);
   return {
     feature: flag.feature,
     label: labelForFeature(flag.feature),
-    value: formatOodValue(flag.feature, flag.value),
+    value: formatFeatureValue(flag.feature, flag.value),
     range: `${lower} – ${upper}`,
     direction: flag.direction === 'BELOW_MINIMUM' ? 'below' : 'above',
   };
