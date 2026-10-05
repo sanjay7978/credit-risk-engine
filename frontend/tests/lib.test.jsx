@@ -109,3 +109,40 @@ describe('api client', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('http://localhost:8000/history?limit=25&offset=50&decision=REJECT');
   });
 });
+
+describe('ledger visual helpers', async () => {
+  const { histogramBins, meterPosition, pdAxisMaxFor, sharedPolicyVersion } = await import('../src/lib/policy');
+
+  it('bins by recorded decision without re-applying any policy', () => {
+    const bins = histogramBins([
+      { calibrated_pd: 0.044, decision: 'APPROVE' },
+      { calibrated_pd: 0.0449, decision: 'APPROVE' },
+      { calibrated_pd: 0.154, decision: 'MANUAL_REVIEW' },
+      { calibrated_pd: 0.154, decision: 'APPROVE' }, // recorded under a different policy: kept as recorded
+      { calibrated_pd: 0.49, decision: 'REJECT' },
+    ], 0.01, 0.3);
+    expect(bins).toHaveLength(30);
+    expect(bins[4]).toMatchObject({ from: 0.04, to: 0.05, total: 2 });
+    expect(bins[15].byDecision).toEqual({ APPROVE: 1, MANUAL_REVIEW: 1, REJECT: 0 });
+    expect(bins[29].byDecision.REJECT).toBe(1);
+    expect(histogramBins([], 0.01, 0.3).every((b) => b.total === 0)).toBe(true);
+  });
+
+  it('extends the axis to include every value', () => {
+    expect(pdAxisMaxFor([0.1543])).toBe(0.3);
+    expect(pdAxisMaxFor([0.492])).toBe(0.6);
+  });
+
+  it('reports a shared policy version only when every item has the same one', () => {
+    expect(sharedPolicyVersion([{ policy_version: 'p1' }, { policy_version: 'p1' }])).toBe('p1');
+    expect(sharedPolicyVersion([{ policy_version: 'p1' }, { policy_version: 'p0' }])).toBeNull();
+    expect(sharedPolicyVersion([{ policy_version: 'p1' }, {}])).toBeNull();
+    expect(sharedPolicyVersion([])).toBeNull();
+  });
+
+  it('clamps the meter visually and flags overflow', () => {
+    expect(meterPosition(0.49, 0.3)).toEqual({ fraction: 1, overflow: true });
+    expect(meterPosition(0.15, 0.3)).toEqual({ fraction: 0.5, overflow: false });
+    expect(meterPosition(0.3, 0.3)).toEqual({ fraction: 1, overflow: false });
+  });
+});

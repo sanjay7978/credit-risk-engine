@@ -1,0 +1,66 @@
+/**
+ * Data hooks shared by several pages. Each wraps an existing API call; none adds a new
+ * endpoint or derives data the API does not return.
+ */
+import { useEffect, useState } from 'react';
+
+import { getHistory, simulate } from '../api/client';
+import { DECISIONS } from './policy';
+import { rememberPolicy } from './policyCache';
+import { DEFAULT_PRESETS } from '../presets';
+
+/**
+ * Recorded decision counts across the whole ledger (one count query per decision, using the
+ * history endpoint's total_count). Returns { status: 'loading' | 'ready' | 'error', counts, error }.
+ */
+export function useDecisionCounts(reloadKey = 0) {
+  const [state, setState] = useState({ reloadKey: null });
+  useEffect(() => {
+    const controller = new AbortController();
+    Promise.all(
+      Object.keys(DECISIONS).map((decision) =>
+        getHistory({ decision, limit: 1 }, { signal: controller.signal }).then((r) => [decision, r.total_count]),
+      ),
+    )
+      .then((entries) => setState({ reloadKey, status: 'ready', counts: Object.fromEntries(entries) }))
+      .catch((error) => {
+        if (error?.name !== 'AbortError') setState({ reloadKey, status: 'error', error });
+      });
+    return () => controller.abort();
+  }, [reloadKey]);
+  return state.reloadKey === reloadKey ? state : { status: 'loading' };
+}
+
+/** The most recent recorded cases (same /history contract as the ledger). */
+export function useRecentCases(limit = 8, reloadKey = 0) {
+  const [state, setState] = useState({ key: null });
+  const key = `${limit}|${reloadKey}`;
+  useEffect(() => {
+    const controller = new AbortController();
+    getHistory({ limit }, { signal: controller.signal })
+      .then((data) => setState({ key, status: 'ready', data }))
+      .catch((error) => {
+        if (error?.name !== 'AbortError') setState({ key, status: 'error', error });
+      });
+    return () => controller.abort();
+  }, [limit, key]);
+  return state.key === key ? state : { status: 'loading' };
+}
+
+/** The served policy, read with a non-recorded scenario call on a dataset sample. */
+export function useServedPolicy() {
+  const [state, setState] = useState({ status: 'loading' });
+  useEffect(() => {
+    const controller = new AbortController();
+    simulate({ applicant: DEFAULT_PRESETS.medium_risk.data, modifications: {} }, { signal: controller.signal })
+      .then((data) => {
+        rememberPolicy(data.policy);
+        setState({ status: 'ready', policy: data.policy, at: new Date().toISOString() });
+      })
+      .catch((error) => {
+        if (error?.name !== 'AbortError') setState({ status: 'error', error });
+      });
+    return () => controller.abort();
+  }, []);
+  return state;
+}

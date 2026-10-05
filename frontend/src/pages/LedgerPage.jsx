@@ -10,7 +10,12 @@ import InlineAlert from '../design/components/InlineAlert';
 import SegmentedControl from '../design/components/SegmentedControl';
 import Skeleton from '../design/components/Skeleton';
 import { formatPct } from '../lib/format';
-import { DECISIONS } from '../lib/policy';
+import StatTile from '../design/components/StatTile';
+import PdHistogram from '../design/viz/PdHistogram';
+import PdMeter from '../design/viz/PdMeter';
+import { useDecisionCounts, useServedPolicy } from '../lib/hooks';
+import { recallPolicy } from '../lib/policyCache';
+import { DECISIONS, sharedPolicyVersion } from '../lib/policy';
 import { formatDateTimeCompact, shortId } from '../lib/time';
 
 const PAGE_SIZE = 25;
@@ -36,47 +41,47 @@ function useLedgerPage(decision, page, reloadKey) {
   return state.key === requestKey ? state : { status: 'loading' };
 }
 
-/** Recorded decision counts across the whole ledger (one count query per decision). */
-function useDecisionCounts(reloadKey) {
-  const [state, setState] = useState(null);
-  useEffect(() => {
-    const controller = new AbortController();
-    Promise.all(
-      Object.keys(DECISIONS).map((decision) =>
-        getHistory({ decision, limit: 1 }, { signal: controller.signal }).then((r) => [decision, r.total_count]),
-      ),
-    )
-      .then((entries) => setState({ reloadKey, counts: Object.fromEntries(entries) }))
-      .catch(() => {});
-    return () => controller.abort();
-  }, [reloadKey]);
-  return state?.reloadKey === reloadKey ? state.counts : null;
+
+function DecisionTiles({ counts }) {
+  const values = counts.status === 'ready' ? counts.counts : null;
+  if (counts.status === 'error') return null;
+  const total = values ? Object.values(values).reduce((a, b) => a + b, 0) : 0;
+  return (
+    <div className="ledger-tiles">
+      {Object.entries(DECISIONS).map(([decision, meta]) => (
+        <StatTile
+          key={decision}
+          label={meta.label}
+          tone={meta.tone}
+          loading={!values}
+          value={values ? values[decision].toLocaleString('en-US') : null}
+          caption={values && total ? `${((values[decision] / total) * 100).toFixed(0)}% of ${total.toLocaleString('en-US')} recorded` : undefined}
+        />
+      ))}
+    </div>
+  );
 }
 
-function DecisionMix({ counts }) {
-  const total = Object.values(counts).reduce((a, b) => a + b, 0);
-  if (!total) return null;
+/** Histogram of the displayed page, with threshold lines only for a single known policy version. */
+function PageDistribution({ items }) {
+  if (items.length === 0) return null;
+  const version = sharedPolicyVersion(items);
+  const policy = version ? recallPolicy(version) : null;
+  let note = null;
+  if (!version) note = 'Cases on this page were decided under different policy versions; thresholds not shown.';
+  else if (!policy) note = `Thresholds for ${version} have not been returned by the engine in this session; not shown.`;
   return (
-    <figure className="mix">
-      <figcaption className="mix__caption">
-        <span>Recorded decisions</span>
-        <span className="ds-num">{total.toLocaleString('en-US')} cases</span>
-      </figcaption>
-      <div className="mix__bar" aria-hidden="true">
-        {Object.entries(counts).map(([decision, count]) =>
-          count ? <span key={decision} className={`mix__seg mix__seg--${DECISIONS[decision].tone}`} style={{ flexGrow: count }} /> : null,
-        )}
+    <div className="ledger-histo ds-card">
+      <div className="ds-card__body">
+        <PdHistogram
+          items={items}
+          title={`PD distribution of the ${items.length} case${items.length === 1 ? '' : 's'} on this page`}
+          thresholds={policy?.thresholds ?? null}
+          policyVersion={policy ? version : null}
+          note={note}
+        />
       </div>
-      <ul className="mix__legend">
-        {Object.entries(counts).map(([decision, count]) => (
-          <li key={decision}>
-            <span className={`mix__swatch mix__swatch--${DECISIONS[decision].tone}`} aria-hidden="true" />
-            {DECISIONS[decision].label}
-            <span className="ds-num mix__count">{count.toLocaleString('en-US')} · {((count / total) * 100).toFixed(0)}%</span>
-          </li>
-        ))}
-      </ul>
-    </figure>
+    </div>
   );
 }
 
@@ -88,6 +93,9 @@ export default function LedgerPage() {
   const [reloadKey, setReloadKey] = useState(0);
   const ledger = useLedgerPage(decision, page, reloadKey);
   const counts = useDecisionCounts(reloadKey);
+  // Reads the served policy through a non-recording scenario call, which caches thresholds by
+  // version. Charts then use thresholds only for a case's own recorded version.
+  useServedPolicy();
 
   const setFilter = (value) => {
     const next = new URLSearchParams(params);
@@ -117,7 +125,7 @@ export default function LedgerPage() {
         actions={<Button variant="primary" icon="plus" onClick={() => navigate('/assess')}>New assessment</Button>}
       />
 
-      {counts && <DecisionMix counts={counts} />}
+      <DecisionTiles counts={counts} />
 
       <div className="ledger-toolbar">
         <SegmentedControl size="sm" label="Filter by decision" value={decision} onChange={setFilter} options={FILTERS} />
@@ -153,7 +161,9 @@ export default function LedgerPage() {
       )}
 
       {(ledger.status === 'loading' || (ledger.status === 'ready' && items.length > 0)) && (
-        <div className="table-card">
+        <>
+        {ledger.status === 'ready' && <PageDistribution items={items} />}
+        <div className="ds-table-card">
           <table className="ds-table ledger-table" aria-busy={ledger.status === 'loading' || undefined}>
             <caption className="ds-visually-hidden">Recorded assessments</caption>
             <thead>
@@ -163,7 +173,7 @@ export default function LedgerPage() {
                 <th scope="col" className="is-num">Calibrated PD</th>
                 <th scope="col">Decision</th>
                 <th scope="col" className="hide-sm">Policy</th>
-                <th scope="col" className="hide-sm">Model bundle</th>
+                <th scope="col" className="hide-md">Model bundle</th>
               </tr>
             </thead>
             <tbody>
@@ -171,7 +181,7 @@ export default function LedgerPage() {
                 ? Array.from({ length: 6 }, (_, i) => (
                   <tr key={i}>
                     {[64, 110, 56, 96, 120, 110].map((w, j) => (
-                      <td key={j} className={j > 3 ? 'hide-sm' : undefined}><Skeleton width={w} height={10} /></td>
+                      <td key={j} className={j === 5 ? 'hide-md' : j === 4 ? 'hide-sm' : undefined}><Skeleton width={w} height={10} /></td>
                     ))}
                   </tr>
                 ))
@@ -183,10 +193,13 @@ export default function LedgerPage() {
                       </Link>
                     </th>
                     <td className="ds-num muted-cell">{formatDateTimeCompact(item.created_at) ?? '—'}</td>
-                    <td className="is-num ledger-pd">{formatPct(item.calibrated_pd)}</td>
+                    <td className="is-num ledger-pd">
+                      <span className="ledger-pd__value">{formatPct(item.calibrated_pd)}</span>
+                      <span className="hide-sm"><PdMeter pd={item.calibrated_pd} thresholds={recallPolicy(item.policy_version)?.thresholds ?? null} /></span>
+                    </td>
                     <td><DecisionPill decision={item.decision} /></td>
                     <td className="hide-sm"><code className="mono muted-cell">{item.policy_version}</code></td>
-                    <td className="hide-sm"><code className="mono muted-cell">{item.bundle_id ?? '—'}</code></td>
+                    <td className="hide-md"><code className="mono muted-cell">{item.bundle_id ?? '—'}</code></td>
                   </tr>
                 ))}
             </tbody>
@@ -201,6 +214,7 @@ export default function LedgerPage() {
             </nav>
           )}
         </div>
+        </>
       )}
     </div>
   );
