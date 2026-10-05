@@ -51,6 +51,7 @@ class DecisionEngineArtifacts:
     calibration_version: str = "platt_v1.0.0"
     feature_pipeline_version: str = "features_v1.0.0"
     policy_version: str = "illustrative_policy_v1"
+    ood_detector: object | None = None
 
 
 def _ensure_unpickling_compatibility() -> None:
@@ -101,6 +102,7 @@ def load_engine_artifacts(artifacts_dir: str = "models") -> DecisionEngineArtifa
                 calibration_version=c_ver,
                 feature_pipeline_version=f_ver,
                 policy_version=p_ver,
+                ood_detector=bundle.ood_detector,
             )
         except Exception:
             pass  # Fallback to direct file loading if bundle loading fails
@@ -110,6 +112,7 @@ def load_engine_artifacts(artifacts_dir: str = "models") -> DecisionEngineArtifa
     metadata = json.loads((root / "model_metadata.json").read_text())
     feature_columns = metadata["feature_list"]
     calibrator = joblib.load(root / "platt_calibrator.joblib")
+    ood_path = root / "ood_detector.joblib"
 
     return DecisionEngineArtifacts(
         preprocessor=preprocessor,
@@ -119,6 +122,7 @@ def load_engine_artifacts(artifacts_dir: str = "models") -> DecisionEngineArtifa
         model_version=DEFAULT_MODEL_VERSION,
         bundle_id="champion-v1.0.0",
         bundle_hash=None,
+        ood_detector=joblib.load(ood_path) if ood_path.is_file() else None,
     )
 
 
@@ -229,8 +233,11 @@ def assess_applicant(
     }
 
     if enable_ood:
-        from src.ood import load_ood_detector
-        detector = load_ood_detector(ood_detector_path)
+        # Prefer the detector packaged with the serving bundle, so the check matches the model.
+        detector = artifacts.ood_detector
+        if detector is None:
+            from src.ood import load_ood_detector
+            detector = load_ood_detector(ood_detector_path)
         output["ood_assessment"] = detector.assess_applicant(raw_frame)
 
     return output

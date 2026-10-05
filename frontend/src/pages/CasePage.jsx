@@ -16,6 +16,7 @@ import { recallPolicy, rememberPolicy } from '../lib/policyCache';
 import { onSectionLinkClick } from '../lib/scroll';
 import { formatDateTime, shortId } from '../lib/time';
 import NextSteps from './case/NextSteps';
+import OodPanel from './case/OodPanel';
 import { ApplicantRecord, RecordDetails } from './case/RecordPanels';
 import CaseBar from './case/CaseBar';
 import ScenarioLab from './case/ScenarioLab';
@@ -210,6 +211,9 @@ export default function CasePage() {
         <aside className="case-layout__rail" aria-label="Next step and provenance">
           <div className="case-area case-area--next">
             <NextSteps decision={data.decision} reasonCodes={data.reason_codes} applicant={data.applicant_data} thresholds={thresholds} />
+          </div>
+          <div className="case-area case-area--ood">
+            <OodPanel ood={data.ood_assessment} />
           </div>
           <div className="case-area case-area--prov">
             <RecordDetails record={data} recompute={recompute} />

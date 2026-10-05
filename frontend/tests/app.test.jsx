@@ -170,6 +170,38 @@ describe('Case view', () => {
     renderAt(`/cases/${CASE_ID}`);
     expect(await screen.findByRole('heading', { level: 1, name: 'Case not found' })).toBeInTheDocument();
   });
+
+  it('lists the inputs an out-of-distribution check flagged, as advisory', async () => {
+    const ood = {
+      is_ood: true,
+      ood_score: 0.8262,
+      severity: 'HIGH',
+      flagged_features: [
+        { feature: 'AMT_INCOME_TOTAL', value: 50000000, lower_bound: 31500, upper_bound: 1222454.32, direction: 'ABOVE_MAXIMUM', description: '' },
+        { feature: 'credit_to_income', value: 0.08, lower_bound: 0.24, upper_bound: 20.1, direction: 'BELOW_MINIMUM', description: '' },
+      ],
+      recommended_action: 'UNDERWRITER_REVIEW_REQUIRED',
+      method: 'empirical_quantile_envelope_and_isolation_forest',
+      disclaimer: '',
+    };
+    mockApi({ [`GET /history/${CASE_ID}`]: () => json({ ...RECORD, ood_assessment: ood }), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
+    renderAt(`/cases/${CASE_ID}`);
+
+    const panel = await screen.findByRole('region', { name: 'Far outside training range' });
+    expect(within(panel).getByText('Annual income')).toBeInTheDocument();
+    expect(within(panel).getByText('50,000,000')).toBeInTheDocument();
+    expect(within(panel).getByText('above the training range of 31,500 – 1,222,454')).toBeInTheDocument();
+    expect(within(panel).getByText('0.08×')).toBeInTheDocument();
+    expect(within(panel).getByText(/does not change the PD or the decision/)).toBeInTheDocument();
+  });
+
+  it('says a case recorded before the check was not checked, instead of implying a pass', async () => {
+    mockApi({ [`GET /history/${CASE_ID}`]: () => json(RECORD), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
+    renderAt(`/cases/${CASE_ID}`);
+    const panel = await screen.findByRole('region', { name: 'Not checked' });
+    expect(within(panel).getByText(/recorded before out-of-distribution checks/)).toBeInTheDocument();
+    expect(screen.queryByText('Within training range')).toBeNull();
+  });
 });
 
 describe('Cases ledger', () => {

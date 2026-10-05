@@ -113,6 +113,27 @@ class PolicyInfo(BaseModel):
     thresholds: PolicyThresholds
 
 
+class OODFlaggedFeature(BaseModel):
+    feature: str
+    value: float
+    lower_bound: float
+    upper_bound: float
+    direction: str
+    description: str
+
+
+class OODAssessment(BaseModel):
+    """Advisory out-of-distribution check. It never changes the PD or the decision."""
+
+    is_ood: bool
+    ood_score: float
+    severity: str = Field(..., description="NORMAL, MODERATE or HIGH")
+    flagged_features: list[OODFlaggedFeature]
+    recommended_action: str
+    method: str
+    disclaimer: str
+
+
 class AssessmentResponse(BaseModel):
     """Structured decision engine output."""
 
@@ -127,6 +148,7 @@ class AssessmentResponse(BaseModel):
     bundle_id: str | None = Field(default=None, description="Active champion bundle identifier")
     bundle_hash: str | None = Field(default=None, description="SHA-256 integrity hash of active champion bundle")
     bundle_model_version: str | None = Field(default=None, description="MLOps semantic model version from active champion bundle")
+    ood_assessment: OODAssessment | None = Field(default=None, description="Advisory out-of-distribution check")
 
 
 class AssessmentHistoryItem(BaseModel):
@@ -142,6 +164,7 @@ class AssessmentHistoryItem(BaseModel):
     policy_version: str
     bundle_id: str | None = None
     bundle_model_version: str | None = None
+    ood_severity: str | None = Field(default=None, description="NORMAL, MODERATE or HIGH; null when the case was not checked")
 
 
 class AssessmentHistoryResponse(BaseModel):
@@ -172,6 +195,7 @@ class AssessmentDetailResponse(BaseModel):
     bundle_id: str | None = None
     bundle_hash: str | None = None
     bundle_model_version: str | None = None
+    ood_assessment: OODAssessment | None = None
 
 
 class BatchAssessmentRequest(BaseModel):
