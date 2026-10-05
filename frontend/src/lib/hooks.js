@@ -4,7 +4,7 @@
  */
 import { useEffect, useState } from 'react';
 
-import { getHistory, simulate } from '../api/client';
+import { getHistory, getReviewSummary, simulate } from '../api/client';
 import { DECISIONS } from './policy';
 import { rememberPolicy } from './policyCache';
 import { DEFAULT_PRESETS } from '../presets';
@@ -63,4 +63,19 @@ export function useServedPolicy() {
     return () => controller.abort();
   }, []);
   return state;
+}
+
+/** Review queue size, resolutions and override rate (GET /reviews/summary). */
+export function useReviewSummary(reloadKey = 0) {
+  const [state, setState] = useState({ reloadKey: null });
+  useEffect(() => {
+    const controller = new AbortController();
+    getReviewSummary({ signal: controller.signal })
+      .then((data) => setState({ reloadKey, status: 'ready', data }))
+      .catch((error) => {
+        if (error?.name !== 'AbortError') setState({ reloadKey, status: 'error', error });
+      });
+    return () => controller.abort();
+  }, [reloadKey]);
+  return state.reloadKey === reloadKey ? state : { status: 'loading' };
 }

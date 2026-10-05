@@ -11,11 +11,13 @@ import SegmentedControl from '../design/components/SegmentedControl';
 import Skeleton from '../design/components/Skeleton';
 import { formatPct } from '../lib/format';
 import StatTile from '../design/components/StatTile';
+import StatusBadge from '../design/components/StatusBadge';
 import PdHistogram from '../design/viz/PdHistogram';
 import PdMeter from '../design/viz/PdMeter';
 import { useDecisionCounts, useServedPolicy } from '../lib/hooks';
 import { recallPolicy } from '../lib/policyCache';
 import { DECISIONS, sharedPolicyVersion } from '../lib/policy';
+import { outcomeMeta } from '../lib/review';
 import { formatDateTimeCompact, shortId } from '../lib/time';
 
 const PAGE_SIZE = 25;
@@ -41,6 +43,16 @@ function useLedgerPage(decision, page, reloadKey) {
   return state.key === requestKey ? state : { status: 'loading' };
 }
 
+
+/** Underwriter decision for the row: waiting, the final decision with its outcome, or none needed. */
+function ReviewCell({ item }) {
+  if (item.review_final_decision) {
+    const outcome = outcomeMeta(item.review_outcome_type);
+    return <span className="ledger-review">{item.review_final_decision === 'APPROVE' ? 'Approved' : 'Declined'} <span className="muted">· {outcome.label}</span></span>;
+  }
+  if (item.decision === 'MANUAL_REVIEW') return <StatusBadge status="pending">Waiting</StatusBadge>;
+  return <span className="muted">—</span>;
+}
 
 function DecisionTiles({ counts }) {
   const values = counts.status === 'ready' ? counts.counts : null;
@@ -172,6 +184,7 @@ export default function LedgerPage() {
                 <th scope="col">Recorded</th>
                 <th scope="col" className="is-num">Calibrated PD</th>
                 <th scope="col">Decision</th>
+                <th scope="col" className="hide-sm">Review</th>
                 <th scope="col" className="hide-sm">Policy</th>
                 <th scope="col" className="hide-md">Model bundle</th>
               </tr>
@@ -180,8 +193,8 @@ export default function LedgerPage() {
               {ledger.status === 'loading'
                 ? Array.from({ length: 6 }, (_, i) => (
                   <tr key={i}>
-                    {[64, 110, 56, 96, 120, 110].map((w, j) => (
-                      <td key={j} className={j === 5 ? 'hide-md' : j === 4 ? 'hide-sm' : undefined}><Skeleton width={w} height={10} /></td>
+                    {[64, 110, 56, 96, 80, 120, 110].map((w, j) => (
+                      <td key={j} className={j === 6 ? 'hide-md' : j >= 4 ? 'hide-sm' : undefined}><Skeleton width={w} height={10} /></td>
                     ))}
                   </tr>
                 ))
@@ -198,6 +211,7 @@ export default function LedgerPage() {
                       <span className="hide-sm"><PdMeter pd={item.calibrated_pd} thresholds={recallPolicy(item.policy_version)?.thresholds ?? null} /></span>
                     </td>
                     <td><DecisionPill decision={item.decision} /></td>
+                    <td className="hide-sm"><ReviewCell item={item} /></td>
                     <td className="hide-sm"><code className="mono muted-cell">{item.policy_version}</code></td>
                     <td className="hide-md"><code className="mono muted-cell">{item.bundle_id ?? '—'}</code></td>
                   </tr>

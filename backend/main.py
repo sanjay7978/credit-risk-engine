@@ -11,11 +11,12 @@ from typing import Any
 from fastapi import Depends, FastAPI, HTTPException, Query, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import desc, func, select
-from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.orm import Session, selectinload
 
 from backend.database import check_database_health, get_db
-from backend.models import AssessmentAudit, LoanOutcome, ModelLifecycleEvent, ModelRegistry
+from backend.models import AssessmentAudit, LoanOutcome, ModelLifecycleEvent, ModelRegistry, ReviewDecision
+from backend.reviews import classify_review_outcome, review_summary
 from backend.schemas import (
     ApplicantRequest,
     AssessmentDetailResponse,
@@ -28,6 +29,10 @@ from backend.schemas import (
     CounterfactualResponse,
     LoanOutcomeCreateRequest,
     PromoteCandidateRequest,
+    RecentReviewItem,
+    ReviewCreateRequest,
+    ReviewResponse,
+    ReviewSummaryResponse,
     RollbackCandidateRequest,
     SimulationRequest,
     SimulationResponse,
@@ -224,12 +229,26 @@ def get_history(
     offset: int = Query(default=0, ge=0, description="Offset for pagination"),
     decision: str | None = Query(default=None, description="Filter by decision (APPROVE, MANUAL_REVIEW, REJECT)"),
     risk_category: str | None = Query(default=None, description="Filter by risk category (LOW, MEDIUM, HIGH)"),
+    review_status: str | None = Query(
+        default=None,
+        pattern="^(pending|reviewed)$",
+        description="pending: manual-review cases with no underwriter decision; reviewed: cases with one",
+    ),
+    sort: str = Query(default="newest", pattern="^(newest|oldest)$", description="Order by recorded time"),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """Retrieve historical loan assessments from the audit ledger with optional filtering."""
     try:
-        query = select(AssessmentAudit)
+        query = select(AssessmentAudit).options(selectinload(AssessmentAudit.review))
         count_query = select(func.count(AssessmentAudit.id))
+
+        if review_status == "pending":
+            pending = (AssessmentAudit.decision == "MANUAL_REVIEW") & ~AssessmentAudit.review.has()
+            query = query.where(pending)
+            count_query = count_query.where(pending)
+        elif review_status == "reviewed":
+            query = query.where(AssessmentAudit.review.has())
+            count_query = count_query.where(AssessmentAudit.review.has())
 
         if decision:
             query = query.where(AssessmentAudit.decision == decision.upper())
@@ -241,7 +260,9 @@ def get_history(
 
         total_count = db.scalar(count_query) or 0
         records = db.scalars(
-            query.order_by(desc(AssessmentAudit.created_at)).offset(offset).limit(limit)
+            query.order_by(AssessmentAudit.created_at if sort == "oldest" else desc(AssessmentAudit.created_at))
+            .offset(offset)
+            .limit(limit)
         ).all()
 
         items = [
@@ -256,6 +277,8 @@ def get_history(
                 policy_version=rec.policy_version,
                 bundle_id=rec.bundle_id,
                 ood_severity=(rec.ood_assessment or {}).get("severity"),
+                review_final_decision=rec.review.final_decision if rec.review else None,
+                review_outcome_type=rec.review.outcome_type if rec.review else None,
             )
             for rec in records
         ]
@@ -301,6 +324,81 @@ def get_assessment_detail(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=f"Database error while fetching assessment detail: {exc}",
         ) from exc
+
+
+@app.post(
+    "/history/{assessment_id}/review",
+    response_model=ReviewResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Record the underwriter's decision on an assessment",
+)
+def record_review(
+    assessment_id: str,
+    request: ReviewCreateRequest,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Record one immutable reviewer decision beside the model assessment.
+
+    The audit record itself is never modified. Each case accepts one review; a second
+    attempt returns 409 so the first decision cannot be silently replaced.
+    """
+    try:
+        record = db.scalar(select(AssessmentAudit).where(AssessmentAudit.assessment_id == assessment_id))
+        if not record:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Assessment audit record '{assessment_id}' not found.")
+        if record.review is not None:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A reviewer decision is already recorded for this case.")
+        review = ReviewDecision(
+            review_id=str(uuid.uuid4()),
+            assessment_id=assessment_id,
+            created_at=datetime.now(timezone.utc),
+            reviewer=request.reviewer,
+            model_decision=record.decision,
+            final_decision=request.final_decision,
+            outcome_type=classify_review_outcome(record.decision, request.final_decision),
+            reason_category=request.reason_category,
+            note=request.note,
+        )
+        db.add(review)
+        db.commit()
+        db.refresh(review)
+        return review.to_dict()
+    except HTTPException:
+        raise
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A reviewer decision is already recorded for this case.") from exc
+    except SQLAlchemyError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Database error while recording the review. Nothing was recorded: {exc}",
+        ) from exc
+
+
+@app.get("/reviews/summary", response_model=ReviewSummaryResponse, summary="Review queue size, resolutions and override rate")
+def get_review_summary(db: Session = Depends(get_db)) -> dict[str, Any]:
+    try:
+        return review_summary(db)
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=f"Database error while summarizing reviews: {exc}") from exc
+
+
+@app.get("/reviews", response_model=list[RecentReviewItem], summary="Most recent reviewer decisions")
+def list_recent_reviews(
+    limit: int = Query(default=10, ge=1, le=100),
+    db: Session = Depends(get_db),
+) -> list[dict[str, Any]]:
+    try:
+        rows = db.execute(
+            select(ReviewDecision, AssessmentAudit.calibrated_pd, AssessmentAudit.policy_version)
+            .join(AssessmentAudit, AssessmentAudit.assessment_id == ReviewDecision.assessment_id)
+            .order_by(desc(ReviewDecision.created_at))
+            .limit(limit)
+        ).all()
+        return [{**review.to_dict(), "calibrated_pd": pd, "policy_version": policy} for review, pd, policy in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=f"Database error while listing reviews: {exc}") from exc
 
 
 @app.post(
