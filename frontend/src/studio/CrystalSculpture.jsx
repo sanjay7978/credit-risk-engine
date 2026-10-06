@@ -11,10 +11,10 @@
  * only while on screen.
  */
 import { Environment, Lightformer, MeshReflectorMaterial, PerformanceMonitor } from '@react-three/drei';
-import { Canvas, useFrame } from '@react-three/fiber';
+import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Bloom, EffectComposer, Noise, ToneMapping, Vignette } from '@react-three/postprocessing';
 import { BlendFunction, ToneMappingMode } from 'postprocessing';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 
@@ -198,22 +198,87 @@ function StudioLights() {
   );
 }
 
+/**
+ * Drag to spin: horizontal drags turn the sculpture, vertical drags tilt it (within limits).
+ * On release it keeps spinning with momentum that decays back into the slow auto-orbit, and
+ * the tilt eases back to the resting angle. Touch: horizontal swipes spin, vertical swipes
+ * still scroll the page (touch-action: pan-y on the canvas).
+ */
+function useDragSpin() {
+  const gl = useThree((state) => state.gl);
+  const drag = useRef({ active: false, x: 0, y: 0, spin: 0, velocity: 0, tilt: 0 });
+  useEffect(() => {
+    const el = gl.domElement;
+    const d = drag.current;
+    const down = (event) => {
+      d.active = true;
+      d.x = event.clientX;
+      d.y = event.clientY;
+      d.velocity = 0;
+      el.setPointerCapture?.(event.pointerId);
+      el.classList.add('is-dragging');
+    };
+    const move = (event) => {
+      if (!d.active) return;
+      const dx = event.clientX - d.x;
+      const dy = event.clientY - d.y;
+      d.x = event.clientX;
+      d.y = event.clientY;
+      d.spin += dx * 0.008;
+      d.velocity = dx * 0.008;
+      d.tilt = Math.min(0.45, Math.max(-0.3, d.tilt + dy * 0.004));
+    };
+    const up = (event) => {
+      d.active = false;
+      el.releasePointerCapture?.(event.pointerId);
+      el.classList.remove('is-dragging');
+    };
+    el.addEventListener('pointerdown', down);
+    el.addEventListener('pointermove', move);
+    el.addEventListener('pointerup', up);
+    el.addEventListener('pointercancel', up);
+    return () => {
+      el.removeEventListener('pointerdown', down);
+      el.removeEventListener('pointermove', move);
+      el.removeEventListener('pointerup', up);
+      el.removeEventListener('pointercancel', up);
+    };
+  }, [gl]);
+  // Advance momentum by one frame and return the current drag state.
+  return useCallback((delta) => {
+    const d = drag.current;
+    if (!d.active) {
+      d.spin += d.velocity;
+      d.velocity *= Math.pow(0.04, delta);
+      d.tilt *= Math.pow(0.35, delta);
+    }
+    return d;
+  }, []);
+}
+
 function Rig({ scroll, children }) {
   const group = useRef(null);
+  const stepDrag = useDragSpin();
   useFrame((state, delta) => {
     const { camera, size, pointer } = state;
     const portrait = size.width / size.height < 1;
     const g = group.current;
+    // Slow auto-orbit, plus any spin and momentum from dragging.
+    const d = stepDrag(delta);
     const progress = scroll.current;
     g.userData.orbit = (g.userData.orbit ?? 0) + delta * 0.05;
-    const ease = Math.min(1, delta * 2.5);
-    g.rotation.y += (g.userData.orbit + pointer.x * 0.3 - g.rotation.y) * ease;
-    g.rotation.x += (-pointer.y * 0.05 - g.rotation.x) * ease;
+    const ease = Math.min(1, delta * (d.active ? 10 : 3));
+    // Hovering leans the sculpture toward the pointer; dragging takes over while held.
+    const lean = d.active ? 0 : pointer.x * 0.45;
+    const pitch = d.active ? 0 : -pointer.y * 0.12;
+    g.rotation.y += (g.userData.orbit + d.spin + lean - g.rotation.y) * ease;
+    g.rotation.x += (d.tilt + pitch - g.rotation.x) * ease;
     g.position.x = portrait ? 0 : 4.9;
     // Portrait screens: further back and aimed low, so the sculpture sits above the copy.
     const distance = (portrait ? 31 : 20.5) - progress * 4.5;
-    camera.position.z += (distance - camera.position.z) * ease;
-    camera.position.y += ((portrait ? 12 : 7.6) - progress * 3.8 - camera.position.y) * ease;
+    const follow = Math.min(1, delta * 2.5);
+    camera.position.z += (distance - camera.position.z) * follow;
+    camera.position.y += ((portrait ? 12 : 7.6) - progress * 3.8 - camera.position.y) * follow;
     camera.lookAt(portrait ? 0 : 2.2, portrait ? -1.4 : 0.35, 0);
   });
   return <group ref={group}>{children}</group>;
