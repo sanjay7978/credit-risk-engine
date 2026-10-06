@@ -47,9 +47,12 @@ src/
 
 ## Design language
 
-- **Type:** IBM Plex Sans for the UI, IBM Plex Serif for page titles and headline figures, and IBM Plex Mono for IDs and hashes.
-- **Color:** ink primary actions. Color is reserved for meaning (decisions and data), and decision and data colors are validated for color-vision deficiency and contrast in both themes.
-- **Depth:** layered shadows, a faint dot-grid backdrop, and frosted sticky bars. Cursor effects (`useTilt`, at most 3°, and `useSpotlight`) appear only on decorative surfaces, and are off for touch pointers and reduced motion.
+- **Type:** Geist for the UI, titles and headline figures (display text set tighter and heavier), Geist Mono for IDs and hashes.
+- **Color:** a "porcelain" light theme and a "graphite" dark theme. Primary actions are brushed metal (platinum on dark, graphite on light). Color is reserved for meaning (decisions and data), and every text and data color is checked for contrast in both themes.
+- **Studio surfaces:** cards, tiles, tables, dialogs and toasts are opaque slabs lit from above: a metallic hairline edge brighter at the top, an inner top light and deep soft shadows, so data stays crisp. Interactive slabs and primary buttons get a specular sweep on hover; decision pills have a lit facet; stat tiles show their tone as a glowing light strip. The backdrop is a studio stage (spotlight cone, floor glow, vignette, film grain).
+- **Motion in the workbench:** sections rise out of the dark when a page opens, stat values count up (the true value is always in the accessibility tree) and the PD marker travels with a small spring. Nothing animates on data refresh, and charts never tilt or go 3D.
+- **Landing page (`src/studio/`):** a dark studio stage in every theme. The hero is a realistic glass sculpture of all held-out applications (react-three-fiber with physically based glass, a reflective floor, procedural studio lights, bloom; data from `scripts/build_landing_sculpture.py`), followed by a spotlit slab of the case view, a pinned horizontal light rail through the pipeline, and panels that light up as they scroll in.
+- **Reduced motion, touch and no WebGL:** reduced motion gets the static end state everywhere and a still captured from the real scene (with a text summary) instead of the 3D sculpture; so do browsers without WebGL. Pointer effects are off for touch pointers. The 3D chunk loads only on the landing page and pauses when offscreen.
 - **Shared components:** `SectionHeading`, `StatTile`, `StatusDot` / `StatusBadge`, the `.ds-table-card` table container, and the charts in `src/design/viz/`.
 
 ## Presentation rules
