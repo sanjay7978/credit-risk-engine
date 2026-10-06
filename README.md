@@ -10,7 +10,7 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![XGBoost](https://img.shields.io/badge/XGBoost-3.4-EB5424)
-![Tests](https://img.shields.io/badge/tests-270%20passing-2EA043)
+![Tests](https://img.shields.io/badge/tests-324%20passing-2EA043)
 
 <br />
 
@@ -121,6 +121,8 @@ The champion bundle, SHA-256 hashes of every artifact, the served policy, an on-
   <img alt="Model and system page with champion bundle, artifact hashes, policy table, and readiness check" src="docs/images/model-light.png" width="100%" />
 </picture>
 
+The workbench also has a **Review queue** (manual-review cases oldest first, with each case's data check and recent reviewer decisions) and a **Monitoring** page (drift of recent assessments against the reference population). Each case shows its out-of-distribution check, the principal reasons a decline would state, and the reviewer's decision.
+
 The workbench also includes a **scenario lab** for what-if simulation and counterfactual search. Scenarios are never written to the audit ledger. Frontend design rules and screen details are in [`frontend/README.md`](frontend/README.md).
 
 ---
@@ -136,15 +138,17 @@ The workbench also includes a **scenario lab** for what-if simulation and counte
 **Explainability**
 - Exact per-applicant TreeSHAP attributions.
 - A reason-code engine that turns attributions into adverse and protective factors in non-causal language ("contributed to higher predicted risk", never "caused").
+- **Principal reasons** for declines: attributions are grouped by applicant characteristic and mapped to a fixed list of up to four statements. Factors that must not be stated (application timing, unlabelled document flags, region, household composition) are excluded with a written rationale, and the exclusions are shown to the reviewer.
 
 **Decisioning**
 - A versioned `DecisionPolicy` (`illustrative_policy_v1`): approve below 10% PD, manual review from 10% to below 20%, reject at 20% and above.
 - What-if simulation and a deterministic counterfactual search over actionable loan terms only. Demographic fields are never changed.
+- **Manual-review workflow**: underwriters record a final decision, reason and note beside the immutable model assessment. Overrides of automatic decisions are classified as low-side or high-side, and the override rate is tracked.
 
 **Governance and safety**
 - Every `/assess` call is written to PostgreSQL with the input snapshot, PD, decision, reason codes, and bundle hash. If the write fails, the API returns **503** and no decision is issued.
-- An advisory out-of-distribution check (quantile envelopes and Isolation Forest): 1.35% false-positive rate on test data.
-- PSI drift monitoring for inputs and predictions.
+- An advisory out-of-distribution check (quantile envelopes and Isolation Forest) runs on every recorded assessment and is stored with it: 1.35% false-positive rate on test data. It never changes the PD or the decision.
+- **Live monitoring**: input and prediction PSI for recent recorded assessments against a stored reference profile of the held-out benchmark, decision mix, OOD flag rate, and realized performance once outcomes mature.
 - A fairness audit across 8 dimensions with sample-size guards, bootstrap confidence intervals, and four-fifths-rule *screening*.
 
 **MLOps**
@@ -247,8 +251,12 @@ The trained artifacts and the champion bundle are committed, so you don't need t
 | `POST` | `/assess/batch` | Score up to 100 applications in one transaction | ✅ |
 | `POST` | `/assess/simulate` | What-if: score modified inputs against the original | — |
 | `POST` | `/assess/counterfactual` | Search minimal actionable changes to reach a target decision | — |
-| `GET` | `/history` | Paginated ledger, filterable by `decision` and `risk_category` | — |
-| `GET` | `/history/{id}` | Full audit snapshot for one assessment | — |
+| `GET` | `/history` | Paginated ledger, filterable by `decision`, `risk_category` and `review_status` (`pending` / `reviewed`); `sort=oldest` for the queue | — |
+| `GET` | `/history/{id}` | Full audit snapshot for one assessment, including its OOD check, principal reasons and review | — |
+| `POST` | `/history/{id}/review` | Record the underwriter's decision (one per case; 409 if already reviewed) | review |
+| `GET` | `/reviews/summary` | Queue size, resolutions, overrides and override rate | — |
+| `GET` | `/reviews` | Most recent reviewer decisions | — |
+| `GET` | `/monitoring/summary` | Input and prediction drift of recent assessments, OOD rate, realized performance | — |
 | `GET` | `/mlops/champion` | Active champion metadata | — |
 | `GET` | `/mlops/models` | Registered models in every lifecycle state | — |
 | `POST` | `/mlops/promote` | Promote a candidate bundle to champion | registry |
@@ -363,11 +371,11 @@ Default rates rise steadily across the bands.
 
 | Suite | Command | Result |
 |---|---|---|
-| Backend (ML, API, database, MLOps) | `PYTHONPATH=. python -m pytest` | **128 passed** |
-| Frontend components, pages and logic (Vitest) | `cd frontend && npx vitest run` | **125 passed** |
+| Backend (ML, API, database, MLOps) | `PYTHONPATH=. python -m pytest` | **169 passed** |
+| Frontend components, pages and logic (Vitest) | `cd frontend && npx vitest run` | **138 passed** |
 | Frontend contract tests (node:test) | `cd frontend && node --test tests/phase6_integration.test.js` | **17 passed** |
 
-`npm test` in `frontend/` runs both frontend suites. The API and database tests need Postgres running (step 2 of the quickstart) and `httpx` (`pip install httpx`). They currently write to the same database the app uses.
+`npm test` in `frontend/` runs both frontend suites. The API and database tests need Postgres running (step 2 of the quickstart) and `httpx` (`pip install httpx`). They run against a separate `<database>_test` database (created and migrated automatically; override with `TEST_DATABASE_URL`), so they never touch the workbench's audit ledger.
 
 [GitHub Actions](.github/workflows/ci.yml) runs every push and pull request to `main`. It runs the backend suite against a Postgres 16 service on Python 3.12, then oxlint, both frontend suites, and a production build on Node 20.
 
@@ -412,6 +420,7 @@ PYTHONPATH=. python -m scripts.evaluate_test_calibration
 PYTHONPATH=. python -m scripts.analyze_thresholds
 PYTHONPATH=. python -m scripts.analyze_errors
 PYTHONPATH=. python -m scripts.run_monitoring_demo
+PYTHONPATH=. python scripts/build_monitoring_reference.py   # rebuild the live-monitoring reference after a champion change
 PYTHONPATH=. python scripts/run_robustness_evaluation.py
 PYTHONPATH=. python scripts/run_phase8_fairness.py
 
@@ -482,7 +491,7 @@ PYTHONPATH=. python scripts/record_loan_outcomes.py evaluate --min-samples 30
 - **Calibration scope.** Calibration holds on held-out data from the same period. It is not protected against economic regime shifts.
 - **Drift is not performance.** PSI detects distribution shift. Measuring real performance needs matured loan outcomes.
 - **Fairness screening only.** Four-fifths-rule ratios are internal screening heuristics, not ECOA / Regulation B compliance findings.
-- **No authentication.** The API has no auth. The `/mlops/promote`, `/mlops/rollback`, and `/mlops/outcomes` endpoints change state, so add authentication before exposing the API beyond localhost.
+- **No authentication.** The API has no auth. The `/mlops/promote`, `/mlops/rollback`, `/mlops/outcomes` and review endpoints change state, and reviewer names are self-declared, so add authentication before exposing the API beyond localhost.
 
 ---
 

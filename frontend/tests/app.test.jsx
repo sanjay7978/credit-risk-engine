@@ -170,6 +170,72 @@ describe('Case view', () => {
     renderAt(`/cases/${CASE_ID}`);
     expect(await screen.findByRole('heading', { level: 1, name: 'Case not found' })).toBeInTheDocument();
   });
+
+  it('lists the inputs an out-of-distribution check flagged, as advisory', async () => {
+    const ood = {
+      is_ood: true,
+      ood_score: 0.8262,
+      severity: 'HIGH',
+      flagged_features: [
+        { feature: 'AMT_INCOME_TOTAL', value: 50000000, lower_bound: 31500, upper_bound: 1222454.32, direction: 'ABOVE_MAXIMUM', description: '' },
+        { feature: 'credit_to_income', value: 0.08, lower_bound: 0.24, upper_bound: 20.1, direction: 'BELOW_MINIMUM', description: '' },
+      ],
+      recommended_action: 'UNDERWRITER_REVIEW_REQUIRED',
+      method: 'empirical_quantile_envelope_and_isolation_forest',
+      disclaimer: '',
+    };
+    mockApi({ [`GET /history/${CASE_ID}`]: () => json({ ...RECORD, ood_assessment: ood }), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
+    renderAt(`/cases/${CASE_ID}`);
+
+    const panel = await screen.findByRole('region', { name: 'Far outside training range' });
+    expect(within(panel).getByText('Annual income')).toBeInTheDocument();
+    expect(within(panel).getByText('50,000,000')).toBeInTheDocument();
+    expect(within(panel).getByText('above the training range of 31,500 – 1,222,454')).toBeInTheDocument();
+    expect(within(panel).getByText('0.08×')).toBeInTheDocument();
+    expect(within(panel).getByText(/does not change the PD or the decision/)).toBeInTheDocument();
+  });
+
+  it('previews the principal reasons a decline would state, and what was left out and why', async () => {
+    const principal = {
+      version: 'principal_reasons_v1',
+      reasons: [
+        { code: 'PR06', group: 'goods', statement: 'Price of goods financed relative to the credit amount', contribution: 0.497, features: ['AMT_GOODS_PRICE'] },
+        { code: 'PR07', group: 'employment', statement: 'Length of employment', contribution: 0.206, features: ['employment_years'] },
+      ],
+      excluded: [{ group: 'region', label: 'Region population density', rationale: 'A geographic characteristic; not stated as a reason because of fair-lending sensitivity.', contribution: 0.3 }],
+    };
+    mockApi({ [`GET /history/${CASE_ID}`]: () => json({ ...RECORD, decision: 'REJECT', calibrated_pd: 0.2422, principal_reasons: principal }), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
+    renderAt(`/cases/${CASE_ID}`);
+
+    const card = await screen.findByRole('region', { name: 'Principal reasons' });
+    const statements = within(card).getAllByRole('listitem').map((li) => li.textContent);
+    expect(statements[0]).toContain('Price of goods financed relative to the credit amount');
+    expect(statements[1]).toContain('Length of employment');
+    expect(within(card).getByText('Region population density')).toBeInTheDocument();
+    expect(within(card).getByText(/fair-lending sensitivity/)).toBeInTheDocument();
+    expect(within(card).getByText(/have not had legal review/)).toBeInTheDocument();
+  });
+
+  it('shows no adverse-action preview for an approval, and explains when an older record has none', async () => {
+    mockApi({ [`GET /history/${CASE_ID}`]: () => json({ ...RECORD, decision: 'APPROVE', calibrated_pd: 0.05 }), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
+    const { unmount } = renderAt(`/cases/${CASE_ID}`);
+    expect(await screen.findByRole('heading', { name: 'Approve under policy' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Principal reasons' })).toBeNull();
+    unmount();
+
+    mockApi({ [`GET /history/${CASE_ID}`]: () => json(RECORD), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
+    renderAt(`/cases/${CASE_ID}`);
+    const card = await screen.findByRole('region', { name: 'Principal reasons' });
+    expect(within(card).getByText(/recorded before principal reasons were generated/)).toBeInTheDocument();
+  });
+
+  it('says a case recorded before the check was not checked, instead of implying a pass', async () => {
+    mockApi({ [`GET /history/${CASE_ID}`]: () => json(RECORD), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
+    renderAt(`/cases/${CASE_ID}`);
+    const panel = await screen.findByRole('region', { name: 'Not checked' });
+    expect(within(panel).getByText(/recorded before out-of-distribution checks/)).toBeInTheDocument();
+    expect(screen.queryByText('Within training range')).toBeNull();
+  });
 });
 
 describe('Cases ledger', () => {
@@ -282,16 +348,20 @@ describe('Overview', () => {
         return json({ items: [{ ...RECORD, calibrated_pd: 0.0549, decision: 'APPROVE', policy_version: 'illustrative_policy_v1' }], total_count: 155, limit, offset: 0 });
       },
       'POST /assess/simulate': () => json(SIMULATE_SAME),
+      'GET /reviews/summary': () => json({ pending: 4, manual_review_total: 55, reviewed_total: 51, resolved: { APPROVE: 30, REJECT: 21 }, confirmed: 0, overrides: { low_side: 2, high_side: 1 }, automatic_decisions_total: 100, override_rate: 0.03, reason_categories: {} }),
     });
     renderAt('/overview');
     expect(await screen.findByText('155')).toBeInTheDocument();
     expect(screen.getByText('54% of recorded decisions')).toBeInTheDocument();
     expect(await screen.findByText('5.49%')).toBeInTheDocument();
     expect(await screen.findByText('PD < 10%')).toBeInTheDocument();
+    const reviews = screen.getByRole('region', { name: 'Underwriter decisions' });
+    expect(await within(reviews).findByText('3.0%')).toBeInTheDocument();
+    expect(within(reviews).getByRole('link', { name: 'Open queue' })).toHaveAttribute('href', '/review');
   });
 
   it('explains an unavailable ledger instead of showing zeros', async () => {
-    mockApi({ 'GET /history': () => json({ detail: 'db down' }, 503), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
+    mockApi({ 'GET /history': () => json({ detail: 'db down' }, 503), 'POST /assess/simulate': () => json(SIMULATE_SAME), 'GET /reviews/summary': () => json({ detail: 'db down' }, 503) });
     renderAt('/overview');
     expect(await screen.findByText('Audit ledger unavailable')).toBeInTheDocument();
     expect(screen.queryByText('0')).toBeNull();
@@ -335,5 +405,191 @@ describe('Cases visuals honesty', () => {
     const table = await screen.findByRole('table', { name: 'Recorded assessments' });
     expect(await within(table).findByText('49.20%')).toBeInTheDocument();
     expect(within(table).getByRole('img', { name: '49.20%, beyond the 30% meter range' })).toBeInTheDocument();
+  });
+});
+
+describe('Review workflow', () => {
+  const SUMMARY_BODY = {
+    pending: 7, manual_review_total: 12, reviewed_total: 9,
+    resolved: { APPROVE: 3, REJECT: 2 }, confirmed: 2, overrides: { low_side: 1, high_side: 1 },
+    automatic_decisions_total: 40, override_rate: 0.05, reason_categories: {},
+  };
+  const REVIEW = {
+    review_id: 'r-1', assessment_id: CASE_ID, created_at: '2026-10-06T10:00:00+00:00', reviewer: 'a.underwriter',
+    model_decision: 'MANUAL_REVIEW', final_decision: 'APPROVE', outcome_type: 'RESOLVED',
+    reason_category: 'INCOME_VERIFIED', note: 'Payslips match the stated income.',
+  };
+
+  it('records the underwriter decision on a manual-review case after validating it', async () => {
+    const api = mockApi({
+      [`GET /history/${CASE_ID}`]: () => json(RECORD),
+      'POST /assess/simulate': () => json(SIMULATE_SAME),
+      [`POST /history/${CASE_ID}/review`]: ({ body }) => json({ ...REVIEW, ...body }, 201),
+    });
+    const user = userEvent.setup();
+    renderAt(`/cases/${CASE_ID}`);
+
+    const panel = await screen.findByRole('region', { name: 'Record the underwriter’s decision' });
+    await user.click(within(panel).getByRole('button', { name: 'Record decision' }));
+    expect(within(panel).getByText('Choose the final decision.')).toBeInTheDocument();
+    expect(within(panel).getByText(/Explain what you checked/)).toBeInTheDocument();
+    expect(api.mock.calls.some(([url, init]) => url.endsWith('/review') && init?.method === 'POST')).toBe(false);
+
+    await user.click(within(panel).getByRole('radio', { name: 'Approve' }));
+    await user.selectOptions(within(panel).getByLabelText('Main reason'), 'INCOME_VERIFIED');
+    await user.type(within(panel).getByLabelText('Note'), '  Payslips match the stated income.  ');
+    await user.type(within(panel).getByLabelText('Reviewer'), 'a.underwriter');
+    await user.click(within(panel).getByRole('button', { name: 'Record decision' }));
+
+    const recorded = await screen.findByRole('region', { name: 'Reviewer decision' });
+    expect(within(recorded).getByText('Resolved')).toBeInTheDocument();
+    expect(within(recorded).getByText('Payslips match the stated income.')).toBeInTheDocument();
+    expect(within(recorded).getByText('Income or employment verified')).toBeInTheDocument();
+    const post = api.mock.calls.find(([url, init]) => url.endsWith(`/history/${CASE_ID}/review`) && init?.method === 'POST');
+    expect(JSON.parse(post[1].body)).toEqual({ final_decision: 'APPROVE', reason_category: 'INCOME_VERIFIED', note: 'Payslips match the stated income.', reviewer: 'a.underwriter' });
+    // The next step is done, and the model's recorded decision is still shown.
+    expect(screen.queryByRole('heading', { name: 'Route to an underwriter' })).toBeNull();
+    expect(within(screen.getByRole('region', { name: 'Assessment outcome' })).getByText('Manual review')).toBeInTheDocument();
+  });
+
+  it('keeps overrides of automatic decisions behind a button and names their direction', async () => {
+    mockApi({ [`GET /history/${CASE_ID}`]: () => json({ ...RECORD, decision: 'APPROVE', calibrated_pd: 0.05 }), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
+    const user = userEvent.setup();
+    renderAt(`/cases/${CASE_ID}`);
+
+    const panel = await screen.findByRole('region', { name: 'Reviewer decision' });
+    expect(within(panel).queryByRole('button', { name: 'Record decision' })).toBeNull();
+    await user.click(within(panel).getByRole('button', { name: 'Confirm or override' }));
+    await user.click(within(panel).getByRole('radio', { name: 'Reject' }));
+    expect(within(panel).getByText('High-side override')).toBeInTheDocument();
+    expect(within(panel).getByText('Declined although the policy said approve.')).toBeInTheDocument();
+  });
+
+  it('shows a recorded review instead of the form, and explains a conflicting one', async () => {
+    mockApi({ [`GET /history/${CASE_ID}`]: () => json({ ...RECORD, review: { ...REVIEW, final_decision: 'REJECT', reason_category: 'AFFORDABILITY' } }), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
+    renderAt(`/cases/${CASE_ID}`);
+    const panel = await screen.findByRole('region', { name: 'Reviewer decision' });
+    expect(within(panel).getByText('Affordability concern')).toBeInTheDocument();
+    expect(within(panel).getByText('a.underwriter')).toBeInTheDocument();
+    expect(within(panel).queryByRole('button', { name: 'Record decision' })).toBeNull();
+    // A decline by the underwriter shows the reasons the applicant would be given.
+    expect(screen.getByRole('region', { name: 'Principal reasons' })).toBeInTheDocument();
+  });
+
+  it('says nothing was replaced when another reviewer got there first', async () => {
+    mockApi({
+      [`GET /history/${CASE_ID}`]: () => json(RECORD),
+      'POST /assess/simulate': () => json(SIMULATE_SAME),
+      [`POST /history/${CASE_ID}/review`]: () => json({ detail: 'A reviewer decision is already recorded for this case.' }, 409),
+    });
+    const user = userEvent.setup();
+    renderAt(`/cases/${CASE_ID}`);
+    const panel = await screen.findByRole('region', { name: 'Record the underwriter’s decision' });
+    await user.click(within(panel).getByRole('radio', { name: 'Reject' }));
+    await user.selectOptions(within(panel).getByLabelText('Main reason'), 'AFFORDABILITY');
+    await user.type(within(panel).getByLabelText('Note'), 'Repayments are too high for this income.');
+    await user.type(within(panel).getByLabelText('Reviewer'), 'b.reviewer');
+    await user.click(within(panel).getByRole('button', { name: 'Record decision' }));
+    expect(await within(panel).findByText('Already reviewed')).toBeInTheDocument();
+  });
+
+  it('lists the queue oldest first with the data check, plus workload and recent decisions', async () => {
+    const api = mockApi({
+      'GET /reviews/summary': () => json(SUMMARY_BODY),
+      'GET /reviews': () => json([{ ...REVIEW, model_decision: 'REJECT', final_decision: 'APPROVE', outcome_type: 'LOW_SIDE_OVERRIDE', calibrated_pd: 0.24, policy_version: 'illustrative_policy_v1' }]),
+      'GET /history': ({ searchParams }) => json({
+        items: [
+          { ...RECORD, ood_severity: 'HIGH', review_final_decision: null, review_outcome_type: null },
+          { ...RECORD, assessment_id: '11111111-0000-0000-0000-000000000000', ood_severity: null },
+        ],
+        total_count: 2, limit: Number(searchParams.get('limit')), offset: 0,
+      }),
+      'POST /assess/simulate': () => json(SIMULATE_SAME),
+    });
+    renderAt('/review');
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Review queue' })).toBeInTheDocument();
+    expect(await screen.findByText('of 12 manual-review cases')).toBeInTheDocument();
+    expect(screen.getByText('5.0%')).toBeInTheDocument();
+    const queue = await screen.findByRole('table', { name: 'Cases waiting for review, oldest first' });
+    expect(within(queue).getByText('Far outside')).toBeInTheDocument();
+    expect(within(queue).getByText('Not checked')).toBeInTheDocument();
+    const historyCall = api.mock.calls.find(([url]) => url.includes('/history?'));
+    expect(historyCall[0]).toMatch(/review_status=pending/);
+    expect(historyCall[0]).toMatch(/sort=oldest/);
+    const recent = await screen.findByRole('table', { name: 'Most recent reviewer decisions' });
+    expect(within(recent).getByText('Low-side override')).toBeInTheDocument();
+  });
+
+  it('says when the queue is clear', async () => {
+    mockApi({
+      'GET /reviews/summary': () => json({ ...SUMMARY_BODY, pending: 0 }),
+      'GET /reviews': () => json([]),
+      'GET /history': () => json({ items: [], total_count: 0, limit: 25, offset: 0 }),
+      'POST /assess/simulate': () => json(SIMULATE_SAME),
+    });
+    renderAt('/review');
+    expect(await screen.findByText('The queue is clear')).toBeInTheDocument();
+    expect(await screen.findByText('No reviews recorded yet')).toBeInTheDocument();
+  });
+});
+
+describe('Monitoring', () => {
+  const bins = Array.from({ length: 10 }, (_, i) => ({
+    bin_index: i, lower_edge: i === 0 ? null : 0.02 + i * 0.01, upper_edge: i === 9 ? null : 0.03 + i * 0.01,
+    expected_proportion: 0.1, actual_proportion: i === 9 ? 0.5 : 0.0556, psi_contribution: 0.01,
+  }));
+  const REPORT = {
+    sample_size: 180, sample_status: 'indicative', min_sample: 50, indicative_below: 200, mean_pd: 0.1712,
+    features: [
+      { feature: 'credit_to_income', psi: 0.412, status: 'significant_shift', current_median: 5.1, reference_median: 3.26, current_count: 180 },
+      { feature: 'AMT_INCOME_TOTAL', psi: 0.04, status: 'stable', current_median: 150000, reference_median: 147150, current_count: 180 },
+    ],
+    prediction: { psi: 0.31, status: 'significant_shift', interpretation: 'Significant distribution shift (PSI >= 0.20); investigation recommended.', reference_mean: 0.0802, reference_median: 0.07, bin_details: bins },
+    decision_mix: { current: { APPROVE: 0.5, MANUAL_REVIEW: 0.37, REJECT: 0.13 }, reference: { APPROVE: 0.7388, MANUAL_REVIEW: 0.2171, REJECT: 0.0442 } },
+    ood: { checked: 20, flagged: 3, rate: 0.15, by_severity: { NORMAL: 17, MODERATE: 2, HIGH: 1 } },
+    window: { requested: 500, first_recorded_at: '2026-10-05T19:00:00+00:00', last_recorded_at: '2026-10-06T10:00:00+00:00' },
+    reference: { version: 'monitoring_reference_v1', generated_at: '2026-10-06T03:11:00+00:00', source: { path: 'data/evaluation/test_benchmark.csv.gz', sha256: 'x', rows: 46127 }, bundle_id: 'champion-v1.0.0', policy_version: 'illustrative_policy_v1' },
+    realized_performance: { status: 'INSUFFICIENT_DATA', sample_size: 4, min_required: 30, alert_level: 'INFO', message: '' },
+  };
+
+  it('shows input and prediction drift against the reference, with honest sample caveats', async () => {
+    const api = mockApi({ 'GET /monitoring/summary': () => json(REPORT) });
+    const user = userEvent.setup();
+    renderAt('/monitoring');
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Monitoring' })).toBeInTheDocument();
+    expect(await screen.findByText('Indicative only')).toBeInTheDocument();
+    expect(screen.getByText('0.310')).toBeInTheDocument();
+    expect(screen.getByText('Reference 8.02%')).toBeInTheDocument();
+    expect(screen.getByText('3 of 20 checked cases')).toBeInTheDocument();
+
+    const drift = screen.getByRole('table', { name: 'Input drift by feature' });
+    const rows = within(drift).getAllByRole('row').slice(1).map((r) => r.textContent);
+    expect(rows[0]).toContain('Credit-to-income ratio');
+    expect(rows[0]).toContain('5.10×');
+    expect(rows[0]).toContain('Significant shift');
+    expect(within(drift).getByRole('img', { name: 'PSI 0.412, beyond the 0.4 axis' })).toBeInTheDocument();
+    expect(screen.getByRole('table', { name: 'Reference vs recent cases by PD decile' })).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: /Recent cases: Approve 50.0%, Manual review 37.0%, Reject 13.0%/ })).toBeInTheDocument();
+    expect(screen.getByText(/4/, { selector: '.monitor-progress .ds-num' })).toBeInTheDocument();
+    expect(screen.getByText('46,127 held-out applications')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('radio', { name: 'Last 100' }));
+    expect(api.mock.calls.some(([url]) => url.includes('/monitoring/summary?window=100'))).toBe(true);
+  });
+
+  it('withholds drift on a tiny sample instead of showing noisy PSI', async () => {
+    mockApi({ 'GET /monitoring/summary': () => json({ ...REPORT, sample_size: 12, sample_status: 'insufficient', features: [], prediction: null }) });
+    renderAt('/monitoring');
+    expect(await screen.findByText('Too few cases to measure drift')).toBeInTheDocument();
+    expect(screen.getByText('Not computed for this sample.')).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Reference vs recent cases by PD decile' })).toBeNull();
+  });
+
+  it('explains when monitoring is unavailable', async () => {
+    mockApi({ 'GET /monitoring/summary': () => json({ detail: 'Monitoring reference not found. Run: PYTHONPATH=. python scripts/build_monitoring_reference.py' }, 503) });
+    renderAt('/monitoring');
+    expect(await screen.findByText('Monitoring unavailable')).toBeInTheDocument();
   });
 });

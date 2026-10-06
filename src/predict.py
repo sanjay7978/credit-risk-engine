@@ -30,7 +30,7 @@ class CreditRiskPredictor:
 
 
 from src.decision import DecisionPolicy, evaluate_decision
-from src.reason_codes import generate_reason_codes
+from src.reason_codes import generate_principal_reasons, generate_reason_codes
 from src.validation import IDENTIFIER_COLUMN, validate_application_data
 
 DEFAULT_MODEL_VERSION = "xgboost_calibrated_v1"
@@ -51,6 +51,7 @@ class DecisionEngineArtifacts:
     calibration_version: str = "platt_v1.0.0"
     feature_pipeline_version: str = "features_v1.0.0"
     policy_version: str = "illustrative_policy_v1"
+    ood_detector: object | None = None
 
 
 def _ensure_unpickling_compatibility() -> None:
@@ -101,6 +102,7 @@ def load_engine_artifacts(artifacts_dir: str = "models") -> DecisionEngineArtifa
                 calibration_version=c_ver,
                 feature_pipeline_version=f_ver,
                 policy_version=p_ver,
+                ood_detector=bundle.ood_detector,
             )
         except Exception:
             pass  # Fallback to direct file loading if bundle loading fails
@@ -110,6 +112,7 @@ def load_engine_artifacts(artifacts_dir: str = "models") -> DecisionEngineArtifa
     metadata = json.loads((root / "model_metadata.json").read_text())
     feature_columns = metadata["feature_list"]
     calibrator = joblib.load(root / "platt_calibrator.joblib")
+    ood_path = root / "ood_detector.joblib"
 
     return DecisionEngineArtifacts(
         preprocessor=preprocessor,
@@ -119,6 +122,7 @@ def load_engine_artifacts(artifacts_dir: str = "models") -> DecisionEngineArtifa
         model_version=DEFAULT_MODEL_VERSION,
         bundle_id="champion-v1.0.0",
         bundle_hash=None,
+        ood_detector=joblib.load(ood_path) if ood_path.is_file() else None,
     )
 
 
@@ -197,15 +201,17 @@ def assess_applicant(
     # 3. Platt calibration
     calibrated_pd = float(artifacts.calibrator.predict_proba(np.array([raw_probability]))[0])
 
-    # 4. SHAP explainability (reusing existing Phase 2A local_explanation)
-    explanation = local_explanation(artifacts.model, transformed_df, row_position=0, top_n=top_n_reasons)
+    # 4. SHAP explainability (reusing existing Phase 2A local_explanation). Every feature's
+    #    attribution is kept: principal reasons group features before ranking them.
+    explanation = local_explanation(artifacts.model, transformed_df, row_position=0, top_n=len(names))
 
-    # 5. Non-causal reason codes
+    # 5. Non-causal reason codes (top contributors) and principal reasons (grouped, eligible)
     reason_codes = generate_reason_codes(
         explanation["increases_risk"],
         explanation["decreases_risk"],
         top_n=top_n_reasons,
     )
+    principal_reasons = generate_principal_reasons(explanation["increases_risk"])
 
     # 6. Policy decision based strictly on calibrated PD
     decision_result = evaluate_decision(calibrated_pd, policy=policy)
@@ -217,6 +223,7 @@ def assess_applicant(
         "risk_category": decision_result["risk_category"],
         "decision": decision_result["decision"],
         "reason_codes": reason_codes,
+        "principal_reasons": principal_reasons,
         "policy": {
             "policy_version": decision_result["policy_version"],
             "thresholds": decision_result["thresholds"],
@@ -229,8 +236,11 @@ def assess_applicant(
     }
 
     if enable_ood:
-        from src.ood import load_ood_detector
-        detector = load_ood_detector(ood_detector_path)
+        # Prefer the detector packaged with the serving bundle, so the check matches the model.
+        detector = artifacts.ood_detector
+        if detector is None:
+            from src.ood import load_ood_detector
+            detector = load_ood_detector(ood_detector_path)
         output["ood_assessment"] = detector.assess_applicant(raw_frame)
 
     return output

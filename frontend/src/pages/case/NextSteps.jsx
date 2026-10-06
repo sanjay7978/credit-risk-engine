@@ -30,8 +30,8 @@ function DriverLine({ driver }) {
 
 /**
  * "What should the reviewer do next?" Built only from the recorded decision, the policy
- * thresholds returned by the API, and the recorded attributions. It does not invent
- * workflow the system does not have.
+ * thresholds returned by the API, and the recorded attributions. Shown until a reviewer
+ * decision is recorded.
  */
 export default function NextSteps({ decision, reasonCodes, applicant, thresholds }) {
   const drivers = adverseDrivers(reasonCodes, applicant);
@@ -55,7 +55,7 @@ export default function NextSteps({ decision, reasonCodes, applicant, thresholds
         <p className="next__label">Then</p>
         <ul className="next__list next__list--plain">
           <li><a href="#scenario-lab" onClick={onSectionLinkClick}>Compare model-based scenarios</a> to see which changes move the estimate across a threshold.</li>
-          <li>Record the underwriter’s decision in your case system. This workbench records the model assessment only.</li>
+          <li><a href="#review" onClick={onSectionLinkClick}>Record the underwriter’s decision</a> with the reason and a note. The model assessment stays unchanged.</li>
         </ul>
       </Card>
     );
@@ -74,7 +74,7 @@ export default function NextSteps({ decision, reasonCodes, applicant, thresholds
           </>
         )}
         <p className="next__caveat">
-          These are model attributions. They have not been reviewed as adverse-action reasons and are not a statement of cause.
+          These are model attributions, not causes. <a href="#reasons" onClick={onSectionLinkClick}>Principal reasons</a> lists the statements that may be given to the applicant.
         </p>
       </Card>
     );

@@ -24,11 +24,15 @@ const NAV_GROUPS = [
       { to: '/overview', label: 'Overview', icon: 'monitor' },
       { to: '/assess', label: 'New assessment', icon: 'plus' },
       { to: '/cases', label: 'Cases', icon: 'list' },
+      { to: '/review', label: 'Review queue', icon: 'review' },
     ],
   },
   {
     label: 'System',
-    items: [{ to: '/model', label: 'Model & system', icon: 'layers' }],
+    items: [
+      { to: '/model', label: 'Model & system', icon: 'layers' },
+      { to: '/monitoring', label: 'Monitoring', icon: 'gauge' },
+    ],
   },
 ];
 

@@ -69,6 +69,45 @@ export function SelectField({ label, value, onChange, options, hint, error, wide
   );
 }
 
+export function TextField({ label, value, onChange, hint, error, wide, name, autoComplete, maxLength }) {
+  const id = useId();
+  return (
+    <FieldShell id={id} label={label} hint={hint} error={error} wide={wide}>
+      <input
+        id={id}
+        name={name}
+        className="ds-input"
+        type="text"
+        value={value ?? ''}
+        autoComplete={autoComplete}
+        maxLength={maxLength}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedBy(id, hint, error)}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </FieldShell>
+  );
+}
+
+export function TextAreaField({ label, value, onChange, hint, error, wide, name, rows = 4, maxLength }) {
+  const id = useId();
+  return (
+    <FieldShell id={id} label={label} hint={hint} error={error} wide={wide}>
+      <textarea
+        id={id}
+        name={name}
+        className="ds-input ds-textarea"
+        rows={rows}
+        value={value ?? ''}
+        maxLength={maxLength}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedBy(id, hint, error)}
+        onChange={(event) => onChange(event.target.value)}
+      />
+    </FieldShell>
+  );
+}
+
 export function CheckboxField({ label, checked, onChange, hint }) {
   const id = useId();
   return (

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 from pydantic import BaseModel, Field, field_validator
 
 
@@ -113,6 +113,50 @@ class PolicyInfo(BaseModel):
     thresholds: PolicyThresholds
 
 
+class OODFlaggedFeature(BaseModel):
+    feature: str
+    value: float
+    lower_bound: float
+    upper_bound: float
+    direction: str
+    description: str
+
+
+class OODAssessment(BaseModel):
+    """Advisory out-of-distribution check. It never changes the PD or the decision."""
+
+    is_ood: bool
+    ood_score: float
+    severity: str = Field(..., description="NORMAL, MODERATE or HIGH")
+    flagged_features: list[OODFlaggedFeature]
+    recommended_action: str
+    method: str
+    disclaimer: str
+
+
+class PrincipalReason(BaseModel):
+    code: str
+    group: str
+    statement: str
+    contribution: float = Field(..., description="Summed SHAP log-odds attribution of the group's features")
+    features: list[str]
+
+
+class ExcludedReason(BaseModel):
+    group: str
+    label: str
+    rationale: str
+    contribution: float
+
+
+class PrincipalReasons(BaseModel):
+    """Statements an adverse decision would give, drawn from a fixed list with eligibility rules."""
+
+    version: str
+    reasons: list[PrincipalReason]
+    excluded: list[ExcludedReason]
+
+
 class AssessmentResponse(BaseModel):
     """Structured decision engine output."""
 
@@ -123,10 +167,64 @@ class AssessmentResponse(BaseModel):
     risk_category: str
     decision: str
     reason_codes: list[ReasonCodeItem]
+    principal_reasons: PrincipalReasons | None = None
     policy: PolicyInfo
     bundle_id: str | None = Field(default=None, description="Active champion bundle identifier")
     bundle_hash: str | None = Field(default=None, description="SHA-256 integrity hash of active champion bundle")
     bundle_model_version: str | None = Field(default=None, description="MLOps semantic model version from active champion bundle")
+    ood_assessment: OODAssessment | None = Field(default=None, description="Advisory out-of-distribution check")
+
+
+class ReviewCreateRequest(BaseModel):
+    """Underwriter decision on a recorded assessment."""
+
+    final_decision: Literal["APPROVE", "REJECT"]
+    reason_category: str = Field(..., description="One of backend.reviews.REVIEW_REASON_CATEGORIES")
+    note: str = Field(..., min_length=10, max_length=1000, description="What the reviewer checked and why they decided")
+    reviewer: str = Field(..., min_length=2, max_length=100, description="Reviewer name or ID (self-declared; the API has no authentication)")
+
+    @field_validator("note", "reviewer", mode="before")
+    @classmethod
+    def strip_text(cls, value: Any) -> Any:
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("reason_category")
+    @classmethod
+    def validate_reason_category(cls, value: str) -> str:
+        from backend.reviews import REVIEW_REASON_CATEGORIES
+
+        if value not in REVIEW_REASON_CATEGORIES:
+            raise ValueError(f"reason_category must be one of {sorted(REVIEW_REASON_CATEGORIES)}")
+        return value
+
+
+class ReviewResponse(BaseModel):
+    review_id: str
+    assessment_id: str
+    created_at: str | None = None
+    reviewer: str
+    model_decision: str
+    final_decision: str
+    outcome_type: str
+    reason_category: str
+    note: str
+
+
+class RecentReviewItem(ReviewResponse):
+    calibrated_pd: float
+    policy_version: str
+
+
+class ReviewSummaryResponse(BaseModel):
+    pending: int
+    manual_review_total: int
+    reviewed_total: int
+    resolved: dict[str, int]
+    confirmed: int
+    overrides: dict[str, int]
+    automatic_decisions_total: int
+    override_rate: float | None = Field(default=None, description="Overrides / automatic (APPROVE + REJECT) decisions")
+    reason_categories: dict[str, int]
 
 
 class AssessmentHistoryItem(BaseModel):
@@ -142,6 +240,9 @@ class AssessmentHistoryItem(BaseModel):
     policy_version: str
     bundle_id: str | None = None
     bundle_model_version: str | None = None
+    ood_severity: str | None = Field(default=None, description="NORMAL, MODERATE or HIGH; null when the case was not checked")
+    review_final_decision: str | None = Field(default=None, description="Underwriter's final decision, when reviewed")
+    review_outcome_type: str | None = Field(default=None, description="RESOLVED, CONFIRMED, LOW_SIDE_OVERRIDE or HIGH_SIDE_OVERRIDE")
 
 
 class AssessmentHistoryResponse(BaseModel):
@@ -172,6 +273,9 @@ class AssessmentDetailResponse(BaseModel):
     bundle_id: str | None = None
     bundle_hash: str | None = None
     bundle_model_version: str | None = None
+    ood_assessment: OODAssessment | None = None
+    principal_reasons: PrincipalReasons | None = None
+    review: ReviewResponse | None = None
 
 
 class BatchAssessmentRequest(BaseModel):

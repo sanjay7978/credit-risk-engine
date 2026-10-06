@@ -1,8 +1,59 @@
-import numpy as np
-import pandas as pd
-import pytest
+import os
+from pathlib import Path
 
-from src.features import RAW_FEATURES
+from dotenv import load_dotenv
+from sqlalchemy.engine import make_url
+
+# Point every database test at a separate "<name>_test" database before anything imports
+# backend.database, so test runs never write to the development audit ledger. Set
+# TEST_DATABASE_URL to override the derived URL.
+_ROOT = Path(__file__).resolve().parent.parent
+load_dotenv(_ROOT / ".env")
+_DEV_URL = make_url(os.getenv("DATABASE_URL", "postgresql+psycopg://credit_risk_user:credit_risk_password@localhost:5432/credit_risk"))
+_TEST_URL = make_url(os.getenv("TEST_DATABASE_URL") or _DEV_URL.set(database=f"{_DEV_URL.database}_test"))
+if _TEST_URL.database == _DEV_URL.database and _TEST_URL.host == _DEV_URL.host and _TEST_URL.port == _DEV_URL.port:
+    raise RuntimeError("TEST_DATABASE_URL must not point at the development database.")
+os.environ["DATABASE_URL"] = _TEST_URL.render_as_string(hide_password=False)
+
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+import pytest  # noqa: E402
+from sqlalchemy import create_engine, text  # noqa: E402
+
+from src.features import RAW_FEATURES  # noqa: E402
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _isolated_test_database():
+    """Create the test database if needed, migrate it to head, and start from empty tables.
+
+    If PostgreSQL is unreachable this does nothing, so tests that need no database still run.
+    """
+    try:
+        admin = create_engine(_TEST_URL.set(database="postgres"), isolation_level="AUTOCOMMIT")
+        with admin.connect() as connection:
+            exists = connection.scalar(text("SELECT 1 FROM pg_database WHERE datname = :name"), {"name": _TEST_URL.database})
+            if not exists:
+                connection.execute(text(f'CREATE DATABASE "{_TEST_URL.database}"'))
+        admin.dispose()
+    except Exception:
+        yield
+        return
+
+    from alembic import command
+    from alembic.config import Config
+
+    command.upgrade(Config(str(_ROOT / "alembic.ini")), "head")
+
+    from backend.database import engine
+
+    with engine.begin() as connection:
+        tables = connection.scalars(
+            text("SELECT tablename FROM pg_tables WHERE schemaname = 'public' AND tablename <> 'alembic_version'")
+        ).all()
+        if tables:
+            connection.execute(text(f"TRUNCATE {', '.join(tables)} RESTART IDENTITY CASCADE"))
+    yield
 
 
 @pytest.fixture

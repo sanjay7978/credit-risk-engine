@@ -16,6 +16,9 @@ import { recallPolicy, rememberPolicy } from '../lib/policyCache';
 import { onSectionLinkClick } from '../lib/scroll';
 import { formatDateTime, shortId } from '../lib/time';
 import NextSteps from './case/NextSteps';
+import OodPanel from './case/OodPanel';
+import PrincipalReasons from './case/PrincipalReasons';
+import ReviewPanel from './case/ReviewPanel';
 import { ApplicantRecord, RecordDetails } from './case/RecordPanels';
 import CaseBar from './case/CaseBar';
 import ScenarioLab from './case/ScenarioLab';
@@ -82,6 +85,9 @@ export default function CasePage() {
   const data = record.status === 'ready' ? record.data : null;
   const recompute = useRecompute(data);
   const [detail, setDetail] = useState('plain');
+  const [recordedReview, setRecordedReview] = useState(null);
+  const review = recordedReview?.assessment_id === id ? recordedReview : data?.review ?? null;
+  const declined = review ? review.final_decision === 'REJECT' : data?.decision !== 'APPROVE';
 
   const justAssessed = location.state?.result?.assessment_id === id;
 
@@ -187,6 +193,12 @@ export default function CasePage() {
             <DriverChart codes={data.reason_codes} applicant={data.applicant_data} showTechnical={detail === 'technical'} />
           </Card>
 
+          {declined && (
+            <div className="case-area case-area--reasons">
+              <PrincipalReasons principal={data.principal_reasons} decision={review?.final_decision === 'REJECT' ? 'REJECT' : data.decision} />
+            </div>
+          )}
+
           <div className="case-area case-area--lab">
             {recompute.status === 'ready' && thresholds ? (
               <ScenarioLab
@@ -208,8 +220,16 @@ export default function CasePage() {
         </div>
 
         <aside className="case-layout__rail" aria-label="Next step and provenance">
-          <div className="case-area case-area--next">
-            <NextSteps decision={data.decision} reasonCodes={data.reason_codes} applicant={data.applicant_data} thresholds={thresholds} />
+          {!review && (
+            <div className="case-area case-area--next">
+              <NextSteps decision={data.decision} reasonCodes={data.reason_codes} applicant={data.applicant_data} thresholds={thresholds} />
+            </div>
+          )}
+          <div className="case-area case-area--review">
+            <ReviewPanel record={data} review={review} onRecorded={setRecordedReview} />
+          </div>
+          <div className="case-area case-area--ood">
+            <OodPanel ood={data.ood_assessment} />
           </div>
           <div className="case-area case-area--prov">
             <RecordDetails record={data} recompute={recompute} />
