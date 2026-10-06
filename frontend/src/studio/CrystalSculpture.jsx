@@ -224,7 +224,7 @@ function StudioLights() {
       <Lightformer form="rect" intensity={2.4} color="#ffffff" scale={[14, 7]} position={[0, 9, 0]} rotation-x={Math.PI / 2} />
       <Lightformer form="rect" intensity={4} color="#cfe0ff" scale={[1.2, 9]} position={[-7, 3, -5]} target={[0, 0, 0]} />
       <Lightformer form="rect" intensity={4} color="#ffe3c4" scale={[1.2, 9]} position={[7, 3, -5]} target={[0, 0, 0]} />
-      <Lightformer form="ring" intensity={3} color="#ffffff" scale={7} position={[0, 4, -12]} target={[0, 0, 0]} />
+      <Lightformer form="ring" intensity={3} color="#ffffff" scale={7} position={[0, 6, -12]} target={[0, 0, 0]} />
       <Lightformer form="rect" intensity={0.7} color="#ffffff" scale={[16, 2]} position={[0, 1.5, 12]} target={[0, 0, 0]} />
     </Environment>
   );
@@ -288,12 +288,29 @@ function useDragSpin() {
   }, []);
 }
 
+/**
+ * Camera framings. Wide screens (the layout's 1024px breakpoint) put the copy above a centered
+ * stage, so the camera aims above the sculpture to set it low in the frame. Narrower screens
+ * stack the copy below the sculpture, so the camera aims low to lift it to the top; portrait
+ * screens also step back. `fit` backs the camera off on unusually narrow canvases so the
+ * sculpture's width stays in view.
+ */
+const FRAMES = {
+  stage: { distance: 23, height: 10.5, aim: 3.5, fit: 24 },
+  stacked: { distance: 24, height: 12, aim: -1.5, fit: 24 },
+  portrait: { distance: 38, height: 14, aim: -2.4, fit: 0 },
+};
+function frameFor({ width, height }) {
+  if (width >= 1024) return FRAMES.stage;
+  return width / height < 1 ? FRAMES.portrait : FRAMES.stacked;
+}
+
 function Rig({ scroll, children }) {
   const group = useRef(null);
   const stepDrag = useDragSpin();
   useFrame((state, delta) => {
     const { camera, size, pointer } = state;
-    const portrait = size.width / size.height < 1;
+    const frame = frameFor(size);
     const g = group.current;
     // Slow auto-orbit, plus any spin and momentum from dragging.
     const d = stepDrag(delta);
@@ -305,13 +322,14 @@ function Rig({ scroll, children }) {
     const pitch = d.active ? 0 : -pointer.y * 0.12;
     g.rotation.y += (g.userData.orbit + d.spin + lean - g.rotation.y) * ease;
     g.rotation.x += (d.tilt + pitch - g.rotation.x) * ease;
-    g.position.x = portrait ? 0 : 3.4;
-    // Portrait screens: further back and aimed low, so the sculpture sits above the copy.
-    const distance = (portrait ? 38 : 16.5) - progress * 4;
+    // Scrolling the hero away dollies the camera in and down.
+    const distance = Math.max(frame.distance, frame.fit / (size.width / size.height)) - progress * 4;
     const follow = Math.min(1, delta * 2.5);
     camera.position.z += (distance - camera.position.z) * follow;
-    camera.position.y += ((portrait ? 14 : 7.4) - progress * 3.6 - camera.position.y) * follow;
-    camera.lookAt(portrait ? 0 : 1.2, portrait ? -2.4 : 0.8, 0);
+    camera.position.y += (frame.height - progress * 3.6 - camera.position.y) * follow;
+    const aim = g.userData.aim ?? frame.aim;
+    g.userData.aim = aim + (frame.aim - aim) * follow;
+    camera.lookAt(0, g.userData.aim, 0);
     // Fog starts at the sculpture and fades its far side, wherever the camera is (phones sit
     // further back than desktops).
     const reach = camera.position.length();
@@ -387,7 +405,7 @@ export default function CrystalSculpture({ data, active, scroll }) {
         flat
         frameloop={active ? 'always' : 'never'}
         dpr={quality === 'high' ? [1, 1.5] : 1}
-        camera={{ position: [0, 7.4, 16.5], fov: 30 }}
+        camera={{ position: [0, 10.5, 23], fov: 30 }}
         gl={{ antialias: false, alpha: true, powerPreference: 'high-performance' }}
         aria-hidden="true"
       >

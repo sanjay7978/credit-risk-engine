@@ -1225,6 +1225,14 @@
 }
 .ambient[data-active='true'] .ambient__torch,
 .ambient[data-active='true'] .ambient__lit { opacity: 1; }
+/* The landing page glows more: a wider circle of brighter dots, each with a small halo. */
+.ambient--full { --ambient-radius: 380px; }
+.ambient--full .ambient__lit {
+  background-image: radial-gradient(var(--ds-backdrop-dot-lit-strong) 1.3px, var(--ds-backdrop-dot-halo) 2.4px, transparent 3.4px);
+  -webkit-mask-image: radial-gradient(circle var(--ambient-radius) at var(--mx) var(--my), #000 0%, rgba(0, 0, 0, 0.6) 45%, transparent 75%);
+  mask-image: radial-gradient(circle var(--ambient-radius) at var(--mx) var(--my), #000 0%, rgba(0, 0, 0, 0.6) 45%, transparent 75%);
+}
+.ambient--full .ambient__torch { background: radial-gradient(640px circle at var(--mx) var(--my), var(--ds-backdrop-glow), transparent 66%); }
 .ambient--subtle { --ambient-radius: 200px; }
 .ambient--subtle[data-active='true'] .ambient__lit { opacity: 0.55; }
 .ambient--subtle[data-active='true'] .ambient__torch { opacity: 0.7; }

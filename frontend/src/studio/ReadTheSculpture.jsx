@@ -1,6 +1,8 @@
 import SectionHeading from '../design/components/SectionHeading';
 import StatTile from '../design/components/StatTile';
+import { useSpotlight, useTilt } from '../design/hooks/usePointerEffects';
 import { formatPct } from '../lib/format';
+import Rise3D from './Rise3D';
 import { useSculpture } from './sculpture';
 
 function EncodingIcon({ kind }) {
@@ -11,6 +13,20 @@ function EncodingIcon({ kind }) {
       {kind === 'angle' && <><path d="M24 5 A19 19 0 0 1 43 24" className="read__icon-line" /><path d="M39.5 19.5 L43 24 L46 19" className="read__icon-line" /></>}
       {kind === 'height' && <><rect x="14" y="26" width="5" height="10" rx="1.5" className="read__icon-bar" /><rect x="21.5" y="16" width="5" height="20" rx="1.5" className="read__icon-bar" /><rect x="29" y="22" width="5" height="14" rx="1.5" className="read__icon-bar" /></>}
     </svg>
+  );
+}
+
+/** One encoding card: leans toward the pointer with a soft highlight under it (fine pointers). */
+function EncodingCard({ kind, title, text }) {
+  const tilt = useTilt({ max: 6 });
+  const spot = useSpotlight();
+  const onPointerMove = tilt.onPointerMove && ((event) => { tilt.onPointerMove(event); spot.onPointerMove?.(event); });
+  return (
+    <div className="read__encoding ds-slab ds-tilt ds-spotlight" {...spot} {...tilt} onPointerMove={onPointerMove}>
+      <EncodingIcon kind={kind} />
+      <h3 className="read__title">{title}</h3>
+      <p className="read__text">{text}</p>
+    </div>
   );
 }
 
@@ -36,18 +52,16 @@ export default function ReadTheSculpture() {
           : 'Held-out applications the model never saw in training, scored by the champion model. Each crystal is a group of them.'}
       />
       <ol className="read__encodings">
-        {ENCODINGS.map(([kind, title, text]) => (
-          <li key={kind} className="read__encoding ds-slab">
-            <EncodingIcon kind={kind} />
-            <h3 className="read__title">{title}</h3>
-            <p className="read__text">{text}</p>
-          </li>
+        {ENCODINGS.map(([kind, title, text], i) => (
+          <Rise3D as="li" key={kind} index={i} className="read__item">
+            <EncodingCard kind={kind} title={title} text={text} />
+          </Rise3D>
         ))}
       </ol>
       <div className="read__shares">
-        <StatTile label="Approve" tone="approve" loading={!shares} value={shares && formatPct(shares.APPROVE, 1)} caption="inside the 10% ring" />
-        <StatTile label="Manual review" tone="review" loading={!shares} value={shares && formatPct(shares.MANUAL_REVIEW, 1)} caption="between the rings" />
-        <StatTile label="Reject" tone="reject" loading={!shares} value={shares && formatPct(shares.REJECT, 1)} caption="beyond the 20% ring" />
+        <Rise3D index={0}><StatTile label="Approve" tone="approve" loading={!shares} value={shares && formatPct(shares.APPROVE, 1)} caption="inside the 10% ring" /></Rise3D>
+        <Rise3D index={1}><StatTile label="Manual review" tone="review" loading={!shares} value={shares && formatPct(shares.MANUAL_REVIEW, 1)} caption="between the rings" /></Rise3D>
+        <Rise3D index={2}><StatTile label="Reject" tone="reject" loading={!shares} value={shares && formatPct(shares.REJECT, 1)} caption="beyond the 20% ring" /></Rise3D>
       </div>
       <p className="landing-caption">Shares of the held-out set under {meta?.policy_version ?? 'the served policy'}. Thresholds are illustrative project settings.</p>
     </section>
