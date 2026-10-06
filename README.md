@@ -16,7 +16,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/landing-dark.png" />
-  <img alt="Landing page of the Credit Risk Workbench showing a calibrated 15.43% PD on the policy band bar" src="docs/images/landing-light.png" width="100%" />
+  <img alt="Landing page: a dark studio stage with a realistic glass sculpture of 46,127 held-out applications, distance from the center = calibrated PD, with glowing rings at the 10% and 20% thresholds" src="docs/images/landing-light.png" width="100%" />
 </picture>
 
 </div>
@@ -77,7 +77,7 @@ Each case answers four questions in order: the decision, the calibrated PD and w
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/case-dark.png" />
-  <img alt="Case view for a rejected application at 26.27% PD with policy bands, next step, and provenance" src="docs/images/case-light.png" width="100%" />
+  <img alt="Case view for a rejected application at 23.47% PD with policy bands, next step, reviewer-decision panel and an out-of-distribution flag" src="docs/images/case-light.png" width="100%" />
 </picture>
 
 <table>
@@ -421,6 +421,7 @@ PYTHONPATH=. python -m scripts.analyze_thresholds
 PYTHONPATH=. python -m scripts.analyze_errors
 PYTHONPATH=. python -m scripts.run_monitoring_demo
 PYTHONPATH=. python scripts/build_monitoring_reference.py   # rebuild the live-monitoring reference after a champion change
+PYTHONPATH=. python scripts/build_landing_sculpture.py       # rebuild the landing page's crystal-sculpture data
 PYTHONPATH=. python scripts/run_robustness_evaluation.py
 PYTHONPATH=. python scripts/run_phase8_fairness.py
 
