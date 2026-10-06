@@ -336,6 +336,19 @@ describe('Landing page', () => {
     expect(steps).toEqual(['Application', 'Validation', 'Feature pipeline', 'Model score', 'Calibration', 'Explanation', 'Decision policy', 'Audit record']);
     expect(screen.getByRole('heading', { name: 'What this system does not claim' })).toBeInTheDocument();
   });
+
+  it('shows a still of the sculpture with a text summary under reduced motion, and no theme switch', async () => {
+    mockApi({});
+    renderAt('/');
+    const still = await screen.findByRole('img', { name: /^Crystal sculpture of 46,127 held-out applications scored by champion-v1\.0\.0/ });
+    expect(still.getAttribute('aria-label')).toMatch(/73\.9% fall inside the 10% ring \(approve\)/);
+    expect(document.querySelector('canvas')).toBeNull();
+    // The landing page is a dark stage in every theme; the switch lives in the workbench.
+    expect(screen.queryByRole('radiogroup', { name: 'Color theme' })).toBeNull();
+    expect(await screen.findByText('73.9%')).toBeInTheDocument();
+    // Reduced motion keeps the plain workflow list instead of the pinned light rail.
+    expect(document.querySelector('.rail')).toBeNull();
+  });
 });
 
 describe('Overview', () => {

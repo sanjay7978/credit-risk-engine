@@ -1,11 +1,9 @@
+import { useEffect, useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 
 import AmbientBackdrop from '../design/components/AmbientBackdrop';
-import SegmentedControl from '../design/components/SegmentedControl';
-import { useThemePreference } from '../design/hooks/useThemePreference';
 import EngineStatus from './EngineStatus';
 import Mark from './Mark';
-import { THEME_OPTIONS } from './theme';
 import { onSectionLinkClick, scrollToTop } from '../lib/scroll';
 
 const SECTIONS = [
@@ -14,10 +12,20 @@ const SECTIONS = [
   ['#limits', 'Limits'],
 ];
 
-/** Layout for the public landing page: slim frosted top bar, content, footer. */
+/**
+ * Layout for the public landing page: slim top bar, content, footer. The landing page is a
+ * dark studio stage in every theme, so it has no theme switch; the workbench keeps one.
+ */
 export default function PublicLayout() {
-  const [theme, setTheme] = useThemePreference();
   const { pathname } = useLocation();
+  // The bar firms up (more blur, an edge and a shadow) once content scrolls beneath it.
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 8);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
   // Already on the landing page: the logo scrolls back to the top instead of a no-op navigation.
   const onBrandClick = (event) => {
     if (pathname !== '/' || event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
@@ -28,7 +36,7 @@ export default function PublicLayout() {
     <div className="public">
       <AmbientBackdrop intensity="full" />
       <a className="app-skip" href="#main">Skip to content</a>
-      <header className="public-bar">
+      <header className={`public-bar ${scrolled ? 'is-scrolled' : ''}`}>
         <div className="public-bar__inner">
           <Link to="/" className="app-brand public-bar__brand" onClick={onBrandClick} aria-label="Credit Risk Workbench, back to top">
             <Mark />
@@ -39,7 +47,6 @@ export default function PublicLayout() {
           </nav>
           <div className="public-bar__actions">
             <EngineStatus />
-            <SegmentedControl size="sm" label="Color theme" value={theme} onChange={setTheme} options={THEME_OPTIONS} />
             <Link to="/overview" className="ds-button ds-button--primary ds-button--sm public-bar__cta">
               <span className="ds-button__content">Open workbench</span>
             </Link>

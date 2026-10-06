@@ -1,0 +1,300 @@
+/**
+ * Realistic crystal sculpture for the landing hero (lazy chunk: three, react-three-fiber,
+ * drei, postprocessing).
+ *
+ * Every held-out application is counted in one crystal: distance from the center is its
+ * calibrated PD, position around the circle is its credit-to-income percentile, height is
+ * how many applications share that cell. Crystals are physically based glass tinted from
+ * inside by their policy band; emissive rings mark the 10% and 20% thresholds. The stage is a
+ * glossy reflective floor under a procedural studio light rig (no network fetches), with
+ * bloom, vignette, grain and AgX tone mapping. Quality adapts to the device; the scene renders
+ * only while on screen.
+ */
+import { Environment, Lightformer, MeshReflectorMaterial, PerformanceMonitor } from '@react-three/drei';
+import { Canvas, useFrame } from '@react-three/fiber';
+import { Bloom, EffectComposer, Noise, ToneMapping, Vignette } from '@react-three/postprocessing';
+import { BlendFunction, ToneMappingMode } from 'postprocessing';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+import { BAND_GLASS, bandForRing, crystalFor, describeCell, radiusForPd } from './sculpture';
+
+const STAGE = '#060709';
+const BANDS = ['APPROVE', 'MANUAL_REVIEW', 'REJECT'];
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
+
+// Imperative DOM updates for the overlay labels (called every frame; React never re-renders).
+const scratch = new THREE.Vector3();
+function placeOverlay(el, point, object, camera, size) {
+  if (!el) return;
+  if (!point) {
+    el.style.opacity = '0';
+    return;
+  }
+  scratch.set(point[0], point[1], point[2]).applyMatrix4(object.matrixWorld).project(camera);
+  el.style.transform = `translate3d(${((scratch.x + 1) / 2) * size.width}px, ${((1 - scratch.y) / 2) * size.height}px, 0)`;
+  el.style.opacity = scratch.z < 1 ? '1' : '0';
+}
+function setOverlayText(el, text) {
+  if (el) el.textContent = text;
+}
+const easeOutCubic = (t) => 1 - (1 - t) ** 3;
+
+function Crystals({ cells, meta, band, onHover }) {
+  const glow = useMemo(() => new THREE.Color(BAND_GLASS[band]), [band]);
+  const mesh = useRef(null);
+  const intro = useRef(0);
+  const settled = useRef(false);
+  const geometry = useMemo(() => {
+    const g = new RoundedBoxGeometry(1, 1, 1, 3, 0.08);
+    g.translate(0, 0.5, 0); // grow up from the floor
+    return g;
+  }, []);
+  useEffect(() => () => geometry.dispose(), [geometry]);
+  const placements = useMemo(() => cells.map((cell) => crystalFor(cell, meta)), [cells, meta]);
+  const dummy = useMemo(() => new THREE.Object3D(), []);
+
+  const write = (progress) => {
+    const m = mesh.current;
+    placements.forEach((p, i) => {
+      const grow = easeOutCubic(clamp01(progress * 1.4 - p.radiusNorm * 0.65));
+      dummy.position.set(p.x, 0, p.z);
+      dummy.rotation.set(0, p.rotationY, 0);
+      dummy.scale.set(p.width, Math.max(0.001, p.height * grow), p.depth);
+      dummy.updateMatrix();
+      m.setMatrixAt(i, dummy.matrix);
+    });
+    m.instanceMatrix.needsUpdate = true;
+  };
+
+  useLayoutEffect(() => write(intro.current));
+  useFrame((_, delta) => {
+    if (settled.current) return;
+    intro.current = Math.min(1, intro.current + delta / 2.8);
+    write(intro.current);
+    if (intro.current >= 1) {
+      settled.current = true;
+      mesh.current.computeBoundingSphere(); // so hover hits the grown crystals
+    }
+  });
+
+  return (
+    <instancedMesh
+      ref={mesh}
+      args={[geometry, undefined, placements.length]}
+      onPointerMove={(event) => {
+        event.stopPropagation();
+        onHover(cells[event.instanceId], placements[event.instanceId]);
+      }}
+      onPointerOut={() => onHover(null)}
+    >
+      <meshPhysicalMaterial
+        color="#ffffff"
+        transmission={1}
+        thickness={0.55}
+        roughness={0.035}
+        ior={1.45}
+        clearcoat={1}
+        clearcoatRoughness={0.03}
+        attenuationColor={BAND_GLASS[band]}
+        attenuationDistance={1.7}
+        emissive={glow}
+        emissiveIntensity={0.2}
+        specularIntensity={1}
+        envMapIntensity={2.1}
+      />
+    </instancedMesh>
+  );
+}
+
+function ThresholdRing({ radius, color }) {
+  const glow = useMemo(() => new THREE.Color(color).multiplyScalar(4.5), [color]);
+  return (
+    <mesh rotation-x={-Math.PI / 2} position-y={0.015}>
+      <torusGeometry args={[radius, 0.016, 12, 256]} />
+      <meshBasicMaterial color={glow} toneMapped={false} />
+    </mesh>
+  );
+}
+
+/**
+ * Projects anchor points (in the sculpture's own space) to the screen every frame and moves
+ * the DOM labels there, so labels and the hover tooltip track the turning sculpture without
+ * re-rendering React.
+ */
+function OverlayTracker({ overlay, anchors }) {
+  const ref = useRef(null);
+  useFrame(({ camera, size }) => {
+    placeOverlay(overlay.ring10.current, anchors.ring10, ref.current, camera, size);
+    placeOverlay(overlay.ring20.current, anchors.ring20, ref.current, camera, size);
+    placeOverlay(overlay.tip.current, anchors.tip.current, ref.current, camera, size);
+  });
+  return <group ref={ref} />;
+}
+
+function usePoolTexture() {
+  // The studio's light pool under the sculpture, baked into the floor's color map.
+  const texture = useMemo(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1024;
+    canvas.height = 1024;
+    const ctx = canvas.getContext('2d');
+    const gradient = ctx.createRadialGradient(512, 512, 0, 512, 512, 150);
+    gradient.addColorStop(0, '#59627a');
+    gradient.addColorStop(0.5, '#262b37');
+    gradient.addColorStop(1, '#0a0b0e');
+    ctx.fillStyle = '#0a0b0e';
+    ctx.fillRect(0, 0, 1024, 1024);
+    ctx.fillStyle = gradient;
+    ctx.fillRect(0, 0, 1024, 1024);
+    const t = new THREE.CanvasTexture(canvas);
+    t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  }, []);
+  useEffect(() => () => texture.dispose(), [texture]);
+  return texture;
+}
+
+function Floor({ quality }) {
+  const pool = usePoolTexture();
+  return (
+    <mesh rotation-x={-Math.PI / 2}>
+      <planeGeometry args={[90, 90]} />
+      {quality === 'high' ? (
+        <MeshReflectorMaterial
+          blur={[420, 120]}
+          resolution={512}
+          mixBlur={1}
+          mixStrength={2.6}
+          mixContrast={1.1}
+          roughness={0.9}
+          depthScale={1.1}
+          minDepthThreshold={0.4}
+          maxDepthThreshold={1.4}
+          color="#ffffff"
+          map={pool}
+          metalness={0.55}
+          mirror={0.7}
+        />
+      ) : (
+        <meshStandardMaterial color="#ffffff" map={pool} roughness={0.55} metalness={0.5} />
+      )}
+    </mesh>
+  );
+}
+
+function StudioLights() {
+  // A procedural studio: overhead softbox, warm and cool strip lights behind, a ring light
+  // (round highlights in the glass) and a dim front fill. Rendered once into the env map.
+  return (
+    <Environment resolution={256} frames={1} background={false}>
+      <Lightformer form="rect" intensity={2.4} color="#ffffff" scale={[14, 7]} position={[0, 9, 0]} rotation-x={Math.PI / 2} />
+      <Lightformer form="rect" intensity={4} color="#cfe0ff" scale={[1.2, 9]} position={[-7, 3, -5]} target={[0, 0, 0]} />
+      <Lightformer form="rect" intensity={4} color="#ffe3c4" scale={[1.2, 9]} position={[7, 3, -5]} target={[0, 0, 0]} />
+      <Lightformer form="ring" intensity={3} color="#ffffff" scale={7} position={[0, 4, -12]} target={[0, 0, 0]} />
+      <Lightformer form="rect" intensity={0.7} color="#ffffff" scale={[16, 2]} position={[0, 1.5, 12]} target={[0, 0, 0]} />
+    </Environment>
+  );
+}
+
+function Rig({ scroll, children }) {
+  const group = useRef(null);
+  useFrame((state, delta) => {
+    const { camera, size, pointer } = state;
+    const portrait = size.width / size.height < 1;
+    const g = group.current;
+    const progress = scroll.current;
+    g.userData.orbit = (g.userData.orbit ?? 0) + delta * 0.05;
+    const ease = Math.min(1, delta * 2.5);
+    g.rotation.y += (g.userData.orbit + pointer.x * 0.3 - g.rotation.y) * ease;
+    g.rotation.x += (-pointer.y * 0.05 - g.rotation.x) * ease;
+    g.position.x = portrait ? 0 : 4.9;
+    // Portrait screens: further back and aimed low, so the sculpture sits above the copy.
+    const distance = (portrait ? 31 : 20.5) - progress * 4.5;
+    camera.position.z += (distance - camera.position.z) * ease;
+    camera.position.y += ((portrait ? 12 : 7.6) - progress * 3.8 - camera.position.y) * ease;
+    camera.lookAt(portrait ? 0 : 2.2, portrait ? -1.4 : 0.35, 0);
+  });
+  return <group ref={group}>{children}</group>;
+}
+
+function Scene({ data, scroll, quality, onQuality, overlay }) {
+  const { meta, cells } = data;
+  const tipAnchor = useRef(null);
+  const anchors = useMemo(() => ({
+    ring10: [0, 0.05, radiusForPd(meta.thresholds.approve_threshold, meta) + 0.05],
+    ring20: [0, 0.05, radiusForPd(meta.thresholds.review_threshold, meta) + 0.05],
+    tip: tipAnchor,
+  }), [meta]);
+  const onHover = (cell, placement) => {
+    if (!cell) {
+      tipAnchor.current = null;
+      return;
+    }
+    setOverlayText(overlay.tip.current, describeCell(cell, meta).text);
+    tipAnchor.current = [placement.x, placement.height + 0.18, placement.z];
+  };
+  const byBand = useMemo(() => {
+    const groups = Object.fromEntries(BANDS.map((b) => [b, []]));
+    for (const cell of cells) groups[bandForRing(cell[0], meta)].push(cell);
+    return groups;
+  }, [cells, meta]);
+
+  return (
+    <>
+      <color attach="background" args={[STAGE]} />
+      <fog attach="fog" args={[STAGE, 18, 40]} />
+      <PerformanceMonitor onDecline={() => onQuality('low')} onIncline={() => onQuality('high')} onFallback={() => onQuality('low')} flipflops={2} />
+      <Rig scroll={scroll}>
+        {BANDS.map((band) => byBand[band].length > 0 && (
+          <Crystals key={band} band={band} cells={byBand[band]} meta={meta} onHover={onHover} />
+        ))}
+        <ThresholdRing radius={radiusForPd(meta.thresholds.approve_threshold, meta)} color={BAND_GLASS.MANUAL_REVIEW} />
+        <ThresholdRing radius={radiusForPd(meta.thresholds.review_threshold, meta)} color={BAND_GLASS.REJECT} />
+        <OverlayTracker overlay={overlay} anchors={anchors} />
+        <Floor quality={quality} />
+        <mesh position={[0, 0.5, 0]}>
+          <sphereGeometry args={[0.48, 64, 64]} />
+          <meshPhysicalMaterial color="#d9dee7" metalness={1} roughness={0.07} clearcoat={1} envMapIntensity={1.5} />
+        </mesh>
+      </Rig>
+
+      <StudioLights />
+      <EffectComposer multisampling={quality === 'high' ? 4 : 0}>
+        <Bloom mipmapBlur luminanceThreshold={1} luminanceSmoothing={0.2} intensity={1.15} radius={0.75} />
+        <Vignette offset={0.3} darkness={0.8} />
+        <Noise opacity={0.05} blendFunction={BlendFunction.OVERLAY} />
+        <ToneMapping mode={ToneMappingMode.AGX} />
+      </EffectComposer>
+    </>
+  );
+}
+
+export default function CrystalSculpture({ data, active, scroll }) {
+  const [quality, setQuality] = useState('high');
+  const ring10 = useRef(null);
+  const ring20 = useRef(null);
+  const tip = useRef(null);
+  const overlay = useMemo(() => ({ ring10, ring20, tip }), []);
+  return (
+    <>
+      <Canvas
+        className="sculpture__canvas"
+        flat
+        frameloop={active ? 'always' : 'never'}
+        dpr={quality === 'high' ? [1, 1.5] : 1}
+        camera={{ position: [0, 7.4, 16.5], fov: 30 }}
+        gl={{ antialias: false, alpha: false, powerPreference: 'high-performance' }}
+        aria-hidden="true"
+      >
+        <Scene data={data} scroll={scroll} quality={quality} onQuality={setQuality} overlay={overlay} />
+      </Canvas>
+      <div className="sculpture__overlay" aria-hidden="true">
+        <span ref={ring10} className="sculpture__ring-label">PD 10%</span>
+        <span ref={ring20} className="sculpture__ring-label">PD 20%</span>
+        <span ref={tip} className="sculpture__tip" />
+      </div>
+    </>
+  );
+}
