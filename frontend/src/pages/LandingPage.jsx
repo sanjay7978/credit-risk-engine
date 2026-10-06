@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import Icon from '../design/components/Icon';
 import SectionHeading from '../design/components/SectionHeading';
 import StatTile from '../design/components/StatTile';
-import { useSpotlight, useTilt } from '../design/hooks/usePointerEffects';
+import { usePrefersReducedMotion } from '../design/hooks/usePrefersReducedMotion';
+import { useSpotlight } from '../design/hooks/usePointerEffects';
 import { useReveal } from '../design/hooks/useReveal';
 import DecisionHero from '../design/viz/DecisionHero';
 import DriverChart from '../design/viz/DriverChart';
@@ -13,6 +14,14 @@ import { ENGINE_FIXTURES } from '../lib/fixtures';
 import { formatPct, shortHash } from '../lib/format';
 import { GOVERNANCE } from '../lib/governance';
 import { DEFAULT_PRESETS } from '../presets';
+import LightRail from '../studio/LightRail';
+import LitPanel from '../studio/LitPanel';
+import ReadTheSculpture from '../studio/ReadTheSculpture';
+import SculptureStage from '../studio/SculptureStage';
+import Showcase from '../studio/Showcase';
+import { useMediaQuery } from '../studio/hooks';
+import { useSculpture } from '../studio/sculpture';
+import '../studio/studio.css';
 
 // Captured engine output for dataset Sample B (see src/lib/fixtures.js). Shown only as a
 // labelled example, never as live data.
@@ -42,16 +51,31 @@ function Reveal({ as: Tag = 'section', className = '', children, ...rest }) {
   );
 }
 
-function Hero() {
-  const tilt = useTilt({ max: 3 });
+function SculptureLegend() {
+  const meta = useSculpture()?.meta;
   return (
-    <section className="landing-hero" aria-labelledby="landing-title">
-      <div className="landing-hero__copy">
-        <div className="ds-eyebrow">Credit risk decision engine</div>
-        <h1 id="landing-title" className="landing-hero__title">
-          Every credit decision calibrated, explained and on the record.
-        </h1>
-        <p className="landing-hero__lead">
+    <div className="studio-legend ds-slab">
+      <ul className="studio-legend__keys" aria-hidden="true">
+        <li><span className="studio-legend__gem studio-legend__gem--approve" />Approve</li>
+        <li><span className="studio-legend__gem studio-legend__gem--review" />Manual review</li>
+        <li><span className="studio-legend__gem studio-legend__gem--reject" />Reject</li>
+      </ul>
+      <p className="studio-legend__caption">
+        {meta ? `${meta.rows.toLocaleString('en-US')} held-out applications scored by ${meta.bundle_id}.` : 'Held-out applications scored by the champion model.'}
+        {' '}Distance from the center is calibrated PD; the rings mark the 10% and 20% thresholds.
+      </p>
+    </div>
+  );
+}
+
+function StudioHero() {
+  return (
+    <section className="studio-hero" aria-labelledby="landing-title">
+      <SculptureStage />
+      <div className="studio-hero__copy">
+        <span className="studio-chip">Credit risk decision engine</span>
+        <h1 id="landing-title" className="studio-hero__title">Every credit decision calibrated, explained and on the record.</h1>
+        <p className="studio-hero__lead">
           The engine scores a loan application, turns the score into a calibrated probability of default, applies a
           versioned decision policy, explains which inputs moved the model, and writes the outcome to an audit ledger.
         </p>
@@ -67,23 +91,31 @@ function Hero() {
           Built on the public Home Credit Default Risk dataset. Decision thresholds are illustrative project settings.
         </p>
       </div>
-
-      <figure className="landing-preview">
-        <div className="landing-preview__frame ds-tilt" {...tilt}>
-          <DecisionHero
-            decision={EXAMPLE.decision}
-            riskCategory={EXAMPLE.risk_category}
-            pd={EXAMPLE.pd}
-            thresholds={EXAMPLE.policy.thresholds}
-            policyVersion={EXAMPLE.policy.policy_version}
-          />
-          <div className="landing-preview__band">
-            <PdBandBar pd={EXAMPLE.pd} thresholds={EXAMPLE.policy.thresholds} policyVersion={EXAMPLE.policy.policy_version} />
-          </div>
-        </div>
-        <figcaption className="landing-caption">Example output for a dataset sample (Sample B), captured from the engine.</figcaption>
-      </figure>
+      <SculptureLegend />
+      <a href="#sculpture" className="studio-scroll" aria-label="Scroll to the next section"><span /></a>
     </section>
+  );
+}
+
+function UnderTheLights() {
+  return (
+    <Showcase caption="Example output for a dataset sample (Sample B), captured from the engine.">
+      <div className="showcase__grid">
+        <DecisionHero
+          decision={EXAMPLE.decision}
+          riskCategory={EXAMPLE.risk_category}
+          pd={EXAMPLE.pd}
+          thresholds={EXAMPLE.policy.thresholds}
+          policyVersion={EXAMPLE.policy.policy_version}
+        />
+        <div className="showcase__panel ds-slab">
+          <PdBandBar pd={EXAMPLE.pd} thresholds={EXAMPLE.policy.thresholds} policyVersion={EXAMPLE.policy.policy_version} />
+        </div>
+        <div className="showcase__panel showcase__panel--wide ds-slab">
+          <DriverChart codes={EXAMPLE.reason_codes} applicant={EXAMPLE_APPLICANT} />
+        </div>
+      </div>
+    </Showcase>
   );
 }
 
@@ -106,6 +138,9 @@ function WorkflowStep({ index, title, icon, text, to, where, last }) {
 }
 
 function Workflow() {
+  const reduced = usePrefersReducedMotion();
+  const wide = useMediaQuery('(min-width: 1024px)');
+  if (wide && !reduced) return <LightRail steps={WORKFLOW} />;
   return (
     <Reveal id="workflow" className="landing-section" aria-labelledby="workflow-title">
       <SectionHeading
@@ -133,7 +168,9 @@ function Capability({ eyebrow, title, children, illustration, caption, flip = fa
         <div className="capability__text">{children}</div>
       </div>
       <figure className="capability__figure">
-        <div className="capability__panel ds-spotlight" {...spot}>{illustration}</div>
+        <LitPanel>
+          <div className="capability__panel ds-spotlight" {...spot}>{illustration}</div>
+        </LitPanel>
         <figcaption className="landing-caption">{caption}</figcaption>
       </figure>
     </Reveal>
@@ -250,7 +287,7 @@ function Limits() {
 
 function Closing() {
   return (
-    <Reveal className="landing-closing">
+    <Reveal className="landing-closing ds-slab">
       <h2 className="landing-closing__title">Start with an application.</h2>
       <p className="landing-closing__text">Load a dataset sample, adjust any field, and follow the case from score to audit record.</p>
       <div className="landing-hero__actions">
@@ -267,8 +304,10 @@ function Closing() {
 
 export default function LandingPage() {
   return (
-    <div className="landing">
-      <Hero />
+    <div className="landing studio-stage">
+      <StudioHero />
+      <ReadTheSculpture />
+      <UnderTheLights />
       <Workflow />
       <Capabilities />
       <Limits />
