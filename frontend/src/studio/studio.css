@@ -38,22 +38,18 @@
   min-height: min(900px, calc(100svh - 60px));
   padding: 48px 0 120px;
 }
-/* Keeps the copy legible where it overlaps the stage. */
-.studio-hero::before {
-  content: '';
-  position: absolute;
-  inset: 0 calc(50% - 50vw);
-  z-index: -1;
-  background: linear-gradient(90deg, var(--ds-page) 0%, color-mix(in srgb, var(--ds-page) 70%, transparent) 30%, transparent 55%);
-  pointer-events: none;
-}
 .sculpture {
   position: absolute;
   inset: -60px calc(50% - 50vw) 0;
   z-index: -2;
   opacity: calc(1 - var(--hero-progress, 0) * 0.9);
-  -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent);
-  mask-image: linear-gradient(to bottom, #000 72%, transparent);
+  /* The canvas is transparent; it fades out at the bottom and dims behind the copy, so the
+     dotted backdrop shows around the sculpture and the text stays legible. */
+  -webkit-mask-image: linear-gradient(to bottom, #000 72%, transparent), linear-gradient(to right, transparent, rgba(0, 0, 0, 0.3) 30%, #000 55%);
+  -webkit-mask-composite: source-in;
+  mask-image: linear-gradient(to bottom, #000 72%, transparent), linear-gradient(to right, transparent, rgba(0, 0, 0, 0.3) 30%, #000 55%);
+  mask-composite: intersect;
+  container-type: size;
 }
 .sculpture--live { animation: sculpture-in 1.6s var(--ds-ease-out) both; }
 @keyframes sculpture-in { from { opacity: 0; } to { opacity: 1; } }
@@ -66,7 +62,12 @@
 .sculpture__still {
   position: absolute;
   inset: 0;
-  background: url('./sculpture-still.jpg') 72% 45% / cover no-repeat;
+  background: url('./sculpture-still.webp') 72% 45% / cover no-repeat;
+}
+/* Portrait stages get the portrait framing the live scene uses there: the whole sculpture,
+   above the copy. Scaled to the stage height, like the camera's fixed vertical field of view. */
+@container (max-aspect-ratio: 1 / 1) {
+  .sculpture__still { background: url('./sculpture-still-portrait.webp') 50% 0 / auto 100% no-repeat; }
 }
 .sculpture__still--empty { background: none; }
 .sculpture__overlay { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
@@ -268,7 +269,7 @@
 /* ---- Responsive ---- */
 @media (max-width: 1023px) {
   .studio-hero { grid-template-columns: minmax(0, 1fr); align-items: end; min-height: auto; padding: 320px 0 72px; }
-  .studio-hero::before { background: linear-gradient(0deg, var(--ds-page) 25%, color-mix(in srgb, var(--ds-page) 60%, transparent) 55%, transparent 80%); }
+  .sculpture { -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent); mask-image: linear-gradient(to bottom, #000 70%, transparent); }
   .sculpture { inset: -60px calc(50% - 50vw) 35%; }
   .studio-legend { position: relative; right: auto; bottom: auto; margin-top: var(--ds-space-6); max-width: none; }
   .studio-scroll { display: none; }

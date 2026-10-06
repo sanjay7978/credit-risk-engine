@@ -27,14 +27,13 @@ export function useSculpture() {
 }
 
 export const LAYOUT = {
-  innerRadius: 0.95,
-  ringStep: 0.27,
-  // Crystals fill 78% of their ring and 80% of their sector, leaving gaps of light between them.
+  innerRadius: 1.15,
+  ringStep: 0.34,
+  // Crystals fill 80% of their ring and 80% of their sector, leaving gaps of light between them.
   fill: 0.8,
-  radialFill: 0.78,
-  minHeight: 0.06,
-  maxHeight: 1.7,
-  maxWidth: 0.36,
+  radialFill: 0.8,
+  minHeight: 0.1,
+  maxHeight: 3.3,
 };
 
 /** Radius at which a calibrated PD sits (thresholds land exactly in the gap between rings). */
@@ -60,8 +59,7 @@ export function crystalFor([ring, sector, count], meta) {
     z: Math.sin(angle) * radius,
     // Rotate so the crystal's depth runs along the radius.
     rotationY: Math.PI / 2 - angle,
-    // Capped so the wide outer rings read as slim crystals, not slabs.
-    width: Math.min(arc * LAYOUT.fill, LAYOUT.maxWidth),
+    width: arc * LAYOUT.fill,
     depth: LAYOUT.ringStep * LAYOUT.radialFill,
     height: LAYOUT.minHeight + (LAYOUT.maxHeight - LAYOUT.minHeight) * Math.sqrt(count / meta.max_count),
     radiusNorm: (ring + 0.5) / meta.rings,

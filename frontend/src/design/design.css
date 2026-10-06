@@ -1165,11 +1165,13 @@
 }
 
 /* ============================================================ Ambient backdrop */
-/* Studio stage: the page sits under a soft spotlight cone, with a faint floor glow, a
-   vignette and fine film grain. The pointer carries a very faint light (fine pointers only). */
+/* Studio stage: the page sits under a soft spotlight cone, with a faint floor glow, a fine
+   dot grid, a vignette and film grain. Around the pointer the dots brighten toward white and
+   a very faint light follows (fine pointers only). */
 .ambient {
   --mx: 50vw;
   --my: 24vh;
+  --ambient-radius: 260px;
   position: fixed;
   inset: 0;
   z-index: -1;
@@ -1189,6 +1191,22 @@
   height: 70vh;
   background: radial-gradient(55% 45% at 50% 100%, var(--ds-stage-floor), transparent 72%);
 }
+.ambient__dots,
+.ambient__lit {
+  position: absolute;
+  inset: 0;
+  background-size: 22px 22px;
+  background-position: 0 0;
+}
+.ambient__dots { background-image: radial-gradient(var(--ds-backdrop-dot) 1px, transparent 1.3px); }
+/* Brighter dots, revealed only in a soft circle around the pointer. */
+.ambient__lit {
+  background-image: radial-gradient(var(--ds-backdrop-dot-lit) 1.1px, transparent 1.4px);
+  -webkit-mask-image: radial-gradient(circle var(--ambient-radius) at var(--mx) var(--my), #000 0%, rgba(0, 0, 0, 0.45) 40%, transparent 72%);
+  mask-image: radial-gradient(circle var(--ambient-radius) at var(--mx) var(--my), #000 0%, rgba(0, 0, 0, 0.45) 40%, transparent 72%);
+  opacity: 0;
+  transition: opacity 400ms var(--ds-ease-out);
+}
 .ambient__vignette { position: absolute; inset: 0; background: radial-gradient(130% 95% at 50% 35%, transparent 58%, var(--ds-stage-vignette)); }
 .ambient__grain {
   position: absolute;
@@ -1205,7 +1223,11 @@
   opacity: 0;
   transition: opacity 600ms var(--ds-ease-out);
 }
-.ambient[data-active='true'] .ambient__torch { opacity: 1; }
+.ambient[data-active='true'] .ambient__torch,
+.ambient[data-active='true'] .ambient__lit { opacity: 1; }
+.ambient--subtle { --ambient-radius: 200px; }
+.ambient--subtle[data-active='true'] .ambient__lit { opacity: 0.55; }
+.ambient--subtle[data-active='true'] .ambient__torch { opacity: 0.7; }
 .ambient--subtle .ambient__spot { opacity: 0.7; }
 .ambient--subtle .ambient__grain { opacity: 0.22; }
 
