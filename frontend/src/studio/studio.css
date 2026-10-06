@@ -58,6 +58,9 @@
 .sculpture--live { animation: sculpture-in 1.6s var(--ds-ease-out) both; }
 @keyframes sculpture-in { from { opacity: 0; } to { opacity: 1; } }
 .sculpture__canvas { position: absolute !important; inset: 0; }
+/* Drag to spin; vertical swipes on touch still scroll the page. */
+.sculpture__canvas canvas { cursor: grab; touch-action: pan-y; }
+.sculpture__canvas canvas.is-dragging { cursor: grabbing; }
 /* A still of the real scene (captured from the app) for reduced motion, browsers without
    WebGL, and while the 3D chunk loads. */
 .sculpture__still {
