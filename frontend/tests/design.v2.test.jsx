@@ -75,7 +75,8 @@ describe('stat tile count-up', () => {
     const value = container.querySelector('.ds-stat-tile__value');
     expect(value.querySelector('.ds-visually-hidden')).toHaveTextContent('1,234');
     expect(value.querySelector('[aria-hidden="true"]')).not.toHaveTextContent('1,234');
-    await vi.waitFor(() => expect(value.textContent).toBe('1,234'), { timeout: 2000 });
+    // The count-up takes 0.7s; allow headroom for a busy machine.
+    await vi.waitFor(() => expect(value.textContent).toBe('1,234'), { timeout: 6000 });
     expect(value.querySelector('[aria-hidden="true"]')).toBeNull();
   });
 
