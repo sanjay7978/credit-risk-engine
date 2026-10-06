@@ -1047,3 +1047,57 @@ a:hover { text-decoration-color: currentColor; }
 .monitor-progress__bar { display: block; height: 8px; border-radius: 4px; background: var(--ds-surface-3); overflow: hidden; }
 .monitor-progress__bar > span { display: block; height: 100%; background: var(--ds-text-2); border-radius: 4px; }
 .monitor-alerts { margin: var(--ds-space-3) 0 0; padding-left: 1.1em; display: grid; gap: 4px; font-size: var(--ds-text-12); color: var(--ds-text-2); }
+
+/* ============================================================ Studio skin: workbench */
+.page-header__title,
+.stepper-meta__title { font-weight: var(--ds-weight-display); letter-spacing: var(--ds-tracking-display); }
+
+/* Page titles read as polished metal: lit at the top, a touch darker at the base. */
+.page-header__title {
+  background: linear-gradient(180deg, var(--ds-text-1) 35%, color-mix(in srgb, var(--ds-text-1) 62%, var(--ds-text-3)));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* Graphite sidebar with a metallic edge; the active item carries a glowing light bar. */
+.app-sidebar {
+  background: linear-gradient(180deg, var(--ds-surface-1), color-mix(in srgb, var(--ds-surface-1) 70%, var(--ds-page)));
+  border-right: 1px solid transparent;
+  box-shadow: inset -1px 0 0 var(--ds-edge-mid), 12px 0 40px -30px var(--ds-shadow-ambient);
+}
+.app-nav__link:hover { background: color-mix(in srgb, var(--ds-text-1) 6%, transparent); }
+.app-nav__link.active {
+  background: linear-gradient(90deg, color-mix(in srgb, var(--ds-text-1) 11%, transparent), color-mix(in srgb, var(--ds-text-1) 2%, transparent));
+  box-shadow: inset 0 1px 0 var(--ds-highlight);
+}
+.app-nav__link::before { width: 3px; left: -1px; background: var(--ds-text-1); box-shadow: 0 0 12px 1px var(--ds-glow); }
+.app-sidebar__footer { border-top-color: var(--ds-border); }
+@media (max-width: 960px) {
+  .app-sidebar { box-shadow: inset 0 -1px 0 var(--ds-edge-mid), var(--ds-shadow-1); }
+  .app-nav__link::before { left: 10px; width: auto; height: 3px; }
+}
+
+/* Sections rise out of the dark one after another when a page opens (never on refresh).
+   The end state is transform: none, so sticky elements inside keep working. */
+.page > * { animation: studio-rise 640ms var(--ds-ease-out) both; }
+.page > *:nth-child(2) { animation-delay: 60ms; }
+.page > *:nth-child(3) { animation-delay: 120ms; }
+.page > *:nth-child(4) { animation-delay: 180ms; }
+.page > *:nth-child(5) { animation-delay: 230ms; }
+.page > *:nth-child(n + 6) { animation-delay: 270ms; }
+@keyframes studio-rise {
+  from { opacity: 0; transform: translateY(14px); filter: brightness(0.4); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page > * { animation: none; }
+}
+
+/* Inset wells inside slabs read as recessed glass. */
+.ood__flags li,
+.reasons__item,
+.case-review__note { background: color-mix(in srgb, var(--ds-surface-3) 70%, transparent); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12); }
+
+/* The PD marker travels with a small spring. */
+.ds-pdbar__marker { transition: left calc(var(--ds-duration-data) * 1.4) var(--ds-ease-spring); }
