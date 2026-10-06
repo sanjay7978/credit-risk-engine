@@ -49,22 +49,24 @@ describe('status vocabulary', () => {
 describe('AmbientBackdrop', async () => {
   const { default: AmbientBackdrop } = await import('../src/design/components/AmbientBackdrop');
 
-  it('adds the pointer light only for fine pointers without reduced motion', () => {
+  it('lights the dots near the pointer only for fine pointers without reduced motion', () => {
     mockMedia({ fine: true, reduced: false });
     const { container, unmount } = render(<AmbientBackdrop />);
     const root = container.querySelector('.ambient');
     expect(root).toHaveAttribute('aria-hidden', 'true');
     expect(root).toHaveAttribute('data-interactive', 'on');
+    expect(container.querySelector('.ambient__lit')).not.toBeNull();
     expect(container.querySelector('.ambient__torch')).not.toBeNull();
     unmount();
   });
 
-  it('is a static studio stage under reduced motion or touch', () => {
+  it('is a static studio stage with a dot grid under reduced motion or touch', () => {
     mockMedia({ fine: true, reduced: true });
     const { container } = render(<AmbientBackdrop />);
     expect(container.querySelector('.ambient')).toHaveAttribute('data-interactive', 'off');
+    expect(container.querySelector('.ambient__lit')).toBeNull();
     expect(container.querySelector('.ambient__torch')).toBeNull();
-    for (const layer of ['spot', 'floor', 'vignette', 'grain']) expect(container.querySelector(`.ambient__${layer}`)).not.toBeNull();
+    for (const layer of ['spot', 'floor', 'dots', 'vignette', 'grain']) expect(container.querySelector(`.ambient__${layer}`)).not.toBeNull();
   });
 });
 

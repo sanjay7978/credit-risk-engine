@@ -3,8 +3,9 @@ import { useEffect, useRef } from 'react';
 import { usePointerEffectsEnabled } from '../hooks/usePointerEffects';
 
 /**
- * Page backdrop: a studio stage. A soft spotlight cone from above, a faint floor glow, a
- * vignette and fine film grain; with a fine pointer, a very faint light follows the cursor.
+ * Page backdrop: a studio stage. A soft spotlight cone from above, a faint floor glow, a fine
+ * dot grid, a vignette and film grain. With a fine pointer, the dots near the cursor brighten
+ * toward white and a very faint light follows it.
  *
  * Purely decorative (aria-hidden, no pointer events). One passive listener, throttled to
  * animation frames, writes CSS variables directly, so moving the mouse never re-renders
@@ -47,9 +48,11 @@ export default function AmbientBackdrop({ intensity = 'full' }) {
     <div ref={ref} className={`ambient ambient--${intensity}`} data-interactive={enabled ? 'on' : 'off'} aria-hidden="true">
       <div className="ambient__spot" />
       <div className="ambient__floor" />
+      <div className="ambient__dots" />
+      {enabled && <div className="ambient__lit" />}
+      {enabled && <div className="ambient__torch" />}
       <div className="ambient__vignette" />
       <div className="ambient__grain" />
-      {enabled && <div className="ambient__torch" />}
     </div>
   );
 }

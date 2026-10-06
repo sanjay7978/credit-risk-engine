@@ -39,10 +39,17 @@ function placeOverlay(el, point, object, camera, size) {
 function setOverlayText(el, text) {
   if (el) el.textContent = text;
 }
+
+// three.js renders what transmissive glass refracts into a mipmapped buffer; no other render
+// target in this scene (composer, reflections) is mipmapped.
+function showOnlyInRefraction(renderer, scene, camera, geometry, material) {
+  const refraction = renderer.getRenderTarget()?.texture?.generateMipmaps === true;
+  material.colorWrite = refraction;
+  material.depthWrite = refraction;
+}
 const easeOutCubic = (t) => 1 - (1 - t) ** 3;
 
 function Crystals({ cells, meta, band, onHover }) {
-  const glow = useMemo(() => new THREE.Color(BAND_GLASS[band]), [band]);
   const mesh = useRef(null);
   const intro = useRef(0);
   const settled = useRef(false);
@@ -92,17 +99,15 @@ function Crystals({ cells, meta, band, onHover }) {
       <meshPhysicalMaterial
         color="#ffffff"
         transmission={1}
-        thickness={0.55}
-        roughness={0.035}
-        ior={1.45}
+        thickness={1.1}
+        roughness={0.06}
+        ior={1.5}
         clearcoat={1}
-        clearcoatRoughness={0.03}
+        clearcoatRoughness={0.04}
         attenuationColor={BAND_GLASS[band]}
-        attenuationDistance={1.7}
-        emissive={glow}
-        emissiveIntensity={0.2}
+        attenuationDistance={1.25}
         specularIntensity={1}
-        envMapIntensity={2.1}
+        envMapIntensity={1.35}
       />
     </instancedMesh>
   );
@@ -112,7 +117,7 @@ function ThresholdRing({ radius, color }) {
   const glow = useMemo(() => new THREE.Color(color).multiplyScalar(4.5), [color]);
   return (
     <mesh rotation-x={-Math.PI / 2} position-y={0.015}>
-      <torusGeometry args={[radius, 0.016, 12, 256]} />
+      <torusGeometry args={[radius, 0.018, 12, 256]} />
       <meshBasicMaterial color={glow} toneMapped={false} />
     </mesh>
   );
@@ -133,34 +138,31 @@ function OverlayTracker({ overlay, anchors }) {
   return <group ref={ref} />;
 }
 
-function usePoolTexture() {
-  // The studio's light pool under the sculpture, baked into the floor's color map.
+function useEdgeFade() {
+  // Alpha map: the floor is solid under the sculpture and fades out toward its edges, so the
+  // page's dotted backdrop shows beyond it.
   const texture = useMemo(() => {
     const canvas = document.createElement('canvas');
-    canvas.width = 1024;
-    canvas.height = 1024;
+    canvas.width = 256;
+    canvas.height = 256;
     const ctx = canvas.getContext('2d');
-    const gradient = ctx.createRadialGradient(512, 512, 0, 512, 512, 150);
-    gradient.addColorStop(0, '#59627a');
-    gradient.addColorStop(0.5, '#262b37');
-    gradient.addColorStop(1, '#0a0b0e');
-    ctx.fillStyle = '#0a0b0e';
-    ctx.fillRect(0, 0, 1024, 1024);
+    const gradient = ctx.createRadialGradient(128, 128, 0, 128, 128, 128);
+    gradient.addColorStop(0, '#ffffff');
+    gradient.addColorStop(0.6, '#ffffff');
+    gradient.addColorStop(1, '#000000');
     ctx.fillStyle = gradient;
-    ctx.fillRect(0, 0, 1024, 1024);
-    const t = new THREE.CanvasTexture(canvas);
-    t.colorSpace = THREE.SRGBColorSpace;
-    return t;
+    ctx.fillRect(0, 0, 256, 256);
+    return new THREE.CanvasTexture(canvas);
   }, []);
   useEffect(() => () => texture.dispose(), [texture]);
   return texture;
 }
 
 function Floor({ quality }) {
-  const pool = usePoolTexture();
+  const fade = useEdgeFade();
   return (
     <mesh rotation-x={-Math.PI / 2}>
-      <planeGeometry args={[90, 90]} />
+      <planeGeometry args={[34, 34]} />
       {quality === 'high' ? (
         <MeshReflectorMaterial
           blur={[420, 120]}
@@ -172,14 +174,44 @@ function Floor({ quality }) {
           depthScale={1.1}
           minDepthThreshold={0.4}
           maxDepthThreshold={1.4}
-          color="#ffffff"
-          map={pool}
+          color="#0a0b0e"
           metalness={0.55}
           mirror={0.7}
+          alphaMap={fade}
+          transparent
         />
       ) : (
-        <meshStandardMaterial color="#ffffff" map={pool} roughness={0.55} metalness={0.5} />
+        <meshStandardMaterial color="#0a0b0e" roughness={0.55} metalness={0.5} alphaMap={fade} transparent />
       )}
+    </mesh>
+  );
+}
+
+/**
+ * The canvas is transparent so the page's dotted backdrop shows around the sculpture. With a
+ * transparent canvas, three.js fills what the glass refracts with half-white, which washes the
+ * crystals out; this dark shell is drawn only into that refraction buffer, so the glass keeps
+ * its obsidian depth while nothing is drawn on screen around it.
+ */
+function RefractionBackdrop() {
+  return (
+    <mesh onBeforeRender={showOnlyInRefraction}>
+      <sphereGeometry args={[70, 32, 16]} />
+      <meshBasicMaterial color={STAGE} side={THREE.BackSide} fog={false} />
+    </mesh>
+  );
+}
+
+/**
+ * The on-screen floor fades out at its edges, which makes it transparent, and three.js leaves
+ * transparent objects out of what glass refracts. This opaque twin of the glossy floor is
+ * drawn only into the refraction buffer, so the crystals still pick up the floor's light.
+ */
+function RefractionFloor() {
+  return (
+    <mesh rotation-x={-Math.PI / 2} position-y={-0.002} onBeforeRender={showOnlyInRefraction}>
+      <planeGeometry args={[34, 34]} />
+      <meshStandardMaterial color="#0a0b0e" roughness={0.9} metalness={0.55} />
     </mesh>
   );
 }
@@ -273,13 +305,18 @@ function Rig({ scroll, children }) {
     const pitch = d.active ? 0 : -pointer.y * 0.12;
     g.rotation.y += (g.userData.orbit + d.spin + lean - g.rotation.y) * ease;
     g.rotation.x += (d.tilt + pitch - g.rotation.x) * ease;
-    g.position.x = portrait ? 0 : 4.9;
+    g.position.x = portrait ? 0 : 3.4;
     // Portrait screens: further back and aimed low, so the sculpture sits above the copy.
-    const distance = (portrait ? 31 : 20.5) - progress * 4.5;
+    const distance = (portrait ? 38 : 16.5) - progress * 4;
     const follow = Math.min(1, delta * 2.5);
     camera.position.z += (distance - camera.position.z) * follow;
-    camera.position.y += ((portrait ? 12 : 7.6) - progress * 3.8 - camera.position.y) * follow;
-    camera.lookAt(portrait ? 0 : 2.2, portrait ? -1.4 : 0.35, 0);
+    camera.position.y += ((portrait ? 14 : 7.4) - progress * 3.6 - camera.position.y) * follow;
+    camera.lookAt(portrait ? 0 : 1.2, portrait ? -2.4 : 0.8, 0);
+    // Fog starts at the sculpture and fades its far side, wherever the camera is (phones sit
+    // further back than desktops).
+    const reach = camera.position.length();
+    state.scene.fog.near = reach - 0.1;
+    state.scene.fog.far = reach + 21.9;
   });
   return <group ref={group}>{children}</group>;
 }
@@ -308,8 +345,8 @@ function Scene({ data, scroll, quality, onQuality, overlay }) {
 
   return (
     <>
-      <color attach="background" args={[STAGE]} />
       <fog attach="fog" args={[STAGE, 18, 40]} />
+      <RefractionBackdrop />
       <PerformanceMonitor onDecline={() => onQuality('low')} onIncline={() => onQuality('high')} onFallback={() => onQuality('low')} flipflops={2} />
       <Rig scroll={scroll}>
         {BANDS.map((band) => byBand[band].length > 0 && (
@@ -319,8 +356,9 @@ function Scene({ data, scroll, quality, onQuality, overlay }) {
         <ThresholdRing radius={radiusForPd(meta.thresholds.review_threshold, meta)} color={BAND_GLASS.REJECT} />
         <OverlayTracker overlay={overlay} anchors={anchors} />
         <Floor quality={quality} />
-        <mesh position={[0, 0.5, 0]}>
-          <sphereGeometry args={[0.48, 64, 64]} />
+        <RefractionFloor />
+        <mesh position={[0, 0.62, 0]}>
+          <sphereGeometry args={[0.6, 64, 64]} />
           <meshPhysicalMaterial color="#d9dee7" metalness={1} roughness={0.07} clearcoat={1} envMapIntensity={1.5} />
         </mesh>
       </Rig>
@@ -350,7 +388,7 @@ export default function CrystalSculpture({ data, active, scroll }) {
         frameloop={active ? 'always' : 'never'}
         dpr={quality === 'high' ? [1, 1.5] : 1}
         camera={{ position: [0, 7.4, 16.5], fov: 30 }}
-        gl={{ antialias: false, alpha: false, powerPreference: 'high-performance' }}
+        gl={{ antialias: false, alpha: true, powerPreference: 'high-performance' }}
         aria-hidden="true"
       >
         <Scene data={data} scroll={scroll} quality={quality} onQuality={setQuality} overlay={overlay} />

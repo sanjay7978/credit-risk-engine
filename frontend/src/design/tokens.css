@@ -152,8 +152,11 @@
   --ds-stage-spot: light-dark(rgba(255, 255, 255, 0.95), rgba(150, 165, 195, 0.19));
   --ds-stage-floor: light-dark(rgba(214, 205, 190, 0.35), rgba(70, 85, 115, 0.12));
   --ds-stage-vignette: light-dark(rgba(60, 50, 35, 0.07), rgba(0, 0, 0, 0.65));
+  /* Fine dot grid over the stage; dots near the pointer brighten toward white. */
+  --ds-backdrop-dot: light-dark(rgba(16, 17, 20, 0.1), rgba(232, 235, 240, 0.09));
+  --ds-backdrop-dot-lit: light-dark(rgba(16, 17, 20, 0.34), rgba(255, 255, 255, 0.55));
   /* Faint light that follows the pointer. */
-  --ds-backdrop-glow: light-dark(rgba(255, 255, 255, 0.5), rgba(200, 212, 235, 0.05));
+  --ds-backdrop-glow: light-dark(rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.06));
   /* Cursor-following highlight on cards (Spotlight). */
   --ds-spotlight: light-dark(rgba(16, 17, 20, 0.04), rgba(255, 255, 255, 0.07));
   /* Translucent bars over scrolling content; solid fallback is --ds-page. */
