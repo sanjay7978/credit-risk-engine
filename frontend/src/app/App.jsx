@@ -1,3 +1,4 @@
+import { LazyMotion, MotionConfig } from 'motion/react';
 import { useEffect } from 'react';
 import { Link, Route, Routes, useLocation } from 'react-router-dom';
 
@@ -12,6 +13,8 @@ import OverviewPage from '../pages/OverviewPage';
 import ReviewQueuePage from '../pages/ReviewQueuePage';
 import PublicLayout from './PublicLayout';
 import Shell from './Shell';
+
+const loadMotionFeatures = () => import('./motionFeatures').then((module) => module.default);
 
 const TITLES = [
   [/^\/$/, 'Credit Risk Decision Engine'],
@@ -47,22 +50,26 @@ function NotFound() {
 export default function App() {
   useRouteAnnouncements();
   return (
-    <ToastProvider>
-      <Routes>
-        <Route element={<PublicLayout />}>
-          <Route index element={<LandingPage />} />
-        </Route>
-        <Route element={<Shell />}>
-          <Route path="overview" element={<OverviewPage />} />
-          <Route path="assess" element={<IntakePage />} />
-          <Route path="cases" element={<LedgerPage />} />
-          <Route path="cases/:id" element={<CasePage />} />
-          <Route path="review" element={<ReviewQueuePage />} />
-          <Route path="model" element={<ModelPage />} />
-          <Route path="monitoring" element={<MonitoringPage />} />
-          <Route path="*" element={<NotFound />} />
-        </Route>
-      </Routes>
-    </ToastProvider>
+    <MotionConfig reducedMotion="user">
+      <LazyMotion features={loadMotionFeatures} strict>
+        <ToastProvider>
+          <Routes>
+            <Route element={<PublicLayout />}>
+              <Route index element={<LandingPage />} />
+            </Route>
+            <Route element={<Shell />}>
+              <Route path="overview" element={<OverviewPage />} />
+              <Route path="assess" element={<IntakePage />} />
+              <Route path="cases" element={<LedgerPage />} />
+              <Route path="cases/:id" element={<CasePage />} />
+              <Route path="review" element={<ReviewQueuePage />} />
+              <Route path="model" element={<ModelPage />} />
+              <Route path="monitoring" element={<MonitoringPage />} />
+              <Route path="*" element={<NotFound />} />
+            </Route>
+          </Routes>
+        </ToastProvider>
+      </LazyMotion>
+    </MotionConfig>
   );
 }
