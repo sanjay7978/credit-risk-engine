@@ -78,6 +78,139 @@ def create_reason_code(feature: str, shap_value: float) -> dict[str, Any]:
     }
 
 
+# ---------------------------------------------------------------------------------------
+# Principal reasons (adverse-action style statements)
+#
+# Model features are grouped by the applicant characteristic they describe, so a one-hot
+# category or a set of related inputs yields one reason. Only groups with a specific,
+# applicant-understandable statement may be stated; the rest are excluded with a written
+# rationale. Statements name the factor without asserting a direction or a cause, because
+# the model is not monotonic and SHAP attributions are not causal.
+# ---------------------------------------------------------------------------------------
+
+PRINCIPAL_REASONS_VERSION = "principal_reasons_v1"
+MAX_PRINCIPAL_REASONS = 4
+
+# key: (code, statement, feature names or one-hot prefixes ending in "_")
+ELIGIBLE_REASON_GROUPS: dict[str, tuple[str, str, tuple[str, ...]]] = {
+    "credit_to_income": ("PR01", "Amount of credit requested relative to income", ("credit_to_income",)),
+    "repayment_burden": ("PR02", "Size of loan repayments relative to income", ("annuity_to_income",)),
+    "income": ("PR03", "Level of income", ("AMT_INCOME_TOTAL",)),
+    "credit_amount": ("PR04", "Amount of credit requested", ("AMT_CREDIT",)),
+    "repayment_amount": ("PR05", "Size of scheduled loan repayments", ("AMT_ANNUITY",)),
+    "goods": ("PR06", "Price of goods financed relative to the credit amount", ("AMT_GOODS_PRICE", "goods_to_credit")),
+    "employment": ("PR07", "Length of employment", ("employment_years", "employment_missing")),
+    "income_type": ("PR08", "Type of income", ("NAME_INCOME_TYPE_",)),
+    "occupation": ("PR09", "Occupation", ("OCCUPATION_TYPE_",)),
+    "employer_type": ("PR10", "Type of employer", ("ORGANIZATION_TYPE_",)),
+    "contract_type": ("PR11", "Type of loan requested", ("NAME_CONTRACT_TYPE_",)),
+    "enquiries": ("PR12", "Number of recent credit bureau enquiries", ("AMT_REQ_CREDIT_BUREAU_",)),
+    "contact_stability": ("PR13", "Time since contact details last changed", ("DAYS_LAST_PHONE_CHANGE",)),
+    "housing": ("PR14", "Housing situation and property ownership", ("NAME_HOUSING_TYPE_", "FLAG_OWN_REALTY_")),
+    "vehicle": ("PR15", "Vehicle ownership", ("FLAG_OWN_CAR_", "OWN_CAR_AGE")),
+}
+
+# key: (label, rationale, feature names or one-hot prefixes ending in "_")
+EXCLUDED_REASON_GROUPS: dict[str, tuple[str, str, tuple[str, ...]]] = {
+    "application_timing": (
+        "Application day and hour",
+        "When an application was submitted says nothing about the applicant's creditworthiness.",
+        ("WEEKDAY_APPR_PROCESS_START_", "HOUR_APPR_PROCESS_START"),
+    ),
+    "documents": (
+        "Document indicators",
+        "Document flags are unlabelled in the source data, so no specific reason can be stated.",
+        ("FLAG_DOCUMENT_",),
+    ),
+    "region": (
+        "Region population density",
+        "A geographic characteristic; not stated as a reason because of fair-lending sensitivity.",
+        ("REGION_POPULATION_RELATIVE",),
+    ),
+    "household": (
+        "Household composition",
+        "Can relate to familial status; excluded from stated reasons pending policy review.",
+        ("CNT_CHILDREN", "CNT_FAM_MEMBERS", "children_to_family"),
+    ),
+    "accompanied_by": (
+        "Who accompanied the applicant",
+        "Describes the application visit, not the applicant's credit.",
+        ("NAME_TYPE_SUITE_",),
+    ),
+    "contact_channels": (
+        "Phone and email provided",
+        "Contact-channel indicators do not describe creditworthiness.",
+        ("FLAG_PHONE", "FLAG_EMAIL", "FLAG_EMP_PHONE", "FLAG_WORK_PHONE"),
+    ),
+}
+
+
+def _matches(feature: str, patterns: tuple[str, ...]) -> bool:
+    return any(feature.startswith(p) if p.endswith("_") else feature == p for p in patterns)
+
+
+def reason_group_for(feature: str) -> tuple[str, bool]:
+    """Return (group key, eligible) for a model feature. Unknown features are ineligible."""
+    for key, (_, _, patterns) in ELIGIBLE_REASON_GROUPS.items():
+        if _matches(feature, patterns):
+            return key, True
+    for key, (_, _, patterns) in EXCLUDED_REASON_GROUPS.items():
+        if _matches(feature, patterns):
+            return key, False
+    return f"unmapped:{feature}", False
+
+
+def generate_principal_reasons(
+    contributions: list[dict[str, Any]],
+    *,
+    max_reasons: int = MAX_PRINCIPAL_REASONS,
+) -> dict[str, Any]:
+    """Select the principal reasons an adverse decision would state.
+
+    Parameters
+    ----------
+    contributions: every feature's local attribution, as dicts with 'feature' and 'shap_value'.
+    max_reasons: maximum number of reasons to state (adverse-action notices commonly give up to 4).
+
+    Returns
+    -------
+    dict with 'reasons' (eligible groups that raised the estimate, strongest first),
+    'excluded' (ineligible groups that ranked at least as high as a stated reason, with the
+    rationale for not stating them), and 'version'.
+    """
+    totals: dict[str, float] = {}
+    members: dict[str, list[tuple[str, float]]] = {}
+    for item in contributions:
+        value = float(item.get("shap_value", 0.0))
+        key, _ = reason_group_for(str(item["feature"]))
+        totals[key] = totals.get(key, 0.0) + value
+        members.setdefault(key, []).append((str(item["feature"]), value))
+
+    adverse = sorted((key for key, total in totals.items() if total > 0), key=lambda k: totals[k], reverse=True)
+    stated = [key for key in adverse if key in ELIGIBLE_REASON_GROUPS][:max_reasons]
+
+    reasons = []
+    for key in stated:
+        code, statement, _ = ELIGIBLE_REASON_GROUPS[key]
+        features = [name for name, value in sorted(members[key], key=lambda m: m[1], reverse=True) if value > 0]
+        reasons.append({"code": code, "group": key, "statement": statement, "contribution": round(totals[key], 6), "features": features})
+
+    # Report an excluded factor only if it outranks the weakest stated reason (or fewer than
+    # max_reasons could be stated), so reviewers see what was deliberately left out.
+    floor = totals[stated[-1]] if len(stated) == max_reasons else 0.0
+    excluded = []
+    for key in adverse:
+        if key in ELIGIBLE_REASON_GROUPS or totals[key] < floor:
+            continue
+        if key.startswith("unmapped:"):
+            label, rationale = key.split(":", 1)[1], "No reviewed statement exists for this model feature."
+        else:
+            label, rationale, _ = EXCLUDED_REASON_GROUPS[key]
+        excluded.append({"group": key, "label": label, "rationale": rationale, "contribution": round(totals[key], 6)})
+
+    return {"version": PRINCIPAL_REASONS_VERSION, "reasons": reasons, "excluded": excluded}
+
+
 def generate_reason_codes(
     increases_risk: list[dict[str, Any]] | None = None,
     decreases_risk: list[dict[str, Any]] | None = None,

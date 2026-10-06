@@ -50,9 +50,22 @@ class AssessmentAudit(Base):
     bundle_id = Column(String(100), nullable=True, index=True)
     bundle_hash = Column(String(64), nullable=True)
 
+    # Advisory out-of-distribution check; null for records written before it was applied
+    ood_assessment = Column(JsonType, nullable=True)
+    # Grouped, eligibility-filtered adverse-action statements; null for older records
+    principal_reasons = Column(JsonType, nullable=True)
+
     # Relationship to outcome
     outcome = relationship(
         "LoanOutcome",
+        back_populates="assessment",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
+
+    # Underwriter decision, recorded separately so the model assessment stays immutable
+    review = relationship(
+        "ReviewDecision",
         back_populates="assessment",
         uselist=False,
         cascade="all, delete-orphan",
@@ -84,6 +97,9 @@ class AssessmentAudit(Base):
             "bundle_id": self.bundle_id,
             "bundle_hash": self.bundle_hash,
             "bundle_model_version": self.bundle_model_version,
+            "ood_assessment": self.ood_assessment,
+            "principal_reasons": self.principal_reasons,
+            "review": self.review.to_dict() if self.review else None,
         }
 
 
@@ -234,4 +250,47 @@ class LoanOutcome(Base):
             "realized_default": self.realized_default,
             "loss_given_default": self.loss_given_default,
             "metadata_info": self.metadata_info,
+        }
+
+
+class ReviewDecision(Base):
+    """Immutable underwriter decision on an assessment (one per case)."""
+
+    __tablename__ = "review_decisions"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    review_id = Column(String(36), unique=True, nullable=False, index=True, default=lambda: str(uuid.uuid4()))
+    assessment_id = Column(
+        String(36),
+        ForeignKey("assessment_audit.assessment_id", ondelete="CASCADE"),
+        unique=True,
+        nullable=False,
+        index=True,
+    )
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        index=True,
+        default=lambda: datetime.now(timezone.utc),
+    )
+    reviewer = Column(String(100), nullable=False)
+    model_decision = Column(String(30), nullable=False)
+    final_decision = Column(String(20), nullable=False, index=True)
+    outcome_type = Column(String(30), nullable=False, index=True)
+    reason_category = Column(String(40), nullable=False)
+    note = Column(String(1000), nullable=False)
+
+    assessment = relationship("AssessmentAudit", back_populates="review")
+
+    def to_dict(self) -> dict:
+        return {
+            "review_id": self.review_id,
+            "assessment_id": self.assessment_id,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "reviewer": self.reviewer,
+            "model_decision": self.model_decision,
+            "final_decision": self.final_decision,
+            "outcome_type": self.outcome_type,
+            "reason_category": self.reason_category,
+            "note": self.note,
         }

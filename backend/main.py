@@ -5,17 +5,19 @@ from __future__ import annotations
 import json
 import uuid
 from datetime import datetime, timezone
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import desc, func, select
-from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+from sqlalchemy.orm import Session, selectinload
 
 from backend.database import check_database_health, get_db
-from backend.models import AssessmentAudit, LoanOutcome, ModelLifecycleEvent, ModelRegistry
+from backend.models import AssessmentAudit, LoanOutcome, ModelLifecycleEvent, ModelRegistry, ReviewDecision
+from backend.reviews import classify_review_outcome, review_summary
 from backend.schemas import (
     ApplicantRequest,
     AssessmentDetailResponse,
@@ -28,11 +30,16 @@ from backend.schemas import (
     CounterfactualResponse,
     LoanOutcomeCreateRequest,
     PromoteCandidateRequest,
+    RecentReviewItem,
+    ReviewCreateRequest,
+    ReviewResponse,
+    ReviewSummaryResponse,
     RollbackCandidateRequest,
     SimulationRequest,
     SimulationResponse,
 )
 from src.mlops.bundle import ModelBundle, ModelIntegrityError
+from src.mlops.config import DEFAULT_ENV_CONFIG
 from src.mlops.registry import (
     InvalidStateTransitionError,
     ModelNotFoundError,
@@ -40,6 +47,8 @@ from src.mlops.registry import (
     resolve_active_champion_bundle,
 )
 from src.counterfactual import find_counterfactual, simulate_scenario
+from src.mlops.outcomes import compute_realized_drift
+from src.monitoring import traffic_drift_report
 from src.predict import assess_applicant
 from src.validation import DataValidationError
 
@@ -65,6 +74,37 @@ app.add_middleware(
 )
 
 PRESETS_PATH = Path(__file__).parent / "presets.json"
+MONITORING_REFERENCE_PATH = Path(__file__).resolve().parent.parent / "models" / "monitoring_reference.json"
+
+# Advisory OOD check on every recorded assessment (ENABLE_OOD_SAFEGUARD, default on).
+OOD_ENABLED = DEFAULT_ENV_CONFIG.enable_ood_safeguard
+
+
+def _build_audit_record(assessment_id: str, applicant_dict: dict[str, Any], result: dict[str, Any]) -> AssessmentAudit:
+    """Map one assess_applicant() result onto an immutable audit row."""
+    policy_version = (
+        result.get("policy", {}).get("policy_version", "illustrative_policy_v1")
+        if isinstance(result.get("policy"), dict)
+        else "illustrative_policy_v1"
+    )
+    return AssessmentAudit(
+        assessment_id=assessment_id,
+        created_at=datetime.now(timezone.utc),
+        applicant_data=applicant_dict,
+        raw_probability=float(result["raw_probability"]),
+        calibrated_pd=float(result["pd"]),
+        risk_category=str(result["risk_category"]),
+        decision=str(result["decision"]),
+        reason_codes=result.get("reason_codes", []),
+        model_version=str(result.get("model_version", "xgboost_calibrated_v1")),
+        calibration_version=str(result.get("calibration_version", "platt_scaling_validation_v1")),
+        feature_pipeline_version=str(result.get("feature_pipeline_version", "phase1_features_v1")),
+        policy_version=str(policy_version),
+        bundle_id=result.get("bundle_id"),
+        bundle_hash=result.get("bundle_hash"),
+        ood_assessment=result.get("ood_assessment"),
+        principal_reasons=result.get("principal_reasons"),
+    )
 
 
 @app.get("/liveness", status_code=status.HTTP_200_OK)
@@ -152,7 +192,7 @@ def assess(
 
     # Step 2: ML Inference & Decision Policy
     try:
-        result = assess_applicant(applicant_dict)
+        result = assess_applicant(applicant_dict, enable_ood=OOD_ENABLED)
     except (DataValidationError, ValueError) as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -167,27 +207,7 @@ def assess(
     # Step 3: Immutable Audit Persistence
     assessment_id = str(uuid.uuid4())
     try:
-        policy_version = (
-            result.get("policy", {}).get("policy_version", "illustrative_policy_v1")
-            if isinstance(result.get("policy"), dict)
-            else "illustrative_policy_v1"
-        )
-        audit_record = AssessmentAudit(
-            assessment_id=assessment_id,
-            created_at=datetime.now(timezone.utc),
-            applicant_data=applicant_dict,
-            raw_probability=float(result["raw_probability"]),
-            calibrated_pd=float(result["pd"]),
-            risk_category=str(result["risk_category"]),
-            decision=str(result["decision"]),
-            reason_codes=result.get("reason_codes", []),
-            model_version=str(result.get("model_version", "xgboost_calibrated_v1")),
-            calibration_version=str(result.get("calibration_version", "platt_scaling_validation_v1")),
-            feature_pipeline_version=str(result.get("feature_pipeline_version", "phase1_features_v1")),
-            policy_version=str(policy_version),
-            bundle_id=result.get("bundle_id"),
-            bundle_hash=result.get("bundle_hash"),
-        )
+        audit_record = _build_audit_record(assessment_id, applicant_dict, result)
         db.add(audit_record)
         db.commit()
     except Exception as exc:
@@ -213,12 +233,26 @@ def get_history(
     offset: int = Query(default=0, ge=0, description="Offset for pagination"),
     decision: str | None = Query(default=None, description="Filter by decision (APPROVE, MANUAL_REVIEW, REJECT)"),
     risk_category: str | None = Query(default=None, description="Filter by risk category (LOW, MEDIUM, HIGH)"),
+    review_status: str | None = Query(
+        default=None,
+        pattern="^(pending|reviewed)$",
+        description="pending: manual-review cases with no underwriter decision; reviewed: cases with one",
+    ),
+    sort: str = Query(default="newest", pattern="^(newest|oldest)$", description="Order by recorded time"),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """Retrieve historical loan assessments from the audit ledger with optional filtering."""
     try:
-        query = select(AssessmentAudit)
+        query = select(AssessmentAudit).options(selectinload(AssessmentAudit.review))
         count_query = select(func.count(AssessmentAudit.id))
+
+        if review_status == "pending":
+            pending = (AssessmentAudit.decision == "MANUAL_REVIEW") & ~AssessmentAudit.review.has()
+            query = query.where(pending)
+            count_query = count_query.where(pending)
+        elif review_status == "reviewed":
+            query = query.where(AssessmentAudit.review.has())
+            count_query = count_query.where(AssessmentAudit.review.has())
 
         if decision:
             query = query.where(AssessmentAudit.decision == decision.upper())
@@ -230,7 +264,9 @@ def get_history(
 
         total_count = db.scalar(count_query) or 0
         records = db.scalars(
-            query.order_by(desc(AssessmentAudit.created_at)).offset(offset).limit(limit)
+            query.order_by(AssessmentAudit.created_at if sort == "oldest" else desc(AssessmentAudit.created_at))
+            .offset(offset)
+            .limit(limit)
         ).all()
 
         items = [
@@ -244,6 +280,9 @@ def get_history(
                 model_version=rec.model_version,
                 policy_version=rec.policy_version,
                 bundle_id=rec.bundle_id,
+                ood_severity=(rec.ood_assessment or {}).get("severity"),
+                review_final_decision=rec.review.final_decision if rec.review else None,
+                review_outcome_type=rec.review.outcome_type if rec.review else None,
             )
             for rec in records
         ]
@@ -292,6 +331,81 @@ def get_assessment_detail(
 
 
 @app.post(
+    "/history/{assessment_id}/review",
+    response_model=ReviewResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Record the underwriter's decision on an assessment",
+)
+def record_review(
+    assessment_id: str,
+    request: ReviewCreateRequest,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Record one immutable reviewer decision beside the model assessment.
+
+    The audit record itself is never modified. Each case accepts one review; a second
+    attempt returns 409 so the first decision cannot be silently replaced.
+    """
+    try:
+        record = db.scalar(select(AssessmentAudit).where(AssessmentAudit.assessment_id == assessment_id))
+        if not record:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Assessment audit record '{assessment_id}' not found.")
+        if record.review is not None:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A reviewer decision is already recorded for this case.")
+        review = ReviewDecision(
+            review_id=str(uuid.uuid4()),
+            assessment_id=assessment_id,
+            created_at=datetime.now(timezone.utc),
+            reviewer=request.reviewer,
+            model_decision=record.decision,
+            final_decision=request.final_decision,
+            outcome_type=classify_review_outcome(record.decision, request.final_decision),
+            reason_category=request.reason_category,
+            note=request.note,
+        )
+        db.add(review)
+        db.commit()
+        db.refresh(review)
+        return review.to_dict()
+    except HTTPException:
+        raise
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A reviewer decision is already recorded for this case.") from exc
+    except SQLAlchemyError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Database error while recording the review. Nothing was recorded: {exc}",
+        ) from exc
+
+
+@app.get("/reviews/summary", response_model=ReviewSummaryResponse, summary="Review queue size, resolutions and override rate")
+def get_review_summary(db: Session = Depends(get_db)) -> dict[str, Any]:
+    try:
+        return review_summary(db)
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=f"Database error while summarizing reviews: {exc}") from exc
+
+
+@app.get("/reviews", response_model=list[RecentReviewItem], summary="Most recent reviewer decisions")
+def list_recent_reviews(
+    limit: int = Query(default=10, ge=1, le=100),
+    db: Session = Depends(get_db),
+) -> list[dict[str, Any]]:
+    try:
+        rows = db.execute(
+            select(ReviewDecision, AssessmentAudit.calibrated_pd, AssessmentAudit.policy_version)
+            .join(AssessmentAudit, AssessmentAudit.assessment_id == ReviewDecision.assessment_id)
+            .order_by(desc(ReviewDecision.created_at))
+            .limit(limit)
+        ).all()
+        return [{**review.to_dict(), "calibrated_pd": pd, "policy_version": policy} for review, pd, policy in rows]
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=f"Database error while listing reviews: {exc}") from exc
+
+
+@app.post(
     "/assess/batch",
     response_model=BatchAssessmentResponse,
     status_code=status.HTTP_200_OK,
@@ -310,30 +424,10 @@ def assess_batch(
 
     for applicant in batch_request.applicants:
         applicant_dict = applicant.to_applicant_dict()
-        result = assess_applicant(applicant_dict)
+        result = assess_applicant(applicant_dict, enable_ood=OOD_ENABLED)
 
         assessment_id = str(uuid.uuid4())
-        policy_version = (
-            result.get("policy", {}).get("policy_version", "illustrative_policy_v1")
-            if isinstance(result.get("policy"), dict)
-            else "illustrative_policy_v1"
-        )
-        audit_record = AssessmentAudit(
-            assessment_id=assessment_id,
-            created_at=datetime.now(timezone.utc),
-            applicant_data=applicant_dict,
-            raw_probability=float(result["raw_probability"]),
-            calibrated_pd=float(result["pd"]),
-            risk_category=str(result["risk_category"]),
-            decision=str(result["decision"]),
-            reason_codes=result.get("reason_codes", []),
-            model_version=str(result.get("model_version", "xgboost_calibrated_v1")),
-            calibration_version=str(result.get("calibration_version", "platt_scaling_validation_v1")),
-            feature_pipeline_version=str(result.get("feature_pipeline_version", "phase1_features_v1")),
-            policy_version=str(policy_version),
-            bundle_id=result.get("bundle_id"),
-            bundle_hash=result.get("bundle_hash"),
-        )
+        audit_record = _build_audit_record(assessment_id, applicant_dict, result)
         db.add(audit_record)
         result["assessment_id"] = assessment_id
         assessments.append(result)
@@ -429,6 +523,73 @@ def counterfactual(request: CounterfactualRequest) -> dict[str, Any]:
         ) from exc
 
 
+
+
+@lru_cache(maxsize=1)
+def _monitoring_reference() -> dict[str, Any]:
+    """Reference profile built by scripts/build_monitoring_reference.py."""
+    return json.loads(MONITORING_REFERENCE_PATH.read_text())
+
+
+@app.get("/monitoring/summary", status_code=status.HTTP_200_OK, summary="Drift of recent recorded assessments against the reference population")
+def get_monitoring_summary(
+    window: int = Query(default=500, ge=10, le=5000, description="Number of most recent assessments to compare"),
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Input and prediction PSI, decision mix and OOD flag rate for the most recent assessments,
+    plus realized performance once enough loan outcomes have been recorded."""
+    try:
+        reference = _monitoring_reference()
+    except FileNotFoundError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Monitoring reference not found. Run: PYTHONPATH=. python scripts/build_monitoring_reference.py",
+        ) from exc
+
+    try:
+        rows = db.execute(
+            select(
+                AssessmentAudit.applicant_data,
+                AssessmentAudit.calibrated_pd,
+                AssessmentAudit.decision,
+                AssessmentAudit.created_at,
+                AssessmentAudit.ood_assessment,
+            )
+            .order_by(desc(AssessmentAudit.created_at))
+            .limit(window)
+        ).all()
+        realized = compute_realized_drift(db)
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=f"Database error while reading assessments: {exc}") from exc
+
+    report = traffic_drift_report(
+        reference,
+        [row.applicant_data for row in rows],
+        [float(row.calibrated_pd) for row in rows],
+        [row.decision for row in rows],
+    )
+    checked = [row.ood_assessment for row in rows if row.ood_assessment]
+    flagged = sum(1 for ood in checked if ood.get("is_ood"))
+    report["ood"] = {
+        "checked": len(checked),
+        "flagged": flagged,
+        "rate": round(flagged / len(checked), 4) if checked else None,
+        "by_severity": {s: sum(1 for ood in checked if ood.get("severity") == s) for s in ("NORMAL", "MODERATE", "HIGH")},
+    }
+    report["window"] = {
+        "requested": window,
+        "first_recorded_at": rows[-1].created_at.isoformat() if rows else None,
+        "last_recorded_at": rows[0].created_at.isoformat() if rows else None,
+    }
+    report["reference"] = {
+        "version": reference["version"],
+        "generated_at": reference["generated_at"],
+        "source": reference["source"],
+        "bundle_id": reference["bundle_id"],
+        "policy_version": reference["policy_version"],
+    }
+    report["realized_performance"] = realized
+    return report
 
 
 # Phase 9: Model Lifecycle & MLOps Endpoints

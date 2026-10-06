@@ -34,6 +34,15 @@ PSI_STABLE_THRESHOLD = 0.10
 PSI_MODERATE_THRESHOLD = 0.20
 
 
+def _interpret_psi(total_psi: float) -> tuple[str, str]:
+    """Label a PSI value using the documented industry/project heuristics."""
+    if total_psi < PSI_STABLE_THRESHOLD:
+        return "stable", "Distribution is stable (PSI < 0.10); minimal or no shift detected."
+    if total_psi < PSI_MODERATE_THRESHOLD:
+        return "moderate_shift", "Moderate distribution shift (0.10 <= PSI < 0.20); monitoring recommended."
+    return "significant_shift", "Significant distribution shift (PSI >= 0.20); investigation recommended."
+
+
 def calculate_psi(
     reference: np.ndarray | pd.Series | list[float],
     current: np.ndarray | pd.Series | list[float],
@@ -121,16 +130,7 @@ def calculate_psi(
     bin_contributions = (cur_props - ref_props) * np.log(cur_props / ref_props)
     total_psi = float(np.sum(bin_contributions))
 
-    # Interpret using documented industry/project heuristics
-    if total_psi < PSI_STABLE_THRESHOLD:
-        status = "stable"
-        interpretation = "Distribution is stable (PSI < 0.10); minimal or no shift detected."
-    elif total_psi < PSI_MODERATE_THRESHOLD:
-        status = "moderate_shift"
-        interpretation = "Moderate distribution shift (0.10 <= PSI < 0.20); monitoring recommended."
-    else:
-        status = "significant_shift"
-        interpretation = "Significant distribution shift (PSI >= 0.20); investigation recommended."
+    status, interpretation = _interpret_psi(total_psi)
 
     bin_details = []
     for i in range(len(ref_counts)):
@@ -236,4 +236,155 @@ def monitor_feature_drift(
         "features_evaluated": len(feature_results),
         "flagged_features": flagged_features,
         "results": feature_results,
+    }
+
+
+# ---------------------------------------------------------------------------------------
+# Monitoring recorded traffic against a stored reference profile
+#
+# Production monitoring compares recent assessments with a reference population without
+# shipping that population: the reference is stored as decile cut points and the share of
+# reference observations in each bin (models/monitoring_reference.json).
+# ---------------------------------------------------------------------------------------
+
+MONITORED_FEATURES = [
+    "AMT_INCOME_TOTAL",
+    "AMT_CREDIT",
+    "AMT_ANNUITY",
+    "AMT_GOODS_PRICE",
+    "credit_to_income",
+    "annuity_to_income",
+    "employment_years",
+    "DAYS_LAST_PHONE_CHANGE",
+]
+
+# PSI on very small samples is mostly noise. Below MIN_PSI_SAMPLE it is not computed; below
+# INDICATIVE_PSI_SAMPLE it is labelled indicative.
+MIN_PSI_SAMPLE = 50
+INDICATIVE_PSI_SAMPLE = 200
+
+
+def _clean(values: np.ndarray | pd.Series | list[float]) -> np.ndarray:
+    arr = np.asarray(pd.to_numeric(pd.Series(values), errors="coerce"), dtype=float)
+    return arr[~np.isnan(arr)]
+
+
+def build_reference_profile(values: np.ndarray | pd.Series | list[float], num_bins: int = 10) -> dict[str, Any]:
+    """Summarize a reference distribution as quantile cut points and bin proportions."""
+    clean = _clean(values)
+    if len(clean) == 0:
+        raise ValueError("Cannot build a reference profile from empty data.")
+    edges = np.unique(np.percentile(clean, np.linspace(0, 100, num_bins + 1)))[1:-1]
+    counts, _ = np.histogram(clean, bins=np.concatenate(([-np.inf], edges, [np.inf])))
+    return {
+        "edges": [float(e) for e in edges],
+        "proportions": [round(float(c) / len(clean), 6) for c in counts],
+        "count": int(len(clean)),
+        "mean": round(float(np.mean(clean)), 6),
+        "median": round(float(np.median(clean)), 6),
+    }
+
+
+def psi_against_profile(
+    profile: dict[str, Any],
+    current: np.ndarray | pd.Series | list[float],
+    epsilon: float = 1e-4,
+) -> dict[str, Any]:
+    """PSI of current observations against a stored reference profile (same smoothing as calculate_psi)."""
+    clean = _clean(current)
+    if len(clean) == 0:
+        raise ValueError("Cannot calculate PSI on empty current data.")
+    edges = np.asarray(profile["edges"], dtype=float)
+    bins = np.concatenate(([-np.inf], edges, [np.inf]))
+    cur_counts, _ = np.histogram(clean, bins=bins)
+
+    ref_props = np.maximum(np.asarray(profile["proportions"], dtype=float), epsilon)
+    cur_props = np.maximum(cur_counts / len(clean), epsilon)
+    ref_props /= ref_props.sum()
+    cur_props /= cur_props.sum()
+    contributions = (cur_props - ref_props) * np.log(cur_props / ref_props)
+    total = float(np.sum(contributions))
+    status, interpretation = _interpret_psi(total)
+
+    return {
+        "psi": round(total, 4),
+        "status": status,
+        "interpretation": interpretation,
+        "current_count": int(len(clean)),
+        "current_mean": round(float(np.mean(clean)), 6),
+        "current_median": round(float(np.median(clean)), 6),
+        "bin_details": [
+            {
+                "bin_index": i,
+                "lower_edge": None if np.isneginf(bins[i]) else float(bins[i]),
+                "upper_edge": None if np.isposinf(bins[i + 1]) else float(bins[i + 1]),
+                "expected_proportion": round(float(ref_props[i]), 4),
+                "actual_proportion": round(float(cur_props[i]), 4),
+                "psi_contribution": round(float(contributions[i]), 5),
+            }
+            for i in range(len(cur_counts))
+        ],
+    }
+
+
+def _numeric_where_possible(frame: pd.DataFrame) -> pd.DataFrame:
+    """Coerce JSON-loaded columns to numbers unless that would lose values (categoricals)."""
+    out = frame.copy()
+    for column in out.columns:
+        converted = pd.to_numeric(out[column], errors="coerce")
+        if converted.notna().sum() == out[column].notna().sum():
+            out[column] = converted
+    return out
+
+
+def traffic_drift_report(
+    reference: dict[str, Any],
+    applicants: list[dict[str, Any]],
+    pds: list[float],
+    decisions: list[str],
+) -> dict[str, Any]:
+    """Compare recorded assessments with the reference: input PSI, prediction PSI, decision mix.
+
+    `applicants`, `pds` and `decisions` are parallel lists from the audit ledger.
+    """
+    from src.features import build_features
+
+    n = len(pds)
+    sample = "insufficient" if n < MIN_PSI_SAMPLE else "indicative" if n < INDICATIVE_PSI_SAMPLE else "adequate"
+
+    features: list[dict[str, Any]] = []
+    prediction: dict[str, Any] | None = None
+    if n >= MIN_PSI_SAMPLE:
+        frame = _numeric_where_possible(pd.DataFrame(applicants))
+        engineered = build_features(frame)
+        for name, profile in reference["features"].items():
+            column = engineered[name] if name in engineered.columns else frame.get(name)
+            if column is None or column.notna().sum() == 0:
+                continue
+            result = psi_against_profile(profile, column)
+            features.append({
+                "feature": name,
+                "psi": result["psi"],
+                "status": result["status"],
+                "current_median": result["current_median"],
+                "reference_median": profile["median"],
+                "current_count": result["current_count"],
+            })
+        features.sort(key=lambda f: f["psi"], reverse=True)
+        prediction = psi_against_profile(reference["prediction"], pds)
+        prediction["reference_mean"] = reference["prediction"]["mean"]
+        prediction["reference_median"] = reference["prediction"]["median"]
+
+    order = ("APPROVE", "MANUAL_REVIEW", "REJECT")
+    current_mix = {d: round(decisions.count(d) / n, 4) if n else 0.0 for d in order}
+
+    return {
+        "sample_size": n,
+        "sample_status": sample,
+        "min_sample": MIN_PSI_SAMPLE,
+        "indicative_below": INDICATIVE_PSI_SAMPLE,
+        "mean_pd": round(float(np.mean(pds)), 6) if n else None,
+        "features": features,
+        "prediction": prediction,
+        "decision_mix": {"current": current_mix, "reference": reference["decision_mix"]},
     }
