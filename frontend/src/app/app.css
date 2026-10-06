@@ -610,7 +610,7 @@ a:hover { text-decoration-color: currentColor; }
 }
 .landing-caption { font-size: var(--ds-text-12); color: var(--ds-text-3); }
 
-.landing-section { display: grid; gap: var(--ds-space-8); scroll-margin-top: 80px; }
+.landing-section { display: grid; gap: var(--ds-space-8); scroll-margin-top: 88px; }
 .landing-section .ds-section-heading__title { font-family: var(--ds-font-display); font-weight: var(--ds-weight-medium); font-size: 2rem; letter-spacing: -0.02em; }
 
 
@@ -705,7 +705,6 @@ a:hover { text-decoration-color: currentColor; }
 }
 @media (max-width: 760px) {
   .public-bar__nav { display: none; }
-  .public-bar__actions .app-status { display: none; }
   .public-bar__inner { padding: 10px var(--ds-space-4); gap: var(--ds-space-3); }
   .public-bar__actions .ds-segmented__option span { display: none; }
   .landing { padding: 0 var(--ds-space-4) var(--ds-space-12); gap: 80px; }

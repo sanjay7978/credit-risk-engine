@@ -14,11 +14,12 @@ import { ENGINE_FIXTURES } from '../lib/fixtures';
 import { formatPct, shortHash } from '../lib/format';
 import { GOVERNANCE } from '../lib/governance';
 import { DEFAULT_PRESETS } from '../presets';
+import LayeredCase from '../studio/LayeredCase';
 import LightRail from '../studio/LightRail';
 import LitPanel from '../studio/LitPanel';
+import Rise3D from '../studio/Rise3D';
 import ReadTheSculpture from '../studio/ReadTheSculpture';
 import SculptureStage from '../studio/SculptureStage';
-import Showcase from '../studio/Showcase';
 import { useMediaQuery } from '../studio/hooks';
 import { useSculpture } from '../studio/sculpture';
 import '../studio/studio.css';
@@ -64,6 +65,9 @@ function SculptureLegend() {
         {meta ? `${meta.rows.toLocaleString('en-US')} held-out applications scored by ${meta.bundle_id}.` : 'Held-out applications scored by the champion model.'}
         {' '}Distance from the center is calibrated PD; the rings mark the 10% and 20% thresholds.
       </p>
+      <p className="studio-legend__note">
+        Built on the public Home Credit Default Risk dataset. Decision thresholds are illustrative project settings.
+      </p>
     </div>
   );
 }
@@ -87,35 +91,42 @@ function StudioHero() {
             <span className="ds-button__content">Run an assessment</span>
           </Link>
         </div>
-        <p className="landing-hero__note">
-          Built on the public Home Credit Default Risk dataset. Decision thresholds are illustrative project settings.
-        </p>
       </div>
       <SculptureLegend />
-      <a href="#sculpture" className="studio-scroll" aria-label="Scroll to the next section"><span /></a>
     </section>
   );
 }
 
-function UnderTheLights() {
+function OneApplication() {
   return (
-    <Showcase caption="Example output for a dataset sample (Sample B), captured from the engine.">
-      <div className="showcase__grid">
-        <DecisionHero
-          decision={EXAMPLE.decision}
-          riskCategory={EXAMPLE.risk_category}
-          pd={EXAMPLE.pd}
-          thresholds={EXAMPLE.policy.thresholds}
-          policyVersion={EXAMPLE.policy.policy_version}
-        />
-        <div className="showcase__panel ds-slab">
-          <PdBandBar pd={EXAMPLE.pd} thresholds={EXAMPLE.policy.thresholds} policyVersion={EXAMPLE.policy.policy_version} />
-        </div>
-        <div className="showcase__panel showcase__panel--wide ds-slab">
-          <DriverChart codes={EXAMPLE.reason_codes} applicant={EXAMPLE_APPLICANT} />
-        </div>
-      </div>
-    </Showcase>
+    <LayeredCase
+      caption="Example output for a dataset sample (Sample B), captured from the engine."
+      layers={[
+        {
+          key: 'decision',
+          label: 'Decision',
+          content: (
+            <DecisionHero
+              decision={EXAMPLE.decision}
+              riskCategory={EXAMPLE.risk_category}
+              pd={EXAMPLE.pd}
+              thresholds={EXAMPLE.policy.thresholds}
+              policyVersion={EXAMPLE.policy.policy_version}
+            />
+          ),
+        },
+        {
+          key: 'policy',
+          label: 'Policy bands',
+          content: <div className="layered__card ds-slab"><PdBandBar pd={EXAMPLE.pd} thresholds={EXAMPLE.policy.thresholds} policyVersion={EXAMPLE.policy.policy_version} /></div>,
+        },
+        {
+          key: 'drivers',
+          label: 'Explanation',
+          content: <div className="layered__card ds-slab"><DriverChart codes={EXAMPLE.reason_codes} applicant={EXAMPLE_APPLICANT} /></div>,
+        },
+      ]}
+    />
   );
 }
 
@@ -168,7 +179,7 @@ function Capability({ eyebrow, title, children, illustration, caption, flip = fa
         <div className="capability__text">{children}</div>
       </div>
       <figure className="capability__figure">
-        <LitPanel>
+        <LitPanel flip={flip}>
           <div className="capability__panel ds-spotlight" {...spot}>{illustration}</div>
         </LitPanel>
         <figcaption className="landing-caption">{caption}</figcaption>
@@ -274,11 +285,11 @@ function Limits() {
         description="The same statements appear on the Model & system page."
       />
       <dl className="limits">
-        {GOVERNANCE.map(([label, text]) => (
-          <div key={label} className="limits__item">
+        {GOVERNANCE.map(([label, text], i) => (
+          <Rise3D key={label} index={i} tilt={40} className="limits__item">
             <dt>{label}</dt>
             <dd>{text}</dd>
-          </div>
+          </Rise3D>
         ))}
       </dl>
     </Reveal>
@@ -287,7 +298,7 @@ function Limits() {
 
 function Closing() {
   return (
-    <Reveal className="landing-closing ds-slab">
+    <Rise3D as="section" tilt={18} className="landing-closing ds-slab">
       <h2 className="landing-closing__title">Start with an application.</h2>
       <p className="landing-closing__text">Load a dataset sample, adjust any field, and follow the case from score to audit record.</p>
       <div className="landing-hero__actions">
@@ -298,7 +309,7 @@ function Closing() {
           <span className="ds-button__content">Browse recorded cases</span>
         </Link>
       </div>
-    </Reveal>
+    </Rise3D>
   );
 }
 
@@ -307,7 +318,7 @@ export default function LandingPage() {
     <div className="landing studio-stage">
       <StudioHero />
       <ReadTheSculpture />
-      <UnderTheLights />
+      <OneApplication />
       <Workflow />
       <Capabilities />
       <Limits />

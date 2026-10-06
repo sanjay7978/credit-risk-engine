@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { Link, Outlet, useLocation } from 'react-router-dom';
 
 import AmbientBackdrop from '../design/components/AmbientBackdrop';
-import EngineStatus from './EngineStatus';
 import Mark from './Mark';
 import { onSectionLinkClick, scrollToTop } from '../lib/scroll';
 
@@ -13,12 +12,14 @@ const SECTIONS = [
 ];
 
 /**
- * Layout for the public landing page: slim top bar, content, footer. The landing page is a
- * dark studio stage in every theme, so it has no theme switch; the workbench keeps one.
+ * Layout for the public landing page: a floating glass bar, content, footer. The landing page
+ * is a dark studio stage in every theme, so it has no theme switch; the workbench keeps one.
+ * The bar carries no engine status (the workbench shows it), so a failed health check never
+ * puts a red chip on the landing page.
  */
 export default function PublicLayout() {
   const { pathname } = useLocation();
-  // The bar firms up (more blur, an edge and a shadow) once content scrolls beneath it.
+  // The bar firms up (more opaque, a deeper shadow) once content scrolls beneath it.
   const [scrolled, setScrolled] = useState(false);
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 8);
@@ -46,7 +47,6 @@ export default function PublicLayout() {
             {SECTIONS.map(([href, label]) => <a key={href} href={href} onClick={onSectionLinkClick}>{label}</a>)}
           </nav>
           <div className="public-bar__actions">
-            <EngineStatus />
             <Link to="/overview" className="ds-button ds-button--primary ds-button--sm public-bar__cta">
               <span className="ds-button__content">Open workbench</span>
             </Link>

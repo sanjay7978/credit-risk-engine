@@ -349,6 +349,27 @@ describe('Landing page', () => {
     // Reduced motion keeps the plain workflow list instead of the pinned light rail.
     expect(document.querySelector('.rail')).toBeNull();
   });
+
+  it('keeps the floating header to the logo, section links and the workbench button', () => {
+    mockApi({});
+    renderAt('/');
+    const header = screen.getByRole('banner');
+    expect(within(header).getByRole('link', { name: 'Open workbench' })).toHaveAttribute('href', '/overview');
+    const sections = within(within(header).getByRole('navigation', { name: 'Page sections' })).getAllByRole('link');
+    expect(sections.map((link) => link.textContent)).toEqual(['Workflow', 'Capabilities', 'Limits']);
+    // No engine status on the landing page, so a failed health check never puts a red chip there.
+    expect(within(header).queryByRole('status')).toBeNull();
+  });
+
+  it('pulls the example case view apart into labelled layers', () => {
+    mockApi({});
+    renderAt('/');
+    const section = screen.getByRole('region', { name: 'Score, policy and explanation, layer by layer' });
+    expect([...section.querySelectorAll('.layered__tag')].map((tag) => tag.textContent)).toEqual(['Decision', 'Policy bands', 'Explanation']);
+    expect(within(section).getByText(/Example output for a dataset sample \(Sample B\)/)).toBeInTheDocument();
+    // Under reduced motion (the test default) the layers simply stack.
+    expect(section.querySelector('.layered__stage')).not.toHaveClass('is-3d');
+  });
 });
 
 describe('Overview', () => {
