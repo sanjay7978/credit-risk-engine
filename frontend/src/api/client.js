@@ -8,7 +8,17 @@
 
 import { parseApiError } from '../phase6Helpers';
 
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:8000';
+/**
+ * The engine's base URL from VITE_API_BASE_URL (build time), else the local engine. A bare host,
+ * as a hosting platform reports it (e.g. `credit-risk-api.onrender.com`), gets https://.
+ */
+export function resolveApiBaseUrl(value) {
+  const url = (value ?? '').trim().replace(/\/+$/, '');
+  if (!url) return 'http://localhost:8000';
+  return url.includes('://') ? url : `https://${url}`;
+}
+
+export const API_BASE_URL = resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL);
 
 export class ApiError extends Error {
   constructor(message, status, body = null, { engineOnline = false } = {}) {
