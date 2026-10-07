@@ -30,6 +30,7 @@
 - [Features](#features)
 - [Architecture](#architecture)
 - [Quickstart](#quickstart)
+- [Deploy](#deploy)
 - [API](#api)
 - [Results](#results)
 - [Testing and CI](#testing-and-ci)
@@ -236,6 +237,34 @@ cd frontend && npm ci && npm run dev
 Open <http://localhost:5173>.
 
 The trained artifacts and the champion bundle are committed, so you don't need the raw dataset to run the app. To retrain, download `application_train.csv` from the [Home Credit Default Risk competition](https://www.kaggle.com/competitions/home-credit-default-risk/data) into `data/raw/`, then run `PYTHONPATH=. python -m src.train`.
+
+---
+
+## Deploy
+
+The repo deploys to [Render](https://render.com) from one blueprint, [`render.yaml`](render.yaml). It sets up three services:
+
+| Service | What it is |
+|---|---|
+| `credit-risk-db` | PostgreSQL for the audit ledger |
+| `credit-risk-api` | The decision engine, built from the [`Dockerfile`](Dockerfile). It applies the Alembic migrations on start, then serves on Render's port. |
+| `credit-risk-web` | The React site as a static site, built with the API's address. Client-side routes rewrite to `index.html`. |
+
+To deploy:
+1. In the Render dashboard, choose **New → Blueprint** and connect this GitHub repository.
+2. Apply the blueprint. Render creates the database and both services, and wires them together:
+   - `DATABASE_URL` comes from the database.
+   - `VITE_API_BASE_URL` points the site at the API.
+   - `CORS_ORIGINS` lets only the site call the API from a browser.
+3. Open the `credit-risk-web` URL. Every push to `main` redeploys.
+
+The free plans are fine for trying it out, with two limits:
+- The API sleeps after about 15 minutes idle, so the first request then takes up to a minute.
+- A free database expires after 30 days.
+
+Change `plan` in `render.yaml` to a paid plan to keep it always on.
+
+The API image installs only the runtime packages: the notebook and test tools in `requirements.txt` are left out. It works with any host that runs a container and supplies `DATABASE_URL` and `PORT`. Plain `postgres://` / `postgresql://` URLs are switched to the psycopg 3 driver automatically.
 
 ---
 

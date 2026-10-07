@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 
-import { ApiError, getHistory } from '../src/api/client';
+import { ApiError, getHistory, resolveApiBaseUrl } from '../src/api/client';
 import { applicantSections, submittedDocuments } from '../src/lib/applicant';
 import { normalizeChampion } from '../src/lib/champion';
 import { describeAssessError } from '../src/lib/errors';
@@ -36,6 +36,16 @@ describe('scenario inputs', () => {
     expect(toDeltaChanges([{ feature: 'AMT_CREDIT', original_value: 400000, scenario_value: 300000 }])).toEqual([
       { feature: 'AMT_CREDIT', original_value: 400000, new_value: 300000, pct_change: -25 },
     ]);
+  });
+});
+
+describe('API base URL', () => {
+  it('defaults to the local engine and adds https to a bare deployed host', () => {
+    expect(resolveApiBaseUrl(undefined)).toBe('http://localhost:8000');
+    expect(resolveApiBaseUrl('')).toBe('http://localhost:8000');
+    expect(resolveApiBaseUrl('credit-risk-api.onrender.com')).toBe('https://credit-risk-api.onrender.com');
+    expect(resolveApiBaseUrl('https://api.example.com/')).toBe('https://api.example.com');
+    expect(resolveApiBaseUrl('http://localhost:8001')).toBe('http://localhost:8001');
   });
 });
 
