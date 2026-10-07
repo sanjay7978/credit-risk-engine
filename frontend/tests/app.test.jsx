@@ -134,7 +134,8 @@ describe('Case view', () => {
     renderAt(`/cases/${CASE_ID}`);
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Case 802f9a9a' })).toBeInTheDocument();
-    const hero = screen.getByRole('region', { name: 'Assessment outcome' });
+    // The heading also shows while the record loads, so wait for the outcome itself.
+    const hero = await screen.findByRole('region', { name: 'Assessment outcome' });
     expect(within(hero).getByText('Manual review')).toBeInTheDocument();
     expect(within(hero).getByText('MEDIUM')).toBeInTheDocument();
 

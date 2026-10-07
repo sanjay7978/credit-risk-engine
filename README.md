@@ -10,14 +10,23 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![XGBoost](https://img.shields.io/badge/XGBoost-3.4-EB5424)
-![Tests](https://img.shields.io/badge/tests-324%20passing-2EA043)
+![Tests](https://img.shields.io/badge/tests-341%20passing-2EA043)
+
+### [**Live demo →**](https://credit-risk-web-23vi.onrender.com)
+
+<sub>Hosted on Render's free plan: the first request after a quiet spell can take up to a minute while the engine wakes up.</sub>
 
 <br />
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/landing-dark.png" />
-  <img alt="Landing page: a floating glass navigation bar over a dark, dotted studio stage; the headline sits centered above a realistic obsidian-glass sculpture of 46,127 held-out applications, distance from the center = calibrated PD, with glowing rings at the 10% and 20% thresholds" src="docs/images/landing-light.png" width="100%" />
-</picture>
+<img alt="The landing page in motion: a floating glass bar over a dark, dotted studio stage; the headline sits centered above a realistic obsidian-glass sculpture of 46,127 held-out applications (distance from the center = calibrated PD, glowing rings at the 10% and 20% thresholds). The cursor lights up the dots, then scrolling glides the camera in and dives into the green crown before the next section emerges." src="docs/images/landing-tour.webp" width="100%" />
+
+<br />
+
+| **−67%** | **0.0037** | **8.02% vs 8.07%** | **0.681** | **341** |
+|:---:|:---:|:---:|:---:|:---:|
+| Brier score after calibration<br /><sub>0.219 → 0.072</sub> | Expected calibration error | Mean predicted PD vs observed default rate | ROC-AUC, XGBoost | Tests passing |
+
+<sub>All on the untouched test split of 46,127 applications; see [Results](#results).</sub>
 
 </div>
 
@@ -182,6 +191,25 @@ flowchart LR
 - **Serving:** `src/predict.py` loads the hash-verified bundle in `models/bundles/champion-v1.0.0/`. It falls back to the loose artifacts in `models/` only if no bundle is present.
 - **Persistence:** SQLAlchemy 2.0 with Alembic migrations. Four tables: `assessment_audit`, `model_registry`, `model_lifecycle_events`, `loan_outcomes`.
 - **Isolation:** `/assess/simulate` and `/assess/counterfactual` run the same pipeline in memory and never write audit records.
+
+### In production
+
+```mermaid
+flowchart LR
+    Dev(["Push to main"]) --> GH["GitHub<br/>sanjay7978/credit-risk-engine"]
+    GH -->|every push and PR| CI["GitHub Actions<br/>pytest · oxlint · Vitest · build"]
+    GH -->|auto-deploy, render.yaml| Render
+
+    subgraph Render["Render"]
+        direction LR
+        Web["credit-risk-web<br/>static site · CDN"] -->|HTTPS · CORS-allowed origin| Api["credit-risk-api<br/>Docker · FastAPI<br/>runs migrations on start"]
+        Api --> Db[("credit-risk-db<br/>PostgreSQL")]
+    end
+
+    User(["Browser"]) --> Web
+```
+
+Each push to `main` runs CI and also redeploys on Render: the site is rebuilt with the API's address, and the API image bakes in the hash-verified model bundle. See [Deploy](#deploy).
 
 ---
 
