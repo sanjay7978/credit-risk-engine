@@ -1,12 +1,8 @@
-import { m, useReducedMotion, useScroll, useTransform } from 'motion/react';
-import { useRef } from 'react';
-
 import SectionHeading from '../design/components/SectionHeading';
 import StatTile from '../design/components/StatTile';
 import { useSpotlight, useTilt } from '../design/hooks/usePointerEffects';
 import { formatPct } from '../lib/format';
 import Rise3D from './Rise3D';
-import { useMediaQuery } from './hooks';
 import { useSculpture } from './sculpture';
 
 function EncodingIcon({ kind }) {
@@ -42,20 +38,11 @@ const ENCODINGS = [
 
 /** How to read the sculpture, and the decision shares of the population it shows. */
 export default function ReadTheSculpture() {
-  // After the hero's dive into the sculpture this section emerges from the depth: it grows from
-  // slightly smaller and fades in as it rises. Wide screens with motion only, like the dive.
-  const ref = useRef(null);
-  const reduced = useReducedMotion();
-  const wide = useMediaQuery('(min-width: 1024px)');
-  const { scrollYProgress } = useScroll({ target: ref, offset: ['start end', 'start 35%'] });
-  const scale = useTransform(scrollYProgress, [0, 1], [0.9, 1]);
-  const opacity = useTransform(scrollYProgress, [0, 0.7, 1], [0, 0.85, 1]);
-  const y = useTransform(scrollYProgress, [0, 1], [80, 0]);
   const data = useSculpture();
   const meta = data?.meta;
   const shares = meta?.decision_shares;
   return (
-    <m.section ref={ref} id="sculpture" className="landing-section read" aria-labelledby="read-title" style={wide && !reduced ? { scale, opacity, y } : undefined}>
+    <section id="sculpture" className="landing-section read" aria-labelledby="read-title">
       <SectionHeading
         id="read-title"
         eyebrow="The sculpture"
@@ -77,6 +64,6 @@ export default function ReadTheSculpture() {
         <Rise3D index={2}><StatTile label="Reject" tone="reject" loading={!shares} value={shares && formatPct(shares.REJECT, 1)} caption="beyond the 20% ring" /></Rise3D>
       </div>
       <p className="landing-caption">Shares of the held-out set under {meta?.policy_version ?? 'the served policy'}. Thresholds are illustrative project settings.</p>
-    </m.section>
+    </section>
   );
 }

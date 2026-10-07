@@ -19,8 +19,8 @@ const clamp01 = (v) => Math.min(1, Math.max(0, v));
  * scroll track whose stage pins, and progress through it (0 to 1) drives the camera into the
  * sculpture. `onZoomChange` tells the hero when to lay out as a track. Elsewhere progress is how
  * far the stage has scrolled off screen. Progress reaches the scene by ref (no re-renders) and
- * the page as --hero-progress on the track; once the copy has faded, `data-zoomed` marks it as
- * gone.
+ * the page as --hero-progress on the track's parent (so the hero and the section after it can
+ * both follow it); once the copy has faded, `data-zoomed` on the track marks it as gone.
  */
 export default function SculptureStage({ track, onZoomChange }) {
   const ref = useRef(null);
@@ -40,6 +40,7 @@ export default function SculptureStage({ track, onZoomChange }) {
   useEffect(() => {
     const el = ref.current;
     const host = track?.current ?? el;
+    const page = host.parentElement ?? host;
     if (!el || !live) return undefined;
     let onScreen = true;
     const sync = () => setActive(onScreen && !document.hidden);
@@ -54,7 +55,7 @@ export default function SculptureStage({ track, onZoomChange }) {
         const range = zoom ? rect.height - window.innerHeight : rect.height;
         const progress = clamp01(-rect.top / Math.max(1, range));
         scroll.current = progress;
-        host.style.setProperty('--hero-progress', progress.toFixed(3));
+        page.style.setProperty('--hero-progress', progress.toFixed(3));
         host.toggleAttribute('data-zoomed', zoom && progress > 0.18);
       });
     };
@@ -70,7 +71,7 @@ export default function SculptureStage({ track, onZoomChange }) {
       cancelAnimationFrame(frame);
       window.removeEventListener('scroll', onScroll);
       document.removeEventListener('visibilitychange', sync);
-      host.style.removeProperty('--hero-progress');
+      page.style.removeProperty('--hero-progress');
       host.removeAttribute('data-zoomed');
     };
   }, [live, zoom, track]);

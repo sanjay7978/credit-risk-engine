@@ -118,9 +118,15 @@
   opacity: clamp(0, 1 - var(--hero-progress, 0) * 6, 1);
   transform: translateY(calc(var(--hero-progress, 0) * -160px));
 }
-/* The next section is pulled up under the end of the track, so it emerges while the scene fades
-   out: a cross-fade from inside the sculpture into the page. */
-.studio-hero[data-zoom='on'] + .landing-section { margin-top: -40vh; }
+/* The next section is pulled up under the end of the track and follows the hero's progress: it
+   fades in and grows out of the depth in the middle of the screen while the crystals dissolve
+   behind it, a cross-fade from inside the sculpture into the page (150px is the landing gap). */
+.studio-hero[data-zoom='on'] + .landing-section {
+  --emerge: clamp(0, (var(--hero-progress, 0) - 0.78) * 5, 1);
+  margin-top: calc(-75vh - 150px);
+  opacity: var(--emerge);
+  transform: scale(calc(0.9 + var(--emerge) * 0.1));
+}
 /* At the end of the dive the scene fades out, pushing forward as if passing through it. */
 .studio-hero[data-zoom='on'] .sculpture {
   opacity: clamp(0, (1 - var(--hero-progress, 0)) * 5.5, 1);
