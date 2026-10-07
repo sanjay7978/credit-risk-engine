@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import uuid
 from datetime import datetime, timezone
 from functools import lru_cache
@@ -58,16 +59,34 @@ app = FastAPI(
     version="1.2.0",
 )
 
-# Enable CORS for local web development
+LOCAL_ORIGINS = [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173",
+    "http://localhost:3000",
+    "http://127.0.0.1:3000",
+    "*",
+]
+
+
+def cors_origins(value: str | None) -> list[str]:
+    """Allowed browser origins: CORS_ORIGINS (comma-separated) in a deployment, else local dev.
+
+    Bare hosts (as a hosting platform reports them, e.g. `my-site.onrender.com`) get https://.
+    """
+    if not value or not value.strip():
+        return LOCAL_ORIGINS
+    origins = []
+    for item in value.split(","):
+        item = item.strip().rstrip("/")
+        if item:
+            origins.append(item if "://" in item else f"https://{item}")
+    return origins
+
+
+# Enable CORS: the deployed site only when CORS_ORIGINS is set, otherwise local development.
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:5173",
-        "http://127.0.0.1:5173",
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-        "*",
-    ],
+    allow_origins=cors_origins(os.getenv("CORS_ORIGINS")),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

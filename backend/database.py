@@ -16,7 +16,21 @@ if env_path.exists():
     load_dotenv(dotenv_path=env_path)
 
 DEFAULT_DATABASE_URL = "postgresql+psycopg://credit_risk_user:credit_risk_password@localhost:5432/credit_risk"
-DATABASE_URL = os.getenv("DATABASE_URL", DEFAULT_DATABASE_URL)
+
+
+def normalize_database_url(url: str) -> str:
+    """Use the psycopg 3 driver for plain Postgres URLs.
+
+    Hosting platforms (Render, Heroku, Railway) hand out `postgres://` or `postgresql://`
+    connection strings; SQLAlchemy would read those as psycopg2, which is not installed.
+    """
+    for prefix in ("postgres://", "postgresql://"):
+        if url.startswith(prefix):
+            return "postgresql+psycopg://" + url[len(prefix):]
+    return url
+
+
+DATABASE_URL = normalize_database_url(os.getenv("DATABASE_URL", DEFAULT_DATABASE_URL))
 
 # SQLAlchemy 2.0 Engine with pre-ping connection liveness verification
 engine = create_engine(
