@@ -19,7 +19,7 @@ const clamp01 = (v) => Math.min(1, Math.max(0, v));
  * scroll track whose stage pins, and progress through it (0 to 1) drives the camera into the
  * sculpture. `onZoomChange` tells the hero when to lay out as a track. Elsewhere progress is how
  * far the stage has scrolled off screen. Progress reaches the scene by ref (no re-renders) and
- * the page as --hero-progress on the track; past about a third, `data-zoomed` marks the copy as
+ * the page as --hero-progress on the track; once the copy has faded, `data-zoomed` marks it as
  * gone.
  */
 export default function SculptureStage({ track, onZoomChange }) {
@@ -55,7 +55,7 @@ export default function SculptureStage({ track, onZoomChange }) {
         const progress = clamp01(-rect.top / Math.max(1, range));
         scroll.current = progress;
         host.style.setProperty('--hero-progress', progress.toFixed(3));
-        host.toggleAttribute('data-zoomed', zoom && progress > 0.35);
+        host.toggleAttribute('data-zoomed', zoom && progress > 0.18);
       });
     };
     // The track grows once the hero lays out for zooming; measure again when it does.
