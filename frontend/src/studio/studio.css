@@ -171,6 +171,17 @@
 }
 
 .studio-hero__copy { display: grid; gap: var(--ds-space-4); justify-items: center; max-width: 1100px; }
+/* A soft shadow behind the copy keeps the lit dots from crowding the text; they glow at full
+   strength everywhere else. */
+.studio-hero__copy { position: relative; }
+.studio-hero__copy::before {
+  content: '';
+  position: absolute;
+  inset: -48px -96px;
+  z-index: -1;
+  background: radial-gradient(closest-side, rgba(6, 7, 9, 0.78), rgba(6, 7, 9, 0.5) 62%, transparent);
+  pointer-events: none;
+}
 .studio-chip {
   justify-self: center;
   padding: 6px 12px;
