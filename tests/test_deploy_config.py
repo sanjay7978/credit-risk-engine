@@ -19,4 +19,7 @@ def test_cors_defaults_to_local_development():
 
 def test_cors_uses_the_deployed_site():
     assert cors_origins("credit-risk-web.onrender.com") == ["https://credit-risk-web.onrender.com"]
+    # Render's blueprint `host` property is the bare service name.
+    assert cors_origins("credit-risk-web-23vi") == ["https://credit-risk-web-23vi.onrender.com"]
+    assert cors_origins("http://localhost:5173") == ["http://localhost:5173"]
     assert cors_origins("https://a.example.com/, http://localhost:5173") == ["https://a.example.com", "http://localhost:5173"]
