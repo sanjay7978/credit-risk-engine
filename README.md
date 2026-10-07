@@ -16,7 +16,7 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/landing-dark.png" />
-  <img alt="Landing page: a dark, dotted studio stage with a realistic obsidian-glass sculpture of 46,127 held-out applications, distance from the center = calibrated PD, with glowing rings at the 10% and 20% thresholds" src="docs/images/landing-light.png" width="100%" />
+  <img alt="Landing page: a floating glass navigation bar over a dark, dotted studio stage; the headline sits centered above a realistic obsidian-glass sculpture of 46,127 held-out applications, distance from the center = calibrated PD, with glowing rings at the 10% and 20% thresholds" src="docs/images/landing-light.png" width="100%" />
 </picture>
 
 </div>
