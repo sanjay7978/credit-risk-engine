@@ -48,8 +48,8 @@ export default function ReadTheSculpture() {
         eyebrow="The sculpture"
         title="Every held-out application, in glass"
         description={meta
-          ? `${meta.rows.toLocaleString('en-US')} applications the model never saw in training, scored by ${meta.bundle_id}. Each crystal is a group of them.`
-          : 'Held-out applications the model never saw in training, scored by the champion model. Each crystal is a group of them.'}
+          ? `${meta.rows.toLocaleString('en-US')} applications from the public Home Credit Default Risk dataset that the model never saw in training, scored by ${meta.bundle_id}. Each crystal is a group of them.`
+          : 'Applications from the public Home Credit Default Risk dataset that the model never saw in training, scored by the champion model. Each crystal is a group of them.'}
       />
       <ol className="read__encodings">
         {ENCODINGS.map(([kind, title, text], i) => (

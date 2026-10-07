@@ -156,8 +156,8 @@
   --ds-backdrop-dot: light-dark(rgba(16, 17, 20, 0.1), rgba(232, 235, 240, 0.09));
   --ds-backdrop-dot-lit: light-dark(rgba(16, 17, 20, 0.34), rgba(255, 255, 255, 0.55));
   /* The landing stage's stronger glow: a brighter dot core with a soft halo around it. */
-  --ds-backdrop-dot-lit-strong: light-dark(rgba(16, 17, 20, 0.5), rgba(255, 255, 255, 0.95));
-  --ds-backdrop-dot-halo: light-dark(rgba(16, 17, 20, 0.08), rgba(255, 255, 255, 0.22));
+  --ds-backdrop-dot-lit-strong: light-dark(rgba(16, 17, 20, 0.45), rgba(255, 255, 255, 0.8));
+  --ds-backdrop-dot-halo: light-dark(rgba(16, 17, 20, 0.06), rgba(255, 255, 255, 0.15));
   /* Faint light that follows the pointer. */
   --ds-backdrop-glow: light-dark(rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.06));
   /* Cursor-following highlight on cards (Spotlight). */

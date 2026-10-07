@@ -361,6 +361,14 @@ describe('Landing page', () => {
     expect(within(header).queryByRole('status')).toBeNull();
   });
 
+  it('names the dataset behind the sculpture in the section that explains it', async () => {
+    mockApi({});
+    renderAt('/');
+    const section = screen.getByRole('region', { name: 'Every held-out application, in glass' });
+    expect(await within(section).findByText(/46,127 applications from the public Home Credit Default Risk dataset/)).toBeInTheDocument();
+    expect(within(section).getByText(/Thresholds are illustrative project settings/)).toBeInTheDocument();
+  });
+
   it('pulls the example case view apart into labelled layers', () => {
     mockApi({});
     renderAt('/');
