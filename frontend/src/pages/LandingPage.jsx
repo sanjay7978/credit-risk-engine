@@ -1,3 +1,4 @@
+import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import Icon from '../design/components/Icon';
@@ -21,7 +22,6 @@ import Rise3D from '../studio/Rise3D';
 import ReadTheSculpture from '../studio/ReadTheSculpture';
 import SculptureStage from '../studio/SculptureStage';
 import { useMediaQuery } from '../studio/hooks';
-import { useSculpture } from '../studio/sculpture';
 import '../studio/studio.css';
 
 // Captured engine output for dataset Sample B (see src/lib/fixtures.js). Shown only as a
@@ -52,47 +52,32 @@ function Reveal({ as: Tag = 'section', className = '', children, ...rest }) {
   );
 }
 
-function SculptureLegend() {
-  const meta = useSculpture()?.meta;
-  return (
-    <div className="studio-legend ds-slab">
-      <ul className="studio-legend__keys" aria-hidden="true">
-        <li><span className="studio-legend__gem studio-legend__gem--approve" />Approve</li>
-        <li><span className="studio-legend__gem studio-legend__gem--review" />Manual review</li>
-        <li><span className="studio-legend__gem studio-legend__gem--reject" />Reject</li>
-      </ul>
-      <p className="studio-legend__caption">
-        {meta ? `${meta.rows.toLocaleString('en-US')} held-out applications scored by ${meta.bundle_id}.` : 'Held-out applications scored by the champion model.'}
-        {' '}Distance from the center is calibrated PD; the rings mark the 10% and 20% thresholds.
-      </p>
-      <p className="studio-legend__note">
-        Built on the public Home Credit Default Risk dataset. Decision thresholds are illustrative project settings.
-      </p>
-    </div>
-  );
-}
-
 function StudioHero() {
+  // On wide screens with the live scene the hero is a scroll track: its stage pins while the
+  // scroll zooms the camera into the sculpture and the copy lifts away.
+  const track = useRef(null);
+  const [zoom, setZoom] = useState(false);
   return (
-    <section className="studio-hero" aria-labelledby="landing-title">
-      <SculptureStage />
-      <div className="studio-hero__copy">
-        <span className="studio-chip">Credit risk decision engine</span>
-        <h1 id="landing-title" className="studio-hero__title">Every credit decision calibrated, explained and on the record.</h1>
-        <p className="studio-hero__lead">
-          The engine scores a loan application, turns the score into a calibrated probability of default, applies a
-          versioned decision policy, explains which inputs moved the model, and writes the outcome to an audit ledger.
-        </p>
-        <div className="landing-hero__actions">
-          <Link to="/overview" className="ds-button ds-button--primary ds-button--md">
-            <span className="ds-button__content">Open workbench <Icon name="arrowRight" size={16} /></span>
-          </Link>
-          <Link to="/assess" className="ds-button ds-button--secondary ds-button--md">
-            <span className="ds-button__content">Run an assessment</span>
-          </Link>
+    <section ref={track} className="studio-hero" data-zoom={zoom ? 'on' : undefined} aria-labelledby="landing-title">
+      <div className="studio-hero__stage">
+        <SculptureStage track={track} onZoomChange={setZoom} />
+        <div className="studio-hero__copy">
+          <span className="studio-chip">Credit risk decision engine</span>
+          <h1 id="landing-title" className="studio-hero__title">Every credit decision calibrated, explained and on the record.</h1>
+          <p className="studio-hero__lead">
+            The engine scores a loan application, turns the score into a calibrated probability of default, applies a
+            versioned decision policy, explains which inputs moved the model, and writes the outcome to an audit ledger.
+          </p>
+          <div className="landing-hero__actions">
+            <Link to="/overview" className="ds-button ds-button--primary ds-button--md">
+              <span className="ds-button__content">Open workbench <Icon name="arrowRight" size={16} /></span>
+            </Link>
+            <Link to="/assess" className="ds-button ds-button--secondary ds-button--md">
+              <span className="ds-button__content">Run an assessment</span>
+            </Link>
+          </div>
         </div>
       </div>
-      <SculptureLegend />
     </section>
   );
 }

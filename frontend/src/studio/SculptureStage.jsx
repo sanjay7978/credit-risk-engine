@@ -2,29 +2,44 @@ import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 
 import { usePrefersReducedMotion } from '../design/hooks/usePrefersReducedMotion';
 import SculpturePoster from './SculpturePoster';
+import { useMediaQuery } from './hooks';
 import { supportsWebGL, useSculpture } from './sculpture';
 
 const CrystalSculpture = lazy(() => import('./CrystalSculpture'));
 
 const prefersReduced = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+const clamp01 = (v) => Math.min(1, Math.max(0, v));
 
 /**
  * The hero's stage: the realistic WebGL sculpture when the browser can draw it and motion is
  * welcome, otherwise a still of the same scene. The scene renders only while the hero is on
- * screen and the tab is visible; scroll progress is passed by ref (no re-renders) and exposed
- * as --hero-progress for the CSS fade.
+ * screen and the tab is visible.
+ *
+ * On wide screens with the live scene the hero zooms: `track` (the hero section) becomes a tall
+ * scroll track whose stage pins, and progress through it (0 to 1) drives the camera into the
+ * sculpture. `onZoomChange` tells the hero when to lay out as a track. Elsewhere progress is how
+ * far the stage has scrolled off screen. Progress reaches the scene by ref (no re-renders) and
+ * the page as --hero-progress on the track; past about a third, `data-zoomed` marks the copy as
+ * gone.
  */
-export default function SculptureStage() {
+export default function SculptureStage({ track, onZoomChange }) {
   const ref = useRef(null);
   const scroll = useRef(0);
   const reduced = usePrefersReducedMotion();
   const [webgl] = useState(() => !prefersReduced() && supportsWebGL());
   const data = useSculpture();
   const [active, setActive] = useState(true);
-  const live = webgl && !reduced && data;
+  const wide = useMediaQuery('(min-width: 1024px)');
+  const live = Boolean(webgl && !reduced && data);
+  const zoom = live && wide;
+
+  useEffect(() => {
+    onZoomChange?.(zoom);
+  }, [zoom, onZoomChange]);
 
   useEffect(() => {
     const el = ref.current;
+    const host = track?.current ?? el;
     if (!el || !live) return undefined;
     let onScreen = true;
     const sync = () => setActive(onScreen && !document.hidden);
@@ -35,22 +50,30 @@ export default function SculptureStage() {
       if (frame) return;
       frame = requestAnimationFrame(() => {
         frame = 0;
-        const rect = el.getBoundingClientRect();
-        const progress = Math.min(1, Math.max(0, -rect.top / Math.max(1, rect.height)));
+        const rect = (zoom ? host : el).getBoundingClientRect();
+        const range = zoom ? rect.height - window.innerHeight : rect.height;
+        const progress = clamp01(-rect.top / Math.max(1, range));
         scroll.current = progress;
-        el.style.setProperty('--hero-progress', progress.toFixed(3));
+        host.style.setProperty('--hero-progress', progress.toFixed(3));
+        host.toggleAttribute('data-zoomed', zoom && progress > 0.35);
       });
     };
+    // The track grows once the hero lays out for zooming; measure again when it does.
+    const resize = new ResizeObserver(onScroll);
+    resize.observe(host);
     window.addEventListener('scroll', onScroll, { passive: true });
     document.addEventListener('visibilitychange', sync);
     onScroll();
     return () => {
       observer.disconnect();
+      resize.disconnect();
       cancelAnimationFrame(frame);
       window.removeEventListener('scroll', onScroll);
       document.removeEventListener('visibilitychange', sync);
+      host.style.removeProperty('--hero-progress');
+      host.removeAttribute('data-zoomed');
     };
-  }, [live]);
+  }, [live, zoom, track]);
 
   const poster = <SculpturePoster data={data} />;
   return (

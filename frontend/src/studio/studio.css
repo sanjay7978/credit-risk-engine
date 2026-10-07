@@ -97,7 +97,8 @@
 
 /* ---- Hero ---- */
 /* A centered stage: the copy sits at the top, the sculpture big and centered below it. */
-.studio-hero {
+.studio-hero { position: relative; isolation: isolate; }
+.studio-hero__stage {
   position: relative;
   isolation: isolate;
   display: grid;
@@ -108,17 +109,26 @@
   padding: 100px 0 120px;
   text-align: center;
 }
+/* Scroll zoom (wide screens, live scene): the hero becomes a tall track and its stage pins
+   while the scroll drives the camera into the sculpture. The copy lifts and fades in the first
+   third, then leaves the tab order. */
+.studio-hero[data-zoom='on'] { height: calc(max(720px, 100svh) + 100vh); }
+.studio-hero[data-zoom='on'] .studio-hero__stage { position: sticky; top: 0; }
+.studio-hero[data-zoom='on'] .studio-hero__copy {
+  opacity: clamp(0, 1 - var(--hero-progress, 0) * 3, 1);
+  transform: translateY(calc(var(--hero-progress, 0) * -90px));
+}
+.studio-hero[data-zoomed] .studio-hero__copy { visibility: hidden; }
 .sculpture {
   position: absolute;
   inset: 0 calc(50% - 50vw);
   z-index: -2;
-  opacity: calc(1 - var(--hero-progress, 0) * 0.9);
   /* The canvas is transparent, so the dotted backdrop shows around the sculpture. Crystals
-     rising behind the copy are dimmed so the text stays legible, and the front of the stage
-     fades out at the bottom. */
-  -webkit-mask-image: linear-gradient(to bottom, #000 86%, transparent), linear-gradient(to bottom, rgba(0, 0, 0, 0.45) 340px, #000 440px);
+     rising behind the copy are dimmed so the text stays legible (the dimming lifts as the
+     copy leaves during the zoom), and the front of the stage fades out at the bottom. */
+  -webkit-mask-image: linear-gradient(to bottom, #000 86%, transparent), linear-gradient(to bottom, rgba(0, 0, 0, calc(0.45 + var(--hero-progress, 0) * 3)) 340px, #000 440px);
   -webkit-mask-composite: source-in;
-  mask-image: linear-gradient(to bottom, #000 86%, transparent), linear-gradient(to bottom, rgba(0, 0, 0, 0.45) 340px, #000 440px);
+  mask-image: linear-gradient(to bottom, #000 86%, transparent), linear-gradient(to bottom, rgba(0, 0, 0, calc(0.45 + var(--hero-progress, 0) * 3)) 340px, #000 440px);
   mask-composite: intersect;
   container-type: size;
 }
@@ -220,25 +230,6 @@
 .studio-hero__lead { margin: 0; max-width: 72ch; text-wrap: balance; font-size: 1.0625rem; line-height: 1.65; color: var(--ds-text-2); animation: title-in 1s var(--ds-ease-out) 350ms both; }
 .studio-hero .landing-hero__actions { justify-content: center; animation: title-in 1s var(--ds-ease-out) 500ms both; }
 
-.studio-legend {
-  position: absolute;
-  right: 0;
-  bottom: 40px;
-  text-align: left;
-  display: grid;
-  gap: 8px;
-  max-width: 360px;
-  padding: 14px 16px;
-  animation: title-in 1s var(--ds-ease-out) 800ms both;
-}
-.studio-legend__keys { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: var(--ds-text-12); font-weight: var(--ds-weight-medium); }
-.studio-legend__keys li { display: inline-flex; align-items: center; gap: 7px; }
-.studio-legend__gem { width: 9px; height: 9px; border-radius: 2px; transform: rotate(45deg); box-shadow: 0 0 10px currentColor; }
-.studio-legend__gem--approve { background: #45e0a0; color: #45e0a0; }
-.studio-legend__gem--review { background: #ffc45c; color: #ffc45c; }
-.studio-legend__gem--reject { background: #ff6b8f; color: #ff6b8f; }
-.studio-legend__caption { margin: 0; font-size: 11px; line-height: 1.5; color: var(--ds-text-2); }
-.studio-legend__note { margin: 0; font-size: 11px; line-height: 1.5; color: var(--ds-text-3); }
 
 
 /* ---- Read the sculpture ---- */
@@ -377,13 +368,12 @@
 
 /* ---- Responsive ---- */
 @media (max-width: 1023px) {
-  .studio-hero { align-content: end; justify-items: stretch; min-height: auto; padding: 372px 0 72px; text-align: left; }
+  .studio-hero__stage { align-content: end; justify-items: stretch; min-height: auto; padding: 372px 0 72px; text-align: left; }
   .studio-hero__copy { justify-items: start; max-width: none; }
   .studio-chip { justify-self: start; }
   .studio-hero .landing-hero__actions { justify-content: flex-start; }
   .sculpture { -webkit-mask-image: linear-gradient(to bottom, #000 70%, transparent); mask-image: linear-gradient(to bottom, #000 70%, transparent); }
   .sculpture { inset: 0 calc(50% - 50vw) 35%; }
-  .studio-legend { position: relative; right: auto; bottom: auto; margin-top: var(--ds-space-6); max-width: none; }
   /* Floating ring labels would collide with the stacked copy; the legend explains the rings. */
   .sculpture__overlay { display: none; }
   .read__encodings, .read__shares { grid-template-columns: minmax(0, 1fr); }
@@ -404,7 +394,7 @@
 /* ---- Reduced motion: the end state, no movement ---- */
 @media (prefers-reduced-motion: reduce) {
   .studio-hero__title, .studio-hero__lead, .studio-hero .landing-hero__actions,
-  .studio-legend, .sculpture--live { animation: none; }
+  .sculpture--live { animation: none; }
   .landing-closing::before { animation: none; }
   .sculpture { opacity: 1; }
 }
