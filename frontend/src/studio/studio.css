@@ -114,23 +114,27 @@
    and fades away first, then leaves the tab order. */
 .studio-hero[data-zoom='on'] { height: calc(max(720px, 100svh) + 200vh); }
 .studio-hero[data-zoom='on'] .studio-hero__stage { position: sticky; top: 0; }
+/* The stages (--hero-copy, --hero-fade, --hero-emerge, each 0 to 1) are eased in JS from a
+   progress that glides with the scroll (SculptureStage), so these follow smoothly. */
 .studio-hero[data-zoom='on'] .studio-hero__copy {
-  opacity: clamp(0, 1 - var(--hero-progress, 0) * 6, 1);
-  transform: translateY(calc(var(--hero-progress, 0) * -160px));
+  opacity: calc(1 - var(--hero-copy, 0));
+  transform: translateY(calc(var(--hero-copy, 0) * -160px));
+  will-change: opacity, transform;
 }
 /* The next section is pulled up under the end of the track and follows the hero's progress: it
    fades in and grows out of the depth in the middle of the screen while the crystals dissolve
    behind it, a cross-fade from inside the sculpture into the page (150px is the landing gap). */
 .studio-hero[data-zoom='on'] + .landing-section {
-  --emerge: clamp(0, (var(--hero-progress, 0) - 0.78) * 5, 1);
   margin-top: calc(-75vh - 150px);
-  opacity: var(--emerge);
-  transform: scale(calc(0.9 + var(--emerge) * 0.1));
+  opacity: var(--hero-emerge, 0);
+  transform: scale(calc(0.9 + var(--hero-emerge, 0) * 0.1));
+  will-change: opacity, transform;
 }
 /* At the end of the dive the scene fades out, pushing forward as if passing through it. */
 .studio-hero[data-zoom='on'] .sculpture {
-  opacity: clamp(0, (1 - var(--hero-progress, 0)) * 5.5, 1);
-  transform: scale(calc(1 + max(0, var(--hero-progress, 0) - 0.8) * 0.8));
+  opacity: calc(1 - var(--hero-fade, 0));
+  transform: scale(calc(1 + var(--hero-fade, 0) * 0.16));
+  will-change: opacity, transform;
 }
 .studio-hero[data-zoomed] .studio-hero__copy { visibility: hidden; }
 .sculpture {
@@ -140,9 +144,9 @@
   /* The canvas is transparent, so the dotted backdrop shows around the sculpture. Crystals
      rising behind the copy are dimmed so the text stays legible (the dimming lifts as the
      copy leaves during the zoom), and the front of the stage fades out at the bottom. */
-  -webkit-mask-image: linear-gradient(to bottom, #000 86%, transparent), linear-gradient(to bottom, rgba(0, 0, 0, calc(0.45 + var(--hero-progress, 0) * 6)) 340px, #000 440px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 86%, transparent), linear-gradient(to bottom, rgba(0, 0, 0, calc(0.45 + var(--hero-copy, 0) * 0.55)) 340px, #000 440px);
   -webkit-mask-composite: source-in;
-  mask-image: linear-gradient(to bottom, #000 86%, transparent), linear-gradient(to bottom, rgba(0, 0, 0, calc(0.45 + var(--hero-progress, 0) * 6)) 340px, #000 440px);
+  mask-image: linear-gradient(to bottom, #000 86%, transparent), linear-gradient(to bottom, rgba(0, 0, 0, calc(0.45 + var(--hero-copy, 0) * 0.55)) 340px, #000 440px);
   mask-composite: intersect;
   container-type: size;
 }

@@ -48,8 +48,24 @@ function showOnlyInRefraction(renderer, scene, camera, geometry, material) {
   material.depthWrite = refraction;
 }
 const easeOutCubic = (t) => 1 - (1 - t) ** 3;
-const easeInOutCubic = (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2);
-const mix = (a, b, t) => a + (b - a) * t;
+const easeInOutSine = (t) => (1 - Math.cos(Math.PI * t)) / 2;
+
+/**
+ * Smooth path through three keyframes: `a` at u = 0, `b` at u = k and `c` at u = 1. Cubic Hermite
+ * segments share the tangent at `b` (set by its neighbours), so the camera keeps moving through
+ * the close-up instead of stopping there between two separate eases. Where `b` is a turning
+ * point (the aim dips, then rises) the tangent there is flat, so the path never overshoots.
+ */
+function hermite(p0, p1, m0, m1, s) {
+  const s2 = s * s;
+  const s3 = s2 * s;
+  return (2 * s3 - 3 * s2 + 1) * p0 + (s3 - 2 * s2 + s) * m0 + (3 * s2 - 2 * s3) * p1 + (s3 - s2) * m1;
+}
+function through(a, b, c, k, u) {
+  const slope = (b - a) * (c - b) > 0 ? c - a : 0;
+  if (u <= k) return hermite(a, b, b - a, slope * k, u / k);
+  return hermite(b, c, slope * (1 - k), c - b, (u - k) / (1 - k));
+}
 
 function Crystals({ cells, meta, band, onHover }) {
   const mesh = useRef(null);
@@ -333,26 +349,28 @@ function Rig({ scroll, children }) {
     // Slow auto-orbit, plus any spin and momentum from dragging.
     const d = stepDrag(delta);
     const progress = scroll.current;
-    // Eased progress through each stage of the scroll story (0 when the frame has none).
-    const zoom = frame.zoom ? easeInOutCubic(clamp01(progress / frame.zoom.until)) : 0;
-    const dive = frame.dive ? easeInOutCubic(clamp01((progress - frame.zoom.until) / (frame.dive.until - frame.zoom.until))) : 0;
+    // One eased parameter for the whole zoom and dive (0 when the frame has none); the close-up
+    // keyframe sits where the zoom used to end.
+    const u = frame.zoom ? easeInOutSine(clamp01(progress / frame.dive.until)) : 0;
+    const k = frame.zoom ? easeInOutSine(frame.zoom.until / frame.dive.until) : 0;
     g.userData.orbit = (g.userData.orbit ?? 0) + delta * 0.05;
     const ease = Math.min(1, delta * (d.active ? 10 : 3));
     // Hovering leans the sculpture toward the pointer; dragging takes over while held.
     const lean = d.active ? 0 : pointer.x * 0.45;
     const pitch = d.active ? 0 : -pointer.y * 0.12;
-    const turn = frame.turn ? frame.turn * clamp01(progress / frame.dive.until) : 0;
+    const turn = frame.turn ? frame.turn * u : 0;
     g.rotation.y += (g.userData.orbit + d.spin + lean + turn - g.rotation.y) * ease;
     g.rotation.x += (d.tilt + pitch - g.rotation.x) * ease;
-    // Scroll moves the camera: the stage zooms in, the other framings dolly in and down. The
-    // per-frame easing smooths the scroll into a glide.
+    // Scroll moves the camera: the stage zooms and dives along one smooth path, the other
+    // framings dolly in and down. Progress already glides with the scroll (SculptureStage); the
+    // per-frame easing here only softens what is left.
     const wide = Math.max(frame.distance, frame.fit / (size.width / size.height));
-    const along = (key, start) => mix(mix(start, frame.zoom[key], zoom), frame.dive[key], dive);
+    const along = (key, start) => through(start, frame.zoom[key], frame.dive[key], k, u);
     const distance = frame.zoom ? along('distance', wide) : wide - progress * 4;
     const height = frame.zoom ? along('height', frame.height) : frame.height - progress * 3.6;
     const target = frame.zoom ? along('aim', frame.aim) : frame.aim;
     const targetZ = frame.zoom ? along('aimZ', 0) : 0;
-    const follow = Math.min(1, delta * 2.5);
+    const follow = Math.min(1, delta * 4);
     camera.position.z += (distance - camera.position.z) * follow;
     camera.position.y += (height - camera.position.y) * follow;
     const aim = g.userData.aim ?? target;
