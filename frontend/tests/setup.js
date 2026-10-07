@@ -16,6 +16,22 @@ if (typeof HTMLDialogElement !== 'undefined' && !HTMLDialogElement.prototype.sho
   };
 }
 
+// jsdom has no matchMedia. Report reduced motion (and no fine pointer), so pages render their
+// static end state: count-ups show final values and nothing waits on animation. Tests that
+// exercise motion stub matchMedia themselves.
+if (typeof window !== 'undefined' && !window.matchMedia) {
+  window.matchMedia = (query) => ({
+    matches: query.includes('prefers-reduced-motion: reduce'),
+    media: query,
+    onchange: null,
+    addEventListener() {},
+    removeEventListener() {},
+    addListener() {},
+    removeListener() {},
+    dispatchEvent: () => false,
+  });
+}
+
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();

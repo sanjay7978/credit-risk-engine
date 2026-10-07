@@ -1,9 +1,11 @@
+import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 import Icon from '../design/components/Icon';
 import SectionHeading from '../design/components/SectionHeading';
 import StatTile from '../design/components/StatTile';
-import { useSpotlight, useTilt } from '../design/hooks/usePointerEffects';
+import { usePrefersReducedMotion } from '../design/hooks/usePrefersReducedMotion';
+import { useSpotlight } from '../design/hooks/usePointerEffects';
 import { useReveal } from '../design/hooks/useReveal';
 import DecisionHero from '../design/viz/DecisionHero';
 import DriverChart from '../design/viz/DriverChart';
@@ -13,6 +15,14 @@ import { ENGINE_FIXTURES } from '../lib/fixtures';
 import { formatPct, shortHash } from '../lib/format';
 import { GOVERNANCE } from '../lib/governance';
 import { DEFAULT_PRESETS } from '../presets';
+import LayeredCase from '../studio/LayeredCase';
+import LightRail from '../studio/LightRail';
+import LitPanel from '../studio/LitPanel';
+import Rise3D from '../studio/Rise3D';
+import ReadTheSculpture from '../studio/ReadTheSculpture';
+import SculptureStage from '../studio/SculptureStage';
+import { useMediaQuery } from '../studio/hooks';
+import '../studio/studio.css';
 
 // Captured engine output for dataset Sample B (see src/lib/fixtures.js). Shown only as a
 // labelled example, never as live data.
@@ -42,48 +52,66 @@ function Reveal({ as: Tag = 'section', className = '', children, ...rest }) {
   );
 }
 
-function Hero() {
-  const tilt = useTilt({ max: 3 });
+function StudioHero() {
+  // On wide screens with the live scene the hero is a scroll track: its stage pins while the
+  // scroll zooms the camera into the sculpture and the copy lifts away.
+  const track = useRef(null);
+  const [zoom, setZoom] = useState(false);
   return (
-    <section className="landing-hero" aria-labelledby="landing-title">
-      <div className="landing-hero__copy">
-        <div className="ds-eyebrow">Credit risk decision engine</div>
-        <h1 id="landing-title" className="landing-hero__title">
-          Every credit decision calibrated, explained and on the record.
-        </h1>
-        <p className="landing-hero__lead">
-          The engine scores a loan application, turns the score into a calibrated probability of default, applies a
-          versioned decision policy, explains which inputs moved the model, and writes the outcome to an audit ledger.
-        </p>
-        <div className="landing-hero__actions">
-          <Link to="/overview" className="ds-button ds-button--primary ds-button--md">
-            <span className="ds-button__content">Open workbench <Icon name="arrowRight" size={16} /></span>
-          </Link>
-          <Link to="/assess" className="ds-button ds-button--secondary ds-button--md">
-            <span className="ds-button__content">Run an assessment</span>
-          </Link>
-        </div>
-        <p className="landing-hero__note">
-          Built on the public Home Credit Default Risk dataset. Decision thresholds are illustrative project settings.
-        </p>
-      </div>
-
-      <figure className="landing-preview">
-        <div className="landing-preview__frame ds-tilt" {...tilt}>
-          <DecisionHero
-            decision={EXAMPLE.decision}
-            riskCategory={EXAMPLE.risk_category}
-            pd={EXAMPLE.pd}
-            thresholds={EXAMPLE.policy.thresholds}
-            policyVersion={EXAMPLE.policy.policy_version}
-          />
-          <div className="landing-preview__band">
-            <PdBandBar pd={EXAMPLE.pd} thresholds={EXAMPLE.policy.thresholds} policyVersion={EXAMPLE.policy.policy_version} />
+    <section ref={track} className="studio-hero" data-zoom={zoom ? 'on' : undefined} aria-labelledby="landing-title">
+      <div className="studio-hero__stage">
+        <SculptureStage track={track} onZoomChange={setZoom} />
+        <div className="studio-hero__copy">
+          <span className="studio-chip">Credit risk decision engine</span>
+          <h1 id="landing-title" className="studio-hero__title">Every credit decision calibrated, explained and on the record.</h1>
+          <p className="studio-hero__lead">
+            The engine scores a loan application, turns the score into a calibrated probability of default, applies a
+            versioned decision policy, explains which inputs moved the model, and writes the outcome to an audit ledger.
+          </p>
+          <div className="landing-hero__actions">
+            <Link to="/overview" className="ds-button ds-button--primary ds-button--md">
+              <span className="ds-button__content">Open workbench <Icon name="arrowRight" size={16} /></span>
+            </Link>
+            <Link to="/assess" className="ds-button ds-button--secondary ds-button--md">
+              <span className="ds-button__content">Run an assessment</span>
+            </Link>
           </div>
         </div>
-        <figcaption className="landing-caption">Example output for a dataset sample (Sample B), captured from the engine.</figcaption>
-      </figure>
+      </div>
     </section>
+  );
+}
+
+function OneApplication() {
+  return (
+    <LayeredCase
+      caption="Example output for a dataset sample (Sample B), captured from the engine."
+      layers={[
+        {
+          key: 'decision',
+          label: 'Decision',
+          content: (
+            <DecisionHero
+              decision={EXAMPLE.decision}
+              riskCategory={EXAMPLE.risk_category}
+              pd={EXAMPLE.pd}
+              thresholds={EXAMPLE.policy.thresholds}
+              policyVersion={EXAMPLE.policy.policy_version}
+            />
+          ),
+        },
+        {
+          key: 'policy',
+          label: 'Policy bands',
+          content: <div className="layered__card ds-slab"><PdBandBar pd={EXAMPLE.pd} thresholds={EXAMPLE.policy.thresholds} policyVersion={EXAMPLE.policy.policy_version} /></div>,
+        },
+        {
+          key: 'drivers',
+          label: 'Explanation',
+          content: <div className="layered__card ds-slab"><DriverChart codes={EXAMPLE.reason_codes} applicant={EXAMPLE_APPLICANT} /></div>,
+        },
+      ]}
+    />
   );
 }
 
@@ -106,6 +134,9 @@ function WorkflowStep({ index, title, icon, text, to, where, last }) {
 }
 
 function Workflow() {
+  const reduced = usePrefersReducedMotion();
+  const wide = useMediaQuery('(min-width: 1024px)');
+  if (wide && !reduced) return <LightRail steps={WORKFLOW} />;
   return (
     <Reveal id="workflow" className="landing-section" aria-labelledby="workflow-title">
       <SectionHeading
@@ -133,7 +164,9 @@ function Capability({ eyebrow, title, children, illustration, caption, flip = fa
         <div className="capability__text">{children}</div>
       </div>
       <figure className="capability__figure">
-        <div className="capability__panel ds-spotlight" {...spot}>{illustration}</div>
+        <LitPanel flip={flip}>
+          <div className="capability__panel ds-spotlight" {...spot}>{illustration}</div>
+        </LitPanel>
         <figcaption className="landing-caption">{caption}</figcaption>
       </figure>
     </Reveal>
@@ -237,11 +270,11 @@ function Limits() {
         description="The same statements appear on the Model & system page."
       />
       <dl className="limits">
-        {GOVERNANCE.map(([label, text]) => (
-          <div key={label} className="limits__item">
+        {GOVERNANCE.map(([label, text], i) => (
+          <Rise3D key={label} index={i} tilt={40} className="limits__item">
             <dt>{label}</dt>
             <dd>{text}</dd>
-          </div>
+          </Rise3D>
         ))}
       </dl>
     </Reveal>
@@ -250,7 +283,7 @@ function Limits() {
 
 function Closing() {
   return (
-    <Reveal className="landing-closing">
+    <Rise3D as="section" tilt={18} className="landing-closing ds-slab">
       <h2 className="landing-closing__title">Start with an application.</h2>
       <p className="landing-closing__text">Load a dataset sample, adjust any field, and follow the case from score to audit record.</p>
       <div className="landing-hero__actions">
@@ -261,14 +294,16 @@ function Closing() {
           <span className="ds-button__content">Browse recorded cases</span>
         </Link>
       </div>
-    </Reveal>
+    </Rise3D>
   );
 }
 
 export default function LandingPage() {
   return (
-    <div className="landing">
-      <Hero />
+    <div className="landing studio-stage">
+      <StudioHero />
+      <ReadTheSculpture />
+      <OneApplication />
       <Workflow />
       <Capabilities />
       <Limits />

@@ -146,3 +146,32 @@ describe('ledger visual helpers', async () => {
     expect(meterPosition(0.3, 0.3)).toEqual({ fraction: 1, overflow: false });
   });
 });
+
+describe('crystal sculpture data', async () => {
+  const { bandForRing, crystalFor, describeCell, radiusForPd, sculptureSummary, LAYOUT } = await import('../src/studio/sculpture');
+  const meta = {
+    ring_width: 0.02, rings: 20, sectors: 24, max_count: 500, rows: 1000, bundle_id: 'champion-v1.0.0',
+    thresholds: { approve_threshold: 0.1, review_threshold: 0.2 },
+    decision_shares: { APPROVE: 0.7388, MANUAL_REVIEW: 0.2171, REJECT: 0.0442 },
+  };
+
+  it('assigns rings to policy bands exactly like the decision policy', () => {
+    expect([0, 4, 5, 9, 10, 19].map((ring) => bandForRing(ring, meta))).toEqual(['APPROVE', 'APPROVE', 'MANUAL_REVIEW', 'MANUAL_REVIEW', 'REJECT', 'REJECT']);
+  });
+
+  it('places the threshold rings in the gaps between crystal rings', () => {
+    const r10 = radiusForPd(0.1, meta);
+    const lastApprove = crystalFor([4, 0, 10], meta);
+    const firstReview = crystalFor([5, 0, 10], meta);
+    const half = (LAYOUT.ringStep * LAYOUT.radialFill) / 2;
+    expect(Math.hypot(lastApprove.x, lastApprove.z) + half).toBeLessThan(r10);
+    expect(Math.hypot(firstReview.x, firstReview.z) - half).toBeGreaterThan(r10);
+  });
+
+  it('grows crystals with their count and describes them in plain language', () => {
+    expect(crystalFor([2, 3, 400], meta).height).toBeGreaterThan(crystalFor([2, 3, 40], meta).height);
+    expect(describeCell([2, 3, 400], meta).text).toBe('400 applications · PD 4%–6% · credit-to-income percentile 13–17');
+    expect(describeCell([19, 0, 3], meta).pdRange).toBe('38% or more');
+    expect(sculptureSummary(meta)).toMatch(/4\.4% beyond the 20% ring \(reject\)/);
+  });
+});

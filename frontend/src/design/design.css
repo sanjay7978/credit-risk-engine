@@ -1049,14 +1049,6 @@
   will-change: transform;
 }
 
-/* Dot-grid backdrop for app and landing surfaces. */
-.ds-backdrop {
-  background-color: var(--ds-page);
-  background-image: radial-gradient(var(--ds-backdrop-dot) 1px, transparent 1.2px);
-  background-size: 22px 22px;
-  background-attachment: fixed;
-}
-
 .ds-display { font-family: var(--ds-font-display); font-weight: var(--ds-weight-medium); letter-spacing: -0.02em; }
 
 @media (prefers-reduced-motion: reduce) {
@@ -1173,17 +1165,32 @@
 }
 
 /* ============================================================ Ambient backdrop */
+/* Studio stage: the page sits under a soft spotlight cone, with a faint floor glow, a fine
+   dot grid, a vignette and film grain. Around the pointer the dots brighten toward white and
+   a very faint light follows (fine pointers only). */
 .ambient {
   --mx: 50vw;
-  --my: 30vh;
+  --my: 24vh;
   --ambient-radius: 260px;
   position: fixed;
   inset: 0;
   z-index: -1;
   pointer-events: none;
   overflow: hidden;
+  background: var(--ds-page);
 }
-.ambient--subtle { --ambient-radius: 200px; }
+.ambient__spot {
+  position: absolute;
+  inset: -30% -20% auto;
+  height: 110vh;
+  background: radial-gradient(42% 58% at 50% 8%, var(--ds-stage-spot), transparent 72%);
+}
+.ambient__floor {
+  position: absolute;
+  inset: auto -20% -30%;
+  height: 70vh;
+  background: radial-gradient(55% 45% at 50% 100%, var(--ds-stage-floor), transparent 72%);
+}
 .ambient__dots,
 .ambient__lit {
   position: absolute;
@@ -1200,17 +1207,38 @@
   opacity: 0;
   transition: opacity 400ms var(--ds-ease-out);
 }
-.ambient__glow {
+.ambient__vignette { position: absolute; inset: 0; background: radial-gradient(130% 95% at 50% 35%, transparent 58%, var(--ds-stage-vignette)); }
+.ambient__grain {
   position: absolute;
   inset: 0;
-  background: radial-gradient(640px circle at var(--mx) var(--my), var(--ds-backdrop-glow), transparent 62%);
-  opacity: 0;
-  transition: opacity 500ms var(--ds-ease-out);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0 0.5 0 0 0 0.9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  background-size: 180px 180px;
+  mix-blend-mode: soft-light;
+  opacity: 0.32;
 }
-.ambient[data-active='true'] .ambient__lit,
-.ambient[data-active='true'] .ambient__glow { opacity: 1; }
+.ambient__torch {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(560px circle at var(--mx) var(--my), var(--ds-backdrop-glow), transparent 66%);
+  opacity: 0;
+  transition: opacity 600ms var(--ds-ease-out);
+}
+.ambient[data-active='true'] .ambient__torch,
+.ambient[data-active='true'] .ambient__lit { opacity: 1; }
+/* The landing page glows more: a wider circle of brighter dots, each with a small halo. */
+.ambient--full { --ambient-radius: 340px; }
+.ambient--full .ambient__lit {
+  background-image: radial-gradient(var(--ds-backdrop-dot-lit-strong) 1.3px, var(--ds-backdrop-dot-halo) 2.4px, transparent 3.4px);
+  -webkit-mask-image: radial-gradient(circle var(--ambient-radius) at var(--mx) var(--my), #000 0%, rgba(0, 0, 0, 0.55) 45%, transparent 75%);
+  mask-image: radial-gradient(circle var(--ambient-radius) at var(--mx) var(--my), #000 0%, rgba(0, 0, 0, 0.55) 45%, transparent 75%);
+}
+.ambient--full .ambient__torch { background: radial-gradient(640px circle at var(--mx) var(--my), var(--ds-backdrop-glow), transparent 66%); }
+.ambient--full[data-active='true'] .ambient__torch { opacity: 0.6; }
+.ambient--subtle { --ambient-radius: 200px; }
 .ambient--subtle[data-active='true'] .ambient__lit { opacity: 0.55; }
-.ambient--subtle[data-active='true'] .ambient__glow { opacity: 0.7; }
+.ambient--subtle[data-active='true'] .ambient__torch { opacity: 0.7; }
+.ambient--subtle .ambient__spot { opacity: 0.7; }
+.ambient--subtle .ambient__grain { opacity: 0.22; }
 
 /* ============================================================ Monitoring visuals */
 .ds-psi { position: relative; display: block; width: 100%; min-width: 96px; height: 8px; border-radius: 4px; background: var(--ds-surface-3); overflow: hidden; }
@@ -1242,3 +1270,93 @@
 .ds-mix__bar { grid-area: bar; display: flex; height: 14px; border-radius: 4px; overflow: hidden; background: var(--ds-surface-3); }
 .ds-mix__seg { display: block; min-width: 2px; }
 .ds-mix__values { grid-area: values; font-size: var(--ds-text-12); color: var(--ds-text-3); }
+
+/* ============================================================ Studio surfaces
+   "Obsidian" slabs lit from above: an opaque fill (data stays crisp), a metallic hairline
+   edge brighter at the top, an inner top light and deep soft shadows. Declared last so it
+   restyles the components above. */
+.ds-slab,
+.ds-card,
+.ds-hero,
+.ds-stat-tile,
+.ds-table-card,
+.ds-dialog__panel,
+.ds-toast {
+  --slab: var(--ds-surface-1);
+  --edge: linear-gradient(175deg, var(--ds-edge-top), var(--ds-edge-mid) 32%, var(--ds-edge-bottom));
+  border: 1px solid transparent;
+  background: linear-gradient(var(--slab), var(--slab)) padding-box, var(--edge) border-box;
+  box-shadow: inset 0 1px 0 var(--ds-highlight), var(--ds-shadow-2);
+}
+.ds-dialog__panel,
+.ds-toast { box-shadow: inset 0 1px 0 var(--ds-highlight), var(--ds-shadow-4); }
+.ds-dialog__panel { border-radius: var(--ds-radius-xl); }
+.ds-dialog::backdrop { background: rgba(4, 5, 7, 0.55); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+.ds-table-card .ds-table thead th { background: var(--ds-surface-2); }
+
+/* Specular sweep: a band of light crosses interactive slabs on hover. */
+.ds-card--interactive,
+.ds-sheen {
+  background:
+    linear-gradient(105deg, transparent 38%, var(--ds-sheen) 50%, transparent 62%) padding-box no-repeat,
+    linear-gradient(var(--slab), var(--slab)) padding-box,
+    var(--edge) border-box;
+  background-size: 260% 100%, auto, auto;
+  background-position: 165% 0, 0 0, 0 0;
+  transition: background-position 900ms var(--ds-ease-out), transform var(--ds-duration-base) var(--ds-ease-out), box-shadow var(--ds-duration-base) var(--ds-ease-out);
+}
+.ds-card--interactive:hover,
+.ds-sheen:hover { background-position: -65% 0, 0 0, 0 0; }
+.ds-card--interactive:hover { transform: translateY(-2px); box-shadow: inset 0 1px 0 var(--ds-highlight), var(--ds-shadow-3); }
+
+/* Brushed-metal primary button (platinum on the dark stage, graphite on porcelain) with a
+   shine that sweeps across on hover; slab-style secondary buttons. */
+.ds-button--primary {
+  background:
+    linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.5) 50%, transparent 65%) no-repeat,
+    linear-gradient(180deg, var(--ds-metal-hi), var(--ds-metal-lo));
+  background-size: 260% 100%, auto;
+  background-position: 170% 0, 0 0;
+  color: var(--ds-accent-ink);
+  border-color: transparent;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), inset 0 -1px 0 rgba(0, 0, 0, 0.2), 0 1px 2px var(--ds-shadow-color), 0 10px 24px -12px var(--ds-shadow-ambient);
+  transition: background-position 800ms var(--ds-ease-out), box-shadow var(--ds-duration-fast) var(--ds-ease-out), transform var(--ds-duration-fast) var(--ds-ease-out);
+}
+.ds-button--primary:hover:not(:disabled) {
+  background:
+    linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.5) 50%, transparent 65%) no-repeat,
+    linear-gradient(180deg, var(--ds-metal-hi), var(--ds-metal-lo));
+  background-size: 260% 100%, auto;
+  background-position: -70% 0, 0 0;
+}
+.ds-button--secondary {
+  --slab: var(--ds-surface-1);
+  border-color: transparent;
+  background: linear-gradient(var(--slab), var(--slab)) padding-box, linear-gradient(175deg, var(--ds-edge-top), var(--ds-edge-mid) 40%, var(--ds-edge-bottom)) border-box;
+  box-shadow: inset 0 1px 0 var(--ds-highlight), var(--ds-shadow-1);
+}
+.ds-button--secondary:hover:not(:disabled) { --slab: var(--ds-surface-3); border-color: transparent; background: linear-gradient(var(--slab), var(--slab)) padding-box, linear-gradient(175deg, var(--ds-edge-top), var(--ds-edge-mid) 40%, var(--ds-edge-bottom)) border-box; }
+
+/* Gem-like decision pills: a lit top facet and a faint glow in the decision's own color. */
+.ds-decision {
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 65%);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 28%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.2), 0 0 18px -8px currentColor;
+}
+
+/* Stat tiles: the decision tone is a thin glowing light strip along the top. */
+.ds-stat-tile { padding: var(--ds-space-4); }
+.ds-stat-tile::before { inset: 0 0 auto 0; width: auto; height: 2px; box-shadow: 0 0 14px 1px var(--tile-tone, transparent); }
+
+/* Segmented controls: a recessed track with a lit, raised thumb. */
+.ds-segmented { box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.25), inset 0 0 0 1px var(--ds-border); }
+.ds-segmented__option.is-checked { box-shadow: inset 0 1px 0 var(--ds-highlight), 0 0 0 1px var(--ds-border), var(--ds-shadow-1); }
+
+/* Display type: Geist set tight and heavy for titles and headline figures. */
+.ds-scenario__pd,
+.ds-hero__pd-value,
+.ds-stat-tile__value,
+.ds-display { font-weight: var(--ds-weight-display); letter-spacing: var(--ds-tracking-display); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-card--interactive, .ds-sheen, .ds-button--primary { transition: none; }
+}

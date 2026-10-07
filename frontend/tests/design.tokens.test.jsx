@@ -43,6 +43,8 @@ const PAIRS = [
   ['text-2', 'control-track', TEXT_AA],
   ['accent-ink', 'accent', TEXT_AA],
   ['accent-ink', 'accent-hover', TEXT_AA],
+  ['accent-ink', 'metal-hi', TEXT_AA],
+  ['accent-ink', 'metal-lo', TEXT_AA],
   ['accent-text', 'surface-1', TEXT_AA],
   ['accent-text', 'accent-tint', TEXT_AA],
   ['focus-ring', 'surface-1', NON_TEXT],
