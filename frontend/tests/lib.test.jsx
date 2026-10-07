@@ -40,10 +40,12 @@ describe('scenario inputs', () => {
 });
 
 describe('API base URL', () => {
-  it('defaults to the local engine and adds https to a bare deployed host', () => {
+  it('defaults to the local engine and turns a bare deployed host into its public URL', () => {
     expect(resolveApiBaseUrl(undefined)).toBe('http://localhost:8000');
     expect(resolveApiBaseUrl('')).toBe('http://localhost:8000');
     expect(resolveApiBaseUrl('credit-risk-api.onrender.com')).toBe('https://credit-risk-api.onrender.com');
+    // Render's blueprint `host` property is the bare service name.
+    expect(resolveApiBaseUrl('credit-risk-api-u9u7')).toBe('https://credit-risk-api-u9u7.onrender.com');
     expect(resolveApiBaseUrl('https://api.example.com/')).toBe('https://api.example.com');
     expect(resolveApiBaseUrl('http://localhost:8001')).toBe('http://localhost:8001');
   });

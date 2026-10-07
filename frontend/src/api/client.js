@@ -9,13 +9,15 @@
 import { parseApiError } from '../phase6Helpers';
 
 /**
- * The engine's base URL from VITE_API_BASE_URL (build time), else the local engine. A bare host,
- * as a hosting platform reports it (e.g. `credit-risk-api.onrender.com`), gets https://.
+ * The engine's base URL from VITE_API_BASE_URL (build time), else the local engine. A bare host
+ * gets https://, and a bare Render service name (no dot, as render.yaml's `host` property supplies
+ * it, e.g. `credit-risk-api-u9u7`) becomes its public `<name>.onrender.com`.
  */
 export function resolveApiBaseUrl(value) {
   const url = (value ?? '').trim().replace(/\/+$/, '');
   if (!url) return 'http://localhost:8000';
-  return url.includes('://') ? url : `https://${url}`;
+  if (url.includes('://')) return url;
+  return `https://${url.includes('.') ? url : `${url}.onrender.com`}`;
 }
 
 export const API_BASE_URL = resolveApiBaseUrl(import.meta.env.VITE_API_BASE_URL);

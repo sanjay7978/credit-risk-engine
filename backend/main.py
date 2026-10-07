@@ -71,7 +71,8 @@ LOCAL_ORIGINS = [
 def cors_origins(value: str | None) -> list[str]:
     """Allowed browser origins: CORS_ORIGINS (comma-separated) in a deployment, else local dev.
 
-    Bare hosts (as a hosting platform reports them, e.g. `my-site.onrender.com`) get https://.
+    Bare hosts get https://. A bare Render service name (no dot, as render.yaml's `host`
+    property supplies it, e.g. `credit-risk-web-23vi`) is its public `<name>.onrender.com`.
     """
     if not value or not value.strip():
         return LOCAL_ORIGINS
@@ -79,7 +80,9 @@ def cors_origins(value: str | None) -> list[str]:
     for item in value.split(","):
         item = item.strip().rstrip("/")
         if item:
-            origins.append(item if "://" in item else f"https://{item}")
+            if "://" not in item:
+                item = f"https://{item if '.' in item else item + '.onrender.com'}"
+            origins.append(item)
     return origins
 
 
