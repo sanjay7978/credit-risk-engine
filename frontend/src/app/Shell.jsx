@@ -1,6 +1,5 @@
 import { Link, NavLink, Outlet } from 'react-router-dom';
 
-import { API_BASE_URL } from '../api/client';
 import AmbientBackdrop from '../design/components/AmbientBackdrop';
 import Icon from '../design/components/Icon';
 import SegmentedControl from '../design/components/SegmentedControl';
@@ -8,14 +7,6 @@ import { useThemePreference } from '../design/hooks/useThemePreference';
 import EngineStatus from './EngineStatus';
 import Mark from './Mark';
 import { THEME_OPTIONS } from './theme';
-
-const API_HOST = (() => {
-  try {
-    return new URL(API_BASE_URL).host;
-  } catch {
-    return API_BASE_URL;
-  }
-})();
 
 const NAV_GROUPS = [
   {
@@ -45,10 +36,7 @@ export default function Shell() {
       <aside className="app-sidebar">
         <Link to="/" className="app-brand" aria-label="Credit Risk Workbench, product overview">
           <Mark />
-          <span className="app-brand__text">
-            <span className="app-brand__name">Credit Risk Workbench</span>
-            <span className="app-brand__env">{API_HOST}</span>
-          </span>
+          <span className="app-brand__name">Credit Risk Workbench</span>
         </Link>
         <nav className="app-nav" aria-label="Primary">
           {NAV_GROUPS.map((group) => (
