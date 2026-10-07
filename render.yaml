@@ -27,7 +27,8 @@ services:
         fromDatabase:
           name: credit-risk-db
           property: connectionString
-      # Only the deployed site may call the API from a browser.
+      # Only the deployed site may call the API from a browser. `host` is the bare service name
+      # (e.g. credit-risk-web-23vi); the API turns it into https://<name>.onrender.com.
       - key: CORS_ORIGINS
         fromService:
           type: web
@@ -43,7 +44,8 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
-      # Read at build time; the client adds https:// to the bare host.
+      # Read at build time. `host` is the bare service name (e.g. credit-risk-api-u9u7); the
+      # client turns it into https://<name>.onrender.com.
       - key: VITE_API_BASE_URL
         fromService:
           type: web
