@@ -1,0 +1,11 @@
+# Only what the API image needs: see the COPY lines in the Dockerfile.
+*
+!requirements.txt
+!alembic.ini
+!alembic/
+!backend/
+!src/
+!models/
+**/__pycache__
+**/*.pyc
+**/.pytest_cache
