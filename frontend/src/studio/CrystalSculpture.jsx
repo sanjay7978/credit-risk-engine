@@ -298,11 +298,23 @@ function useDragSpin() {
  * sculpture's width stays in view.
  *
  * The stage framing also zooms: as the pinned hero scrolls, the camera glides from the wide
- * view to `zoom`, over the outer rings toward the green center, while the sculpture turns by
- * `zoom.turn` radians. The other framings dolly in a little as the hero scrolls away.
+ * view to `zoom` (a close-up of the green crown) over the first half, then `dive`s on into the
+ * crown's green glow, while the sculpture turns by `turn` radians.
+ * The page then fades the scene out. The other framings dolly in a little as the hero scrolls
+ * away.
  */
 const FRAMES = {
-  stage: { distance: 23, height: 10.5, aim: 3.5, fit: 24, zoom: { distance: 9, height: 5.5, aim: 1, turn: 0.6 } },
+  stage: {
+    distance: 23,
+    height: 10.5,
+    aim: 3.5,
+    fit: 24,
+    zoom: { distance: 9, height: 5.5, aim: 1, aimZ: 0, until: 0.5 },
+    // Ends just above the crown (crystals reach 3.3), so it never clips glass, looking across it
+    // at the far glowing wall (`aimZ` behind the center keeps the chrome core out of frame).
+    dive: { distance: 3, height: 4.6, aim: 1.8, aimZ: -2.5, until: 0.85 },
+    turn: 0.9,
+  },
   stacked: { distance: 24, height: 12, aim: -1.5, fit: 24 },
   portrait: { distance: 38, height: 14, aim: -2.4, fit: 0 },
 };
@@ -321,27 +333,33 @@ function Rig({ scroll, children }) {
     // Slow auto-orbit, plus any spin and momentum from dragging.
     const d = stepDrag(delta);
     const progress = scroll.current;
-    const zoom = frame.zoom && easeInOutCubic(progress);
+    // Eased progress through each stage of the scroll story (0 when the frame has none).
+    const zoom = frame.zoom ? easeInOutCubic(clamp01(progress / frame.zoom.until)) : 0;
+    const dive = frame.dive ? easeInOutCubic(clamp01((progress - frame.zoom.until) / (frame.dive.until - frame.zoom.until))) : 0;
     g.userData.orbit = (g.userData.orbit ?? 0) + delta * 0.05;
     const ease = Math.min(1, delta * (d.active ? 10 : 3));
     // Hovering leans the sculpture toward the pointer; dragging takes over while held.
     const lean = d.active ? 0 : pointer.x * 0.45;
     const pitch = d.active ? 0 : -pointer.y * 0.12;
-    const turn = zoom ? zoom * frame.zoom.turn : 0;
+    const turn = frame.turn ? frame.turn * clamp01(progress / frame.dive.until) : 0;
     g.rotation.y += (g.userData.orbit + d.spin + lean + turn - g.rotation.y) * ease;
     g.rotation.x += (d.tilt + pitch - g.rotation.x) * ease;
     // Scroll moves the camera: the stage zooms in, the other framings dolly in and down. The
     // per-frame easing smooths the scroll into a glide.
     const wide = Math.max(frame.distance, frame.fit / (size.width / size.height));
-    const distance = frame.zoom ? mix(wide, frame.zoom.distance, zoom) : wide - progress * 4;
-    const height = frame.zoom ? mix(frame.height, frame.zoom.height, zoom) : frame.height - progress * 3.6;
-    const target = frame.zoom ? mix(frame.aim, frame.zoom.aim, zoom) : frame.aim;
+    const along = (key, start) => mix(mix(start, frame.zoom[key], zoom), frame.dive[key], dive);
+    const distance = frame.zoom ? along('distance', wide) : wide - progress * 4;
+    const height = frame.zoom ? along('height', frame.height) : frame.height - progress * 3.6;
+    const target = frame.zoom ? along('aim', frame.aim) : frame.aim;
+    const targetZ = frame.zoom ? along('aimZ', 0) : 0;
     const follow = Math.min(1, delta * 2.5);
     camera.position.z += (distance - camera.position.z) * follow;
     camera.position.y += (height - camera.position.y) * follow;
     const aim = g.userData.aim ?? target;
+    const aimZ = g.userData.aimZ ?? targetZ;
     g.userData.aim = aim + (target - aim) * follow;
-    camera.lookAt(0, g.userData.aim, 0);
+    g.userData.aimZ = aimZ + (targetZ - aimZ) * follow;
+    camera.lookAt(0, g.userData.aim, g.userData.aimZ);
     // Fog starts at the sculpture and fades its far side, wherever the camera is (phones sit
     // further back than desktops).
     const reach = camera.position.length();

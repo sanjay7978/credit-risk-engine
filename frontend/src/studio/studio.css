@@ -110,13 +110,21 @@
   text-align: center;
 }
 /* Scroll zoom (wide screens, live scene): the hero becomes a tall track and its stage pins
-   while the scroll drives the camera into the sculpture. The copy lifts and fades in the first
-   third, then leaves the tab order. */
-.studio-hero[data-zoom='on'] { height: calc(max(720px, 100svh) + 100vh); }
+   while the scroll drives the camera into the sculpture and down onto its core. The copy lifts
+   and fades away first, then leaves the tab order. */
+.studio-hero[data-zoom='on'] { height: calc(max(720px, 100svh) + 200vh); }
 .studio-hero[data-zoom='on'] .studio-hero__stage { position: sticky; top: 0; }
 .studio-hero[data-zoom='on'] .studio-hero__copy {
-  opacity: clamp(0, 1 - var(--hero-progress, 0) * 3, 1);
-  transform: translateY(calc(var(--hero-progress, 0) * -90px));
+  opacity: clamp(0, 1 - var(--hero-progress, 0) * 6, 1);
+  transform: translateY(calc(var(--hero-progress, 0) * -160px));
+}
+/* The next section is pulled up under the end of the track, so it emerges while the scene fades
+   out: a cross-fade from inside the sculpture into the page. */
+.studio-hero[data-zoom='on'] + .landing-section { margin-top: -40vh; }
+/* At the end of the dive the scene fades out, pushing forward as if passing through it. */
+.studio-hero[data-zoom='on'] .sculpture {
+  opacity: clamp(0, (1 - var(--hero-progress, 0)) * 5.5, 1);
+  transform: scale(calc(1 + max(0, var(--hero-progress, 0) - 0.8) * 0.8));
 }
 .studio-hero[data-zoomed] .studio-hero__copy { visibility: hidden; }
 .sculpture {
@@ -126,13 +134,14 @@
   /* The canvas is transparent, so the dotted backdrop shows around the sculpture. Crystals
      rising behind the copy are dimmed so the text stays legible (the dimming lifts as the
      copy leaves during the zoom), and the front of the stage fades out at the bottom. */
-  -webkit-mask-image: linear-gradient(to bottom, #000 86%, transparent), linear-gradient(to bottom, rgba(0, 0, 0, calc(0.45 + var(--hero-progress, 0) * 3)) 340px, #000 440px);
+  -webkit-mask-image: linear-gradient(to bottom, #000 86%, transparent), linear-gradient(to bottom, rgba(0, 0, 0, calc(0.45 + var(--hero-progress, 0) * 6)) 340px, #000 440px);
   -webkit-mask-composite: source-in;
-  mask-image: linear-gradient(to bottom, #000 86%, transparent), linear-gradient(to bottom, rgba(0, 0, 0, calc(0.45 + var(--hero-progress, 0) * 3)) 340px, #000 440px);
+  mask-image: linear-gradient(to bottom, #000 86%, transparent), linear-gradient(to bottom, rgba(0, 0, 0, calc(0.45 + var(--hero-progress, 0) * 6)) 340px, #000 440px);
   mask-composite: intersect;
   container-type: size;
 }
-.sculpture--live { animation: sculpture-in 1.6s var(--ds-ease-out) both; }
+/* Fill backwards only, so the scroll fade can take over once the intro has played. */
+.sculpture--live { animation: sculpture-in 1.6s var(--ds-ease-out) backwards; }
 @keyframes sculpture-in { from { opacity: 0; } to { opacity: 1; } }
 .sculpture__canvas { position: absolute !important; inset: 0; }
 /* Drag to spin; vertical swipes on touch still scroll the page. */
