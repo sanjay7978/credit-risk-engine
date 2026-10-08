@@ -10,7 +10,7 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![XGBoost](https://img.shields.io/badge/XGBoost-3.4-EB5424)
-![Tests](https://img.shields.io/badge/tests-341%20passing-2EA043)
+![Tests](https://img.shields.io/badge/tests-359%20passing-2EA043)
 
 ### [**Live demo →**](https://credit-risk-web-23vi.onrender.com)
 
@@ -22,7 +22,7 @@
 
 <br />
 
-| **−67%** | **0.0037** | **8.02% vs 8.07%** | **0.681** | **341** |
+| **−67%** | **0.0037** | **8.02% vs 8.07%** | **0.681** | **359** |
 |:---:|:---:|:---:|:---:|:---:|
 | Brier score after calibration<br /><sub>0.219 → 0.072</sub> | Expected calibration error | Mean predicted PD vs observed default rate | ROC-AUC, XGBoost | Tests passing |
 
@@ -154,6 +154,20 @@ The workbench also includes a **scenario lab** for what-if simulation and counte
 - A versioned `DecisionPolicy` (`illustrative_policy_v1`): approve below 10% PD, manual review from 10% to below 20%, reject at 20% and above.
 - What-if simulation and a deterministic counterfactual search over actionable loan terms only. Demographic fields are never changed.
 - **Manual-review workflow**: underwriters record a final decision, reason and note beside the immutable model assessment. Overrides of automatic decisions are classified as low-side or high-side, and the override rate is tracked.
+
+**Pricing and counteroffers**
+- **Counteroffers** turn a declined or referred application into terms the policy would approve.
+  - Only the loan amount (down to 40% of the request) and the term change. Income, employment and every other input stay as submitted.
+  - Each offer is priced, kept only within the range of loans the model has seen, and carries the data check.
+  - An underwriter can issue one offer per case into the audit ledger. The server re-prices it before recording, and the original assessment is unchanged.
+- **Risk-based pricing**: a break-even and a suggested rate per application.
+  - Each rate is scored at the monthly payment it implies, so the PD behind a quote matches its price.
+  - Loan economics: expected profit = (1 − PD) × interest − PD × LGD × amount − carrying cost.
+  - The assumptions are a versioned, illustrative `PricingPolicy` (`illustrative_pricing_v1`).
+- **Pricing & profit page**: change the loan economics and backtest every approval cutoff on the 46,127 held-out applications, valued by their observed outcomes.
+  - The most profitable cutoff is marked; with the default assumptions it is 12.25% against the 10% policy cutoff.
+  - A rate ladder shows the rate each PD level needs.
+  - Figures are illustrative estimates, and amounts carry no currency.
 
 **Governance and safety**
 - Every `/assess` call is written to PostgreSQL with the input snapshot, PD, decision, reason codes, and bundle hash. If the write fails, the API returns **503** and no decision is issued.
@@ -308,8 +322,12 @@ The API image installs only the runtime packages: the notebook and test tools in
 | `POST` | `/assess/batch` | Score up to 100 applications in one transaction | ✅ |
 | `POST` | `/assess/simulate` | What-if: score modified inputs against the original | — |
 | `POST` | `/assess/counterfactual` | Search minimal actionable changes to reach a target decision | — |
+| `POST` | `/assess/price` | Break-even and suggested rate at the requested (or given) amount and term | — |
+| `POST` | `/assess/counteroffers` | Priced terms the policy would approve, changing only amount and term | — |
+| `GET` | `/pricing/policy` | The served (illustrative) pricing assumptions | — |
+| `POST` | `/history/{id}/counteroffer` | Issue a counteroffer on a declined or referred case (re-priced server-side; one per case; 409 if already issued) | counteroffer |
 | `GET` | `/history` | Paginated ledger, filterable by `decision`, `risk_category` and `review_status` (`pending` / `reviewed`); `sort=oldest` for the queue | — |
-| `GET` | `/history/{id}` | Full audit snapshot for one assessment, including its OOD check, principal reasons and review | — |
+| `GET` | `/history/{id}` | Full audit snapshot for one assessment, including its OOD check, principal reasons, review and counteroffer | — |
 | `POST` | `/history/{id}/review` | Record the underwriter's decision (one per case; 409 if already reviewed) | review |
 | `GET` | `/reviews/summary` | Queue size, resolutions, overrides and override rate | — |
 | `GET` | `/reviews` | Most recent reviewer decisions | — |
@@ -479,6 +497,7 @@ PYTHONPATH=. python -m scripts.analyze_errors
 PYTHONPATH=. python -m scripts.run_monitoring_demo
 PYTHONPATH=. python scripts/build_monitoring_reference.py   # rebuild the live-monitoring reference after a champion change
 PYTHONPATH=. python scripts/build_landing_sculpture.py       # rebuild the landing page's crystal-sculpture data
+PYTHONPATH=. python scripts/build_pricing_backtest.py        # rebuild the Pricing & profit page's cutoff backtest
 PYTHONPATH=. python scripts/run_robustness_evaluation.py
 PYTHONPATH=. python scripts/run_phase8_fairness.py
 

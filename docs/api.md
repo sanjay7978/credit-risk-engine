@@ -192,6 +192,45 @@ curl -X POST http://localhost:8000/assess \
 }
 ```
 
+### 2.4 Pricing and counteroffers
+
+Illustrative risk-based pricing on top of the calibrated PD (`src/pricing.py`, `src/counteroffer.py`). The model is unchanged. Each interest rate is scored at the monthly payment it implies (`AMT_ANNUITY` is treated as the monthly payment), so the PD behind every quote matches its price.
+
+| Endpoint | Purpose |
+|---|---|
+| `GET /pricing/policy` | The served assumptions (`illustrative_pricing_v1`): LGD 60%, cost of funds 9%, operating cost 3%, target margin 4% (annual, on average balance), rate cap 36%, terms 12–60 months, a minimum of 40% of the request, and a maximum amount ÷ payment of 37.8 (the 99th percentile of held-out loans). |
+| `POST /assess/price` | `{applicant, amount?, months?, assumptions?}` returns the break-even quote (lowest rate with expected profit ≥ 0) and the suggested quote (lowest rate whose return reaches the target margin), each with its PD, decision, payment and expected profit. The term defaults to the one the requested payment implies at an 18% reference rate. Not recorded. |
+| `POST /assess/counteroffers` | `{applicant, assumptions?}` returns `already_approved` (with the requested pricing), `offers_found` or `no_feasible_offer`. See below. Not recorded. |
+| `POST /history/{id}/counteroffer` | `{amount, months, issued_by, note?}`. See below. |
+
+**Counteroffer search**
+- The search changes only the loan amount and the term; every other input stays as submitted.
+- Each offer is priced at its suggested rate and kept only if all of these hold:
+  - the decision is APPROVE
+  - the rate is within the cap
+  - the term is within the range of loans the model has seen
+  - expected profit is positive
+- Up to three offers are returned, closest to the requested amount first. Each carries the advisory data check.
+
+**Issuing a counteroffer**
+- The server re-prices the terms with the served assumptions, then records one immutable offer per case.
+- 404: no such case. 409: an offer has already been issued.
+- 422 in any of these cases:
+  - the case was approved
+  - the amount exceeds the request
+  - the term is not offered
+  - the terms don't qualify
+- 503: database error.
+- The assessment itself is never modified.
+
+Loan economics (per loan of amount A over n months at annual rate r):
+- payment = A·m / (1 − (1 + m)^−n), with m = r/12
+- interest = n·payment − A
+- carrying cost = (funding + operating) · A·(n + 1)/24
+- expected profit = (1 − PD)·interest − PD·LGD·A − carrying cost
+
+These are illustrative assumptions, not an approved pricing policy. The dataset's `TARGET` marks payment difficulties, not necessarily a final loss.
+
 ---
 
 ## 3. Error Handling & Status Codes

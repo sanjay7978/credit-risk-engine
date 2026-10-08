@@ -23,6 +23,7 @@ const NAV_GROUPS = [
     items: [
       { to: '/model', label: 'Model & system', icon: 'layers' },
       { to: '/monitoring', label: 'Monitoring', icon: 'gauge' },
+      { to: '/pricing', label: 'Pricing & profit', icon: 'bars' },
     ],
   },
 ];

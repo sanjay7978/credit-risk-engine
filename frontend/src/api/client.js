@@ -116,6 +116,31 @@ export function createReview(assessmentId, review, options = {}) {
   });
 }
 
+/** Served (illustrative) pricing assumptions. */
+export function getPricingPolicy(options = {}) {
+  return request('/pricing/policy', { ...options, fallbackMessage: 'Failed to load the pricing assumptions' });
+}
+
+/** Break-even and suggested rate at the requested (or given) terms. Not recorded. */
+export function price(payload, options = {}) {
+  return request('/assess/price', { method: 'POST', payload, ...options });
+}
+
+/** Priced counteroffers that change only the loan amount and term. Not recorded. */
+export function findCounteroffers(payload, options = {}) {
+  return request('/assess/counteroffers', { method: 'POST', payload, ...options });
+}
+
+/** Issue one counteroffer on a case; the server re-prices it before recording. */
+export function issueCounteroffer(assessmentId, offer, options = {}) {
+  return request(`/history/${encodeURIComponent(assessmentId)}/counteroffer`, {
+    method: 'POST',
+    payload: offer,
+    ...options,
+    fallbackMessage: 'Failed to issue the counteroffer',
+  });
+}
+
 export function getReviewSummary(options = {}) {
   return request('/reviews/summary', { ...options, fallbackMessage: 'Failed to load the review summary' });
 }

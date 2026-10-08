@@ -10,6 +10,7 @@ import LedgerPage from '../pages/LedgerPage';
 import ModelPage from '../pages/ModelPage';
 import MonitoringPage from '../pages/MonitoringPage';
 import OverviewPage from '../pages/OverviewPage';
+import PricingPage from '../pages/PricingPage';
 import ReviewQueuePage from '../pages/ReviewQueuePage';
 import PublicLayout from './PublicLayout';
 import Shell from './Shell';
@@ -25,6 +26,7 @@ const TITLES = [
   [/^\/review/, 'Review queue'],
   [/^\/model/, 'Model & system'],
   [/^\/monitoring/, 'Monitoring'],
+  [/^\/pricing/, 'Pricing & profit'],
 ];
 
 /** Per-route document title, and focus moved to main content on navigation. */
@@ -65,6 +67,7 @@ export default function App() {
               <Route path="review" element={<ReviewQueuePage />} />
               <Route path="model" element={<ModelPage />} />
               <Route path="monitoring" element={<MonitoringPage />} />
+              <Route path="pricing" element={<PricingPage />} />
               <Route path="*" element={<NotFound />} />
             </Route>
           </Routes>
