@@ -17,7 +17,7 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, selectinload
 
 from backend.database import check_database_health, get_db
-from backend.models import AssessmentAudit, LoanOutcome, ModelLifecycleEvent, ModelRegistry, ReviewDecision
+from backend.models import AssessmentAudit, CounterOffer, LoanOutcome, ModelLifecycleEvent, ModelRegistry, ReviewDecision
 from backend.reviews import classify_review_outcome, review_summary
 from backend.schemas import (
     ApplicantRequest,
@@ -29,7 +29,14 @@ from backend.schemas import (
     BatchAssessmentResponse,
     CounterfactualRequest,
     CounterfactualResponse,
+    CounterofferIssueRequest,
+    CounterofferRecord,
+    CounterofferSearchRequest,
+    CounterofferSearchResponse,
     LoanOutcomeCreateRequest,
+    PriceRequest,
+    PriceResponse,
+    PricingPolicyResponse,
     PromoteCandidateRequest,
     RecentReviewItem,
     ReviewCreateRequest,
@@ -48,6 +55,8 @@ from src.mlops.registry import (
     resolve_active_champion_bundle,
 )
 from src.counterfactual import find_counterfactual, simulate_scenario
+from src.counteroffer import find_counteroffers
+from src.pricing import DEFAULT_PRICING_POLICY, PricingPolicy, price_applicant
 from src.mlops.outcomes import compute_realized_drift
 from src.monitoring import traffic_drift_report
 from src.predict import assess_applicant
@@ -551,6 +560,140 @@ def counterfactual(request: CounterfactualRequest) -> dict[str, Any]:
 def _monitoring_reference() -> dict[str, Any]:
     """Reference profile built by scripts/build_monitoring_reference.py."""
     return json.loads(MONITORING_REFERENCE_PATH.read_text())
+
+
+def _pricing_policy(assumptions: Any) -> PricingPolicy:
+    """The served pricing assumptions, with any per-request overrides applied."""
+    overrides = assumptions.model_dump(exclude_none=True) if assumptions is not None else None
+    return DEFAULT_PRICING_POLICY.with_overrides(overrides)
+
+
+@app.get("/pricing/policy", response_model=PricingPolicyResponse, summary="The served (illustrative) pricing assumptions")
+def pricing_policy() -> dict[str, Any]:
+    return DEFAULT_PRICING_POLICY.to_dict()
+
+
+@app.post(
+    "/assess/price",
+    response_model=PriceResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Break-even and suggested interest rate for an application (not recorded)",
+)
+def price(request: PriceRequest) -> dict[str, Any]:
+    """Price the application at its requested terms, or at the given amount and term.
+
+    Each rate is scored at the monthly payment it implies, through the unchanged pipeline.
+    Illustrative pricing assumptions; nothing is written to the audit ledger.
+    """
+    try:
+        policy = _pricing_policy(request.assumptions)
+        return price_applicant(request.applicant.to_applicant_dict(), amount=request.amount, months=request.months, policy=policy)
+    except (DataValidationError, ValueError) as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Pricing validation failed: {exc}") from exc
+
+
+@app.post(
+    "/assess/counteroffers",
+    response_model=CounterofferSearchResponse,
+    status_code=status.HTTP_200_OK,
+    summary="Priced counteroffers that change only the loan amount and term (not recorded)",
+)
+def counteroffers(request: CounterofferSearchRequest) -> dict[str, Any]:
+    """Search smaller amounts and other terms for offers the policy would approve.
+
+    Only the loan terms change; income, employment and every other input stay as submitted.
+    Model-based and illustrative; nothing is written to the audit ledger.
+    """
+    try:
+        policy = _pricing_policy(request.assumptions)
+        return find_counteroffers(request.applicant.to_applicant_dict(), policy=policy)
+    except (DataValidationError, ValueError) as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Counteroffer validation failed: {exc}") from exc
+
+
+@app.post(
+    "/history/{assessment_id}/counteroffer",
+    response_model=CounterofferRecord,
+    status_code=status.HTTP_201_CREATED,
+    summary="Issue a counteroffer on a declined or referred case",
+)
+def issue_counteroffer(
+    assessment_id: str,
+    request: CounterofferIssueRequest,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Record one immutable counteroffer beside the model assessment.
+
+    The server re-prices the chosen amount and term with the served assumptions and records
+    them only if they qualify: an APPROVE decision at the suggested rate, within the rate cap
+    and the range of terms the model has seen, with positive expected profit, and no more
+    than the requested amount. The assessment itself is never modified; a second offer on
+    the same case returns 409.
+    """
+    try:
+        record = db.scalar(select(AssessmentAudit).where(AssessmentAudit.assessment_id == assessment_id))
+        if not record:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Assessment audit record '{assessment_id}' not found.")
+        if record.decision == "APPROVE":
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="This case was approved as requested; no counteroffer is needed.")
+        if record.counteroffer is not None:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A counteroffer is already recorded for this case.")
+        policy = DEFAULT_PRICING_POLICY
+        requested_amount = float(record.applicant_data.get("AMT_CREDIT") or 0)
+        if request.amount > requested_amount + 0.01:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="A counteroffer cannot exceed the requested amount.")
+        if request.months not in policy.tenures:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"The term must be one of {list(policy.tenures)} months.")
+        priced = price_applicant(record.applicant_data, amount=request.amount, months=request.months, policy=policy)
+        quote = priced["suggested"]
+        qualifies = (
+            quote is not None
+            and priced["suggested_within_max_apr"]
+            and quote["decision"] == "APPROVE"
+            and quote["within_training_range"]
+            and quote["expected_profit"] > 0
+        )
+        if not qualifies:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="These terms do not qualify: at the suggested rate they are not an approve within the rate cap and the model's range, with positive expected profit.",
+            )
+        offer = CounterOffer(
+            offer_id=str(uuid.uuid4()),
+            assessment_id=assessment_id,
+            created_at=datetime.now(timezone.utc),
+            issued_by=request.issued_by,
+            note=request.note,
+            model_decision=record.decision,
+            requested_amount=requested_amount,
+            offered_amount=quote["amount"],
+            months=quote["months"],
+            apr=quote["apr"],
+            monthly_payment=quote["payment"],
+            offered_pd=quote["pd"],
+            offered_decision=quote["decision"],
+            expected_profit=quote["expected_profit"],
+            policy_version=record.policy_version,
+            pricing_version=policy.pricing_version,
+            pricing_assumptions=policy.to_dict(),
+        )
+        db.add(offer)
+        db.commit()
+        db.refresh(offer)
+        return offer.to_dict()
+    except HTTPException:
+        raise
+    except (DataValidationError, ValueError) as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Counteroffer validation failed: {exc}") from exc
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A counteroffer is already recorded for this case.") from exc
+    except SQLAlchemyError as exc:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=f"Database error while recording the counteroffer. Nothing was recorded: {exc}",
+        ) from exc
 
 
 @app.get("/monitoring/summary", status_code=status.HTTP_200_OK, summary="Drift of recent recorded assessments against the reference population")

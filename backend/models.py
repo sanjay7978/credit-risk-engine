@@ -71,6 +71,14 @@ class AssessmentAudit(Base):
         cascade="all, delete-orphan",
     )
 
+    # Counteroffer issued on a declined or referred case, also stored separately
+    counteroffer = relationship(
+        "CounterOffer",
+        back_populates="assessment",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
+
     @property
     def bundle_model_version(self) -> str | None:
         """Extract semantic model version from bundle identifier if present (e.g. champion-v1.0.0 -> v1.0.0)."""
@@ -100,6 +108,7 @@ class AssessmentAudit(Base):
             "ood_assessment": self.ood_assessment,
             "principal_reasons": self.principal_reasons,
             "review": self.review.to_dict() if self.review else None,
+            "counteroffer": self.counteroffer.to_dict() if self.counteroffer else None,
         }
 
 
@@ -293,4 +302,67 @@ class ReviewDecision(Base):
             "outcome_type": self.outcome_type,
             "reason_category": self.reason_category,
             "note": self.note,
+        }
+
+
+class CounterOffer(Base):
+    """Immutable counteroffer issued on a declined or referred assessment (one per case).
+
+    The terms, the PD and decision the model gives at them, and the pricing assumptions are
+    all recomputed by the server when the offer is issued, so the record is reproducible.
+    """
+
+    __tablename__ = "counteroffers"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    offer_id = Column(String(36), unique=True, nullable=False, index=True, default=lambda: str(uuid.uuid4()))
+    assessment_id = Column(
+        String(36),
+        ForeignKey("assessment_audit.assessment_id", ondelete="CASCADE"),
+        unique=True,
+        nullable=False,
+        index=True,
+    )
+    created_at = Column(
+        DateTime(timezone=True),
+        nullable=False,
+        index=True,
+        default=lambda: datetime.now(timezone.utc),
+    )
+    issued_by = Column(String(100), nullable=False)
+    note = Column(String(1000), nullable=False, default="")
+    model_decision = Column(String(30), nullable=False)
+    requested_amount = Column(Float, nullable=False)
+    offered_amount = Column(Float, nullable=False)
+    months = Column(Integer, nullable=False)
+    apr = Column(Float, nullable=False)
+    monthly_payment = Column(Float, nullable=False)
+    offered_pd = Column(Float, nullable=False)
+    offered_decision = Column(String(20), nullable=False)
+    expected_profit = Column(Float, nullable=False)
+    policy_version = Column(String(50), nullable=False)
+    pricing_version = Column(String(60), nullable=False)
+    pricing_assumptions = Column(JsonType, nullable=False)
+
+    assessment = relationship("AssessmentAudit", back_populates="counteroffer")
+
+    def to_dict(self) -> dict:
+        return {
+            "offer_id": self.offer_id,
+            "assessment_id": self.assessment_id,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "issued_by": self.issued_by,
+            "note": self.note,
+            "model_decision": self.model_decision,
+            "requested_amount": self.requested_amount,
+            "offered_amount": self.offered_amount,
+            "months": self.months,
+            "apr": self.apr,
+            "monthly_payment": self.monthly_payment,
+            "offered_pd": self.offered_pd,
+            "offered_decision": self.offered_decision,
+            "expected_profit": self.expected_profit,
+            "policy_version": self.policy_version,
+            "pricing_version": self.pricing_version,
+            "pricing_assumptions": self.pricing_assumptions,
         }
