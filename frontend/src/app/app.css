@@ -765,11 +765,35 @@ a:hover { text-decoration-color: currentColor; }
 .case-area--review { order: 3; }
 .case-area--ood { order: 4; }
 .case-area--policy { order: 5; }
-.case-area--drivers { order: 6; }
-.case-area--reasons { order: 7; }
-.case-area--lab { order: 8; }
-.case-area--prov { order: 9; }
-.case-area, .case-record, #scenario-lab, #reasons, #review { scroll-margin-top: 88px; }
+.case-area--offer { order: 6; }
+.case-area--drivers { order: 7; }
+.case-area--reasons { order: 8; }
+.case-area--lab { order: 9; }
+.case-area--prov { order: 10; }
+.case-area, .case-record, #scenario-lab, #reasons, #review, #counteroffer { scroll-margin-top: 88px; }
+
+/* Counteroffers and risk-based price */
+.offer-list { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--ds-space-3); }
+.offer {
+  display: grid;
+  gap: var(--ds-space-3);
+  align-content: start;
+  padding: var(--ds-space-4);
+  border-radius: var(--ds-radius-md);
+  border: 1px solid var(--ds-border);
+  background: var(--ds-surface-2);
+}
+.offer__head { display: flex; align-items: center; justify-content: space-between; gap: var(--ds-space-2); }
+.offer__share { font-size: var(--ds-text-12); font-weight: var(--ds-weight-semibold); color: var(--ds-text-2); }
+.offer__terms { margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ds-space-2) var(--ds-space-4); }
+.offer__terms dt { font-size: var(--ds-text-12); color: var(--ds-text-3); }
+.offer__terms dd { margin: 0; font-size: var(--ds-text-14); font-weight: var(--ds-weight-semibold); }
+.offer__outcome { margin: 0; font-size: var(--ds-text-13); color: var(--ds-text-2); }
+.offer-card__lead { margin: var(--ds-space-3) 0 0; color: var(--ds-text-2); font-size: var(--ds-text-14); line-height: 1.55; }
+.offer-card .card-note { margin-top: var(--ds-space-3); }
+.offer-card--done .offer__terms { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.offer-issue { display: grid; gap: var(--ds-space-4); }
+@media (max-width: 640px) { .offer-card--done .offer__terms { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .case-area--hero .ds-hero { height: 100%; }
 .hero-link { text-decoration: none; }
 
@@ -1098,3 +1122,28 @@ a:hover { text-decoration-color: currentColor; }
 
 /* The PD marker travels with a small spring. */
 .ds-pdbar__marker { transition: left calc(var(--ds-duration-data) * 1.4) var(--ds-ease-spring); }
+
+/* ============================================================ Pricing & profit */
+.pricing__grid { display: grid; gap: var(--ds-space-6); grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1100px) {
+  .pricing__grid { grid-template-columns: 340px minmax(0, 1fr); align-items: start; }
+  .pricing__grid > :nth-child(3) { grid-column: 1 / -1; }
+}
+.pricing__sliders { display: grid; gap: var(--ds-space-5, 20px); }
+.pricing__term { display: grid; gap: var(--ds-space-2); }
+.pricing__stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--ds-space-3); margin-top: var(--ds-space-4); }
+.profit-chart { display: block; width: 100%; height: auto; margin-bottom: var(--ds-space-4); }
+.profit-chart__line { fill: none; stroke: var(--ds-text-1); stroke-width: 2; }
+.profit-chart__zero { stroke: var(--ds-border-strong); stroke-dasharray: 3 3; }
+.profit-chart__tick text, .profit-chart__axis { fill: var(--ds-text-3); font-size: 11px; font-family: var(--ds-font-mono); }
+.profit-chart__figure { margin: 0 0 var(--ds-space-4); }
+.profit-chart__figure .profit-chart { margin-bottom: var(--ds-space-2); }
+.profit-chart__marker { stroke-width: 1.5; }
+.profit-chart__marker.is-policy { stroke: var(--ds-review); stroke-dasharray: 4 3; }
+.profit-chart__marker.is-best { stroke: var(--ds-approve); }
+.profit-chart__marker.is-selected { stroke: var(--ds-text-2); }
+.profit-chart__legend { margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: var(--ds-space-2) var(--ds-space-4); font-size: var(--ds-text-12); color: var(--ds-text-2); }
+.profit-chart__legend li { display: inline-flex; align-items: center; gap: 6px; }
+.profit-chart__legend li::before { content: ''; width: 14px; height: 0; border-top: 2px solid var(--ds-text-2); }
+.profit-chart__legend li.is-policy::before { border-top: 2px dashed var(--ds-review); }
+.profit-chart__legend li.is-best::before { border-top-color: var(--ds-approve); }

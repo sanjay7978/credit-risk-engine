@@ -21,6 +21,7 @@ import PrincipalReasons from './case/PrincipalReasons';
 import ReviewPanel from './case/ReviewPanel';
 import { ApplicantRecord, RecordDetails } from './case/RecordPanels';
 import CaseBar from './case/CaseBar';
+import CounterofferPanel from './case/CounterofferPanel';
 import ScenarioLab from './case/ScenarioLab';
 
 function useCaseRecord(id) {
@@ -87,6 +88,8 @@ export default function CasePage() {
   const [detail, setDetail] = useState('plain');
   const [recordedReview, setRecordedReview] = useState(null);
   const review = recordedReview?.assessment_id === id ? recordedReview : data?.review ?? null;
+  const [issuedOffer, setIssuedOffer] = useState(null);
+  const counteroffer = issuedOffer?.assessment_id === id ? issuedOffer : data?.counteroffer ?? null;
   const declined = review ? review.final_decision === 'REJECT' : data?.decision !== 'APPROVE';
 
   const justAssessed = location.state?.result?.assessment_id === id;
@@ -179,6 +182,10 @@ export default function CasePage() {
               <Skeleton height={88} radius={10} />
             )}
           </Card>
+
+          <div className="case-area case-area--offer">
+            <CounterofferPanel record={data} offer={counteroffer} onIssued={setIssuedOffer} />
+          </div>
 
           <Card
             as="section"

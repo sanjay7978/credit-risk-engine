@@ -254,6 +254,135 @@ class AssessmentHistoryResponse(BaseModel):
     offset: int
 
 
+class PricingAssumptions(BaseModel):
+    """Optional overrides of the served (illustrative) pricing assumptions; annual fractions."""
+
+    lgd: float | None = Field(default=None, ge=0, le=1, description="Loss given default, share of the loan amount")
+    funding_rate: float | None = Field(default=None, ge=0, le=1, description="Annual cost of funds")
+    operating_rate: float | None = Field(default=None, ge=0, le=1, description="Annual operating cost")
+    target_margin: float | None = Field(default=None, ge=0, le=1, description="Target annual return on average balance")
+    max_apr: float | None = Field(default=None, gt=0, le=0.6, description="Highest rate the lender will charge")
+
+
+class PricingPolicyResponse(BaseModel):
+    lgd: float
+    funding_rate: float
+    operating_rate: float
+    target_margin: float
+    max_apr: float
+    reference_apr: float
+    tenures: list[int]
+    min_amount_share: float
+    max_amount_to_payment: float
+    pricing_version: str
+
+
+class RateQuote(BaseModel):
+    amount: float
+    months: int
+    apr: float
+    payment: float
+    pd: float
+    decision: str
+    risk_category: str
+    expected_profit: float
+    expected_loss: float
+    return_on_balance: float
+    amount_to_payment: float
+    within_training_range: bool
+
+
+class PriceRequest(BaseModel):
+    """Price an application at the requested terms, or at the given amount and term."""
+
+    applicant: ApplicantRequest
+    amount: float | None = Field(default=None, gt=0, description="Loan amount to price (default: the requested amount)")
+    months: int | None = Field(default=None, ge=3, le=120, description="Term in months (default: inferred from the requested payment)")
+    assumptions: PricingAssumptions | None = None
+
+
+class PriceResponse(BaseModel):
+    amount: float
+    months: int
+    break_even: RateQuote | None = None
+    suggested: RateQuote | None = None
+    break_even_within_max_apr: bool
+    suggested_within_max_apr: bool
+    pricing: PricingPolicyResponse
+    notes: list[str]
+
+
+class CounterofferSearchRequest(BaseModel):
+    applicant: ApplicantRequest
+    assumptions: PricingAssumptions | None = None
+
+
+class OfferDataCheck(BaseModel):
+    is_ood: bool
+    severity: str
+
+
+class CounterofferOption(RateQuote):
+    amount_change: float
+    amount_share: float
+    ood: OfferDataCheck | None = None
+
+
+class CounterofferRequestSummary(BaseModel):
+    amount: float
+    payment: float
+    months_inferred: int
+    pd: float
+    decision: str
+    risk_category: str
+    thresholds: PolicyThresholds
+    policy_version: str
+
+
+class CounterofferSearchResponse(BaseModel):
+    status: Literal["offers_found", "no_feasible_offer", "already_approved"]
+    request: CounterofferRequestSummary
+    offers: list[CounterofferOption]
+    requested_pricing: PriceResponse | None = None
+    pricing: PricingPolicyResponse
+    policy: PolicyInfo
+    disclaimer: str
+
+
+class CounterofferIssueRequest(BaseModel):
+    """Issue one of the offered terms; the server re-prices it before recording."""
+
+    amount: float = Field(..., gt=0)
+    months: int = Field(..., ge=3, le=120)
+    issued_by: str = Field(..., min_length=2, max_length=100, description="Who issued the offer (self-declared; the API has no authentication)")
+    note: str = Field(default="", max_length=1000)
+
+    @field_validator("note", "issued_by", mode="before")
+    @classmethod
+    def strip_text(cls, value: Any) -> Any:
+        return value.strip() if isinstance(value, str) else value
+
+
+class CounterofferRecord(BaseModel):
+    offer_id: str
+    assessment_id: str
+    created_at: str | None = None
+    issued_by: str
+    note: str
+    model_decision: str
+    requested_amount: float
+    offered_amount: float
+    months: int
+    apr: float
+    monthly_payment: float
+    offered_pd: float
+    offered_decision: str
+    expected_profit: float
+    policy_version: str
+    pricing_version: str
+    pricing_assumptions: dict[str, Any]
+
+
 class AssessmentDetailResponse(BaseModel):
     """Complete historical assessment audit record including input snapshot and reason codes."""
 
@@ -276,6 +405,7 @@ class AssessmentDetailResponse(BaseModel):
     ood_assessment: OODAssessment | None = None
     principal_reasons: PrincipalReasons | None = None
     review: ReviewResponse | None = None
+    counteroffer: CounterofferRecord | None = None
 
 
 class BatchAssessmentRequest(BaseModel):
