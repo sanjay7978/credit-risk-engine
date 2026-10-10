@@ -4,6 +4,8 @@ import { ApiError, getHistory, resolveApiBaseUrl } from '../src/api/client';
 import { applicantSections, submittedDocuments } from '../src/lib/applicant';
 import { normalizeChampion } from '../src/lib/champion';
 import { describeAssessError } from '../src/lib/errors';
+import { describeDriver } from '../src/lib/featureLabels';
+import { HISTORY_KEYS, formatHistoryValue, fromFormValue, noRecordsHistory, providedHistory, toFormValue, validateHistory } from '../src/lib/history';
 import { recallPolicy, rememberPolicy } from '../src/lib/policyCache';
 import { baselineInputs, inputsFromCounterfactual, toDeltaChanges } from '../src/lib/scenario';
 import { parseServerTime } from '../src/lib/time';
@@ -185,5 +187,45 @@ describe('crystal sculpture data', async () => {
     expect(describeCell([2, 3, 400], meta).text).toBe('400 applications · PD 4%–6% · credit-to-income percentile 13–17');
     expect(describeCell([19, 0, 3], meta).pdRange).toBe('38% or more');
     expect(sculptureSummary(meta)).toMatch(/4\.4% beyond the 20% ring \(reject\)/);
+  });
+});
+
+describe('credit history summary', () => {
+  it('edits shares as percentages and sends fractions', () => {
+    expect(toFormValue('inst_late_share', 0.25)).toBe(25);
+    expect(fromFormValue('inst_late_share', 25)).toBe(0.25);
+    expect(fromFormValue('bureau_loans', 3)).toBe(3);
+    expect(fromFormValue('inst_late_share', null)).toBeNull();
+  });
+
+  it('validates against the API bounds and leaves empty fields alone', () => {
+    expect(validateHistory({})).toEqual({});
+    expect(validateHistory({ inst_late_share: 1.2, bureau_loans: 1.5, cc_max_days_past_due: -1 })).toEqual({
+      inst_late_share: 'Must be at most 100%.',
+      bureau_loans: 'Must be a whole number.',
+      cc_max_days_past_due: 'Must be zero or more.',
+    });
+    expect(validateHistory({ bureau_loans: 1, bureau_active_loans: 2 }).bureau_active_loans).toMatch(/Cannot exceed/);
+    expect(validateHistory({ cc_mean_utilisation: 1.4 })).toEqual({});
+  });
+
+  it('keeps "no records" distinct from "not provided"', () => {
+    expect(noRecordsHistory()).toEqual({ bureau_loans: 0, bureau_active_loans: 0, prev_applications: 0 });
+    expect(providedHistory({ bureau_loans: 0, inst_late_share: null, AMT_CREDIT: 1 })).toEqual({ bureau_loans: 0 });
+    expect(HISTORY_KEYS).toHaveLength(15);
+  });
+
+  it('adds a credit history section to the record only when some was sent', () => {
+    expect(applicantSections({ AMT_CREDIT: 1 }).map((s) => s.title)).not.toContain('Credit history');
+    const history = applicantSections({ inst_late_share: 0.25 }).find((s) => s.title === 'Credit history');
+    expect(history.rows.find((r) => r.key === 'inst_late_share').value).toBe('25%');
+    expect(history.rows.find((r) => r.key === 'bureau_loans')).toMatchObject({ value: 'Not provided', missing: true });
+  });
+
+  it('labels history drivers with the submitted value', () => {
+    expect(describeDriver({ feature: 'prev_refused_share', shap_value: 0.2, direction: 'increases_risk' }, { prev_refused_share: 0.5 }))
+      .toMatchObject({ kind: 'raw', label: 'Share refused', value: '50%' });
+    expect(formatHistoryValue('bureau_years_since_last_credit', 2.345)).toBe('2.3 yrs');
+    expect(formatHistoryValue('bureau_overdue_amount', 12500)).toBe('12,500');
   });
 });

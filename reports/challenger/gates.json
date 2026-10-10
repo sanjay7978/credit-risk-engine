@@ -1,0 +1,188 @@
+{
+  "bundle_id": "challenger-v2.0.0",
+  "bundle_hash": "5d35146f5c538725c9118ed6fa5016a81c9a095ece80fe7d10fad3c10e2c8c97",
+  "evaluated_at": "2026-10-10T20:04:57.060967+00:00",
+  "all_passed": true,
+  "gates": {
+    "Data / Schema Quality Gate": {
+      "gate_name": "Data / Schema Quality Gate",
+      "passed": true,
+      "metrics": {
+        "feature_count": 70,
+        "valid_boundaries_tested": 11,
+        "valid_boundaries_passed": 11,
+        "invalid_rejections_tested": 9,
+        "invalid_rejections_passed": 9
+      },
+      "thresholds": {
+        "expected_min_features": 20,
+        "zero_boundary_failures": true
+      },
+      "reasons": [
+        "Input schema and all boundary assertions validated successfully."
+      ]
+    },
+    "Discrimination Performance Gate": {
+      "gate_name": "Discrimination Performance Gate",
+      "passed": true,
+      "metrics": {
+        "roc_auc": 0.7311,
+        "pr_auc": 0.2068,
+        "test_sample_size": 46127
+      },
+      "thresholds": {
+        "min_roc_auc": 0.68,
+        "min_pr_auc": 0.155
+      },
+      "reasons": [
+        "Performance meets thresholds: ROC-AUC=0.7311 >= 0.6800, PR-AUC=0.2068 >= 0.1550"
+      ]
+    },
+    "Calibration Quality Gate": {
+      "gate_name": "Calibration Quality Gate",
+      "passed": true,
+      "metrics": {
+        "brier_score": 0.0695,
+        "calibration_ratio": 0.9926,
+        "ece": 0.0032,
+        "mean_predicted_pd": 0.0801,
+        "observed_default_rate": 0.0807
+      },
+      "thresholds": {
+        "max_brier_score": 0.073,
+        "min_calibration_ratio": 0.9,
+        "max_calibration_ratio": 1.1,
+        "max_ece": 0.006
+      },
+      "reasons": [
+        "All calibration metrics within production bounds."
+      ]
+    },
+    "Robustness & Reliability Gate": {
+      "gate_name": "Robustness & Reliability Gate",
+      "passed": true,
+      "metrics": {
+        "edge_case_count": 8,
+        "edge_cases_passed": 8,
+        "max_segment_concentration_ratio": 1.1843
+      },
+      "thresholds": {
+        "zero_edge_case_crashes": true,
+        "max_segment_cr": 1.35
+      },
+      "reasons": [
+        "All 8 deterministic edge-case benchmarks executed cleanly without errors."
+      ]
+    },
+    "Fairness & Bias Screening Gate": {
+      "gate_name": "Fairness & Bias Screening Gate",
+      "passed": true,
+      "metrics": {
+        "total_screening_cohorts_flagged": 6,
+        "flagged_cohorts": [
+          {
+            "dimension": "Age Cohort (DAYS_BIRTH)",
+            "cohort": "< 25",
+            "air": 0.6735,
+            "air_ci": [
+              0.6352,
+              0.7104
+            ],
+            "approval_rate": 0.4958,
+            "reference_cohort": "35-49",
+            "triage_status": "INVESTIGATE",
+            "triage_reasons": [
+              "Pronounced adverse impact: AIR (0.673) with 95% CI upper bound (0.710) below 0.80",
+              "Elevated false denial disparity: Non-defaulter rejection ratio (2.15x) > 1.50x"
+            ]
+          },
+          {
+            "dimension": "Housing Tenure (NAME_HOUSING_TYPE)",
+            "cohort": "Rented apartment",
+            "air": 0.6549,
+            "air_ci": [
+              0.6052,
+              0.6979
+            ],
+            "approval_rate": 0.4935,
+            "reference_cohort": "House / apartment",
+            "triage_status": "INVESTIGATE",
+            "triage_reasons": [
+              "Pronounced adverse impact: AIR (0.655) with 95% CI upper bound (0.698) below 0.80",
+              "Elevated false denial disparity: Non-defaulter rejection ratio (3.04x) > 1.50x"
+            ]
+          },
+          {
+            "dimension": "Housing Tenure (NAME_HOUSING_TYPE)",
+            "cohort": "With parents",
+            "air": 0.7386,
+            "air_ci": [
+              0.7091,
+              0.7671
+            ],
+            "approval_rate": 0.5565,
+            "reference_cohort": "House / apartment",
+            "triage_status": "INVESTIGATE",
+            "triage_reasons": [
+              "Elevated false denial disparity: Non-defaulter rejection ratio (2.42x) > 1.50x"
+            ]
+          },
+          {
+            "dimension": "Regional Distress Rating (REGION_RATING_CLIENT)",
+            "cohort": "Region Rating 3",
+            "air": 0.7408,
+            "air_ci": [
+              0.7213,
+              0.7601
+            ],
+            "approval_rate": 0.6496,
+            "reference_cohort": "Region Rating 1",
+            "triage_status": "INVESTIGATE",
+            "triage_reasons": [
+              "Elevated false denial disparity: Non-defaulter rejection ratio (4.99x) > 1.50x"
+            ]
+          },
+          {
+            "dimension": "Intersectional (Age x Gender)",
+            "cohort": "< 25 - F",
+            "air": 0.6851,
+            "air_ci": [
+              0.637,
+              0.733
+            ],
+            "approval_rate": 0.5193,
+            "reference_cohort": "35-49 - F",
+            "triage_status": "INVESTIGATE",
+            "triage_reasons": [
+              "Pronounced adverse impact: AIR (0.685) with 95% CI upper bound (0.733) below 0.80",
+              "Elevated false denial disparity: Non-defaulter rejection ratio (2.12x) > 1.50x"
+            ]
+          },
+          {
+            "dimension": "Intersectional (Age x Gender)",
+            "cohort": "< 25 - M",
+            "air": 0.6166,
+            "air_ci": [
+              0.5661,
+              0.6698
+            ],
+            "approval_rate": 0.4674,
+            "reference_cohort": "35-49 - F",
+            "triage_status": "INVESTIGATE",
+            "triage_reasons": [
+              "Pronounced adverse impact: AIR (0.617) with 95% CI upper bound (0.670) below 0.80",
+              "Elevated false denial disparity: Non-defaulter rejection ratio (2.98x) > 1.50x"
+            ]
+          }
+        ],
+        "air_screening_heuristic": "EEOC 80% four-fifths rule screening heuristic"
+      },
+      "thresholds": {
+        "screening_air_threshold": 0.8
+      },
+      "reasons": [
+        "Fairness audit completed. 6 cohorts flagged for adverse-impact screening review."
+      ]
+    }
+  }
+}

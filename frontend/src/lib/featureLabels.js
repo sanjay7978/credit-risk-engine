@@ -11,6 +11,7 @@
  */
 
 import { formatAmount } from './format';
+import { HISTORY_FIELDS, formatHistoryValue } from './history';
 
 // Categorical inputs that the preprocessing pipeline one-hot encodes (string columns in
 // RAW_FEATURES). Longest names first so prefix matching is unambiguous.
@@ -67,6 +68,10 @@ const RAW = {
 };
 for (let n = 2; n <= 21; n += 1) {
   RAW[`FLAG_DOCUMENT_${n}`] = { label: `Document ${n}`, format: submitted };
+}
+// The optional credit-history summary (challenger model only): submitted inputs too.
+for (const field of HISTORY_FIELDS) {
+  RAW[field.key] = { label: field.label, format: (v) => formatHistoryValue(field.key, v) };
 }
 
 // Engineered in src/features.py. Values are intentionally not shown in this first pass.

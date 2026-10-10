@@ -71,6 +71,14 @@ class AssessmentAudit(Base):
         cascade="all, delete-orphan",
     )
 
+    # Challenger scores of this application (shadow mode; never used for the decision)
+    shadow_scores = relationship(
+        "ShadowScore",
+        back_populates="assessment",
+        cascade="all, delete-orphan",
+        order_by="ShadowScore.created_at",
+    )
+
     # Counteroffer issued on a declined or referred case, also stored separately
     counteroffer = relationship(
         "CounterOffer",
@@ -109,6 +117,7 @@ class AssessmentAudit(Base):
             "principal_reasons": self.principal_reasons,
             "review": self.review.to_dict() if self.review else None,
             "counteroffer": self.counteroffer.to_dict() if self.counteroffer else None,
+            "shadow": self.shadow_scores[-1].to_dict() if self.shadow_scores else None,
         }
 
 
@@ -365,4 +374,45 @@ class CounterOffer(Base):
             "policy_version": self.policy_version,
             "pricing_version": self.pricing_version,
             "pricing_assumptions": self.pricing_assumptions,
+        }
+
+
+class ShadowScore(Base):
+    """A challenger model's score of a recorded assessment (shadow mode).
+
+    Stored beside the immutable assessment; it never influenced the decision.
+    """
+
+    __tablename__ = "shadow_scores"
+    __table_args__ = (Index("ix_shadow_scores_assessment_bundle", "assessment_id", "bundle_id", unique=True),)
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    assessment_id = Column(
+        String(36),
+        ForeignKey("assessment_audit.assessment_id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    created_at = Column(DateTime(timezone=True), nullable=False, index=True, default=lambda: datetime.now(timezone.utc))
+    bundle_id = Column(String(100), nullable=False, index=True)
+    bundle_hash = Column(String(64), nullable=False)
+    raw_probability = Column(Float, nullable=False)
+    calibrated_pd = Column(Float, nullable=False)
+    decision = Column(String(20), nullable=False)
+    history_provided = Column(Boolean, nullable=False, default=False)
+    latency_ms = Column(Float, nullable=True)
+
+    assessment = relationship("AssessmentAudit", back_populates="shadow_scores")
+
+    def to_dict(self) -> dict:
+        return {
+            "assessment_id": self.assessment_id,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "bundle_id": self.bundle_id,
+            "bundle_hash": self.bundle_hash,
+            "raw_probability": self.raw_probability,
+            "calibrated_pd": self.calibrated_pd,
+            "decision": self.decision,
+            "history_provided": self.history_provided,
+            "latency_ms": self.latency_ms,
         }
