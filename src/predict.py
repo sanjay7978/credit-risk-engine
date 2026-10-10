@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 import sys
 from dataclasses import dataclass
 from functools import lru_cache
@@ -13,7 +14,7 @@ import joblib
 import numpy as np
 import pandas as pd
 
-from src.features import build_features
+from src.features import build_features, build_features_for
 
 
 @dataclass
@@ -65,14 +66,54 @@ def _ensure_unpickling_compatibility() -> None:
             setattr(main_module, "CalibratedCreditRiskPredictor", src.calibration.CalibratedCreditRiskPredictor)
 
 
+def _artifacts_from_bundle(bundle) -> DecisionEngineArtifacts:
+    """Serving artifacts and version provenance from a verified ModelBundle."""
+    vm = bundle.manifest.get("version_metadata", {})
+    m_ver = bundle.manifest.get("model_version") or vm.get("model_version", DEFAULT_MODEL_VERSION)
+    c_ver = bundle.manifest.get("calibration_version") or vm.get("calibration_version", "platt_v1.0.0")
+    f_ver = bundle.manifest.get("feature_pipeline_version") or vm.get("feature_pipeline_version", "features_v1.0.0")
+    p_ver = bundle.manifest.get("policy_version") or vm.get("policy_version", "illustrative_policy_v1")
+    return DecisionEngineArtifacts(
+        preprocessor=bundle.preprocessor,
+        model=bundle.model,
+        feature_columns=bundle.feature_columns,
+        calibrator=bundle.calibrator,
+        # v1 records keep their historical label; later pipelines record the bundle's own version.
+        model_version=DEFAULT_MODEL_VERSION if f_ver == "features_v1.0.0" else m_ver,
+        bundle_id=bundle.bundle_id,
+        bundle_hash=bundle.bundle_hash,
+        bundle_model_version=m_ver,
+        calibration_version=c_ver,
+        feature_pipeline_version=f_ver,
+        policy_version=p_ver,
+        ood_detector=bundle.ood_detector,
+    )
+
+
+CHAMPION_BUNDLE_ENV = "CHAMPION_BUNDLE_DIR"
+
+
+def configured_champion_dir() -> Path | None:
+    """The serving bundle set by CHAMPION_BUNDLE_DIR, if any. Promotion is a change to this setting."""
+    value = os.environ.get(CHAMPION_BUNDLE_ENV, "").strip()
+    return Path(value) if value else None
+
+
 @lru_cache(maxsize=4)
 def load_engine_artifacts(artifacts_dir: str = "models") -> DecisionEngineArtifacts:
     """Load and cache Phase 1 candidate model, preprocessor, and Phase 2A calibrator.
 
     Prefers verified Phase 9 ModelBundle when available in artifacts_dir or models/bundles/champion-v1.0.0.
+    For the default artifacts_dir, CHAMPION_BUNDLE_DIR overrides that choice, and a configured bundle
+    that fails to load is an error rather than a silent fallback to another model.
     """
     root = Path(artifacts_dir)
     _ensure_unpickling_compatibility()
+
+    configured = configured_champion_dir() if artifacts_dir == "models" else None
+    if configured is not None:
+        from src.mlops.bundle import ModelBundle
+        return _artifacts_from_bundle(ModelBundle.load(configured))
 
     # Check for verified ModelBundle
     target_bundle_path = None
@@ -84,26 +125,7 @@ def load_engine_artifacts(artifacts_dir: str = "models") -> DecisionEngineArtifa
     if target_bundle_path is not None:
         try:
             from src.mlops.bundle import ModelBundle
-            bundle = ModelBundle.load(target_bundle_path)
-            vm = bundle.manifest.get("version_metadata", {})
-            m_ver = bundle.manifest.get("model_version") or vm.get("model_version", DEFAULT_MODEL_VERSION)
-            c_ver = bundle.manifest.get("calibration_version") or vm.get("calibration_version", "platt_v1.0.0")
-            f_ver = bundle.manifest.get("feature_pipeline_version") or vm.get("feature_pipeline_version", "features_v1.0.0")
-            p_ver = bundle.manifest.get("policy_version") or vm.get("policy_version", "illustrative_policy_v1")
-            return DecisionEngineArtifacts(
-                preprocessor=bundle.preprocessor,
-                model=bundle.model,
-                feature_columns=bundle.feature_columns,
-                calibrator=bundle.calibrator,
-                model_version=DEFAULT_MODEL_VERSION,
-                bundle_id=bundle.bundle_id,
-                bundle_hash=bundle.bundle_hash,
-                bundle_model_version=m_ver,
-                calibration_version=c_ver,
-                feature_pipeline_version=f_ver,
-                policy_version=p_ver,
-                ood_detector=bundle.ood_detector,
-            )
+            return _artifacts_from_bundle(ModelBundle.load(target_bundle_path))
         except Exception:
             pass  # Fallback to direct file loading if bundle loading fails
 
@@ -186,7 +208,7 @@ def assess_applicant(
     from src.explain import local_explanation, transformed_feature_names
 
     # 1. Feature engineering & ColumnTransformer
-    features = build_features(raw_frame).loc[:, artifacts.feature_columns]
+    features = build_features_for(artifacts.feature_pipeline_version, raw_frame).loc[:, artifacts.feature_columns]
     matrix = artifacts.preprocessor.transform(features)
     names = transformed_feature_names(artifacts.preprocessor)
     transformed_df = pd.DataFrame(

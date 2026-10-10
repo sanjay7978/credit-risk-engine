@@ -23,6 +23,7 @@ import { ApplicantRecord, RecordDetails } from './case/RecordPanels';
 import CaseBar from './case/CaseBar';
 import CounterofferPanel from './case/CounterofferPanel';
 import ScenarioLab from './case/ScenarioLab';
+import ShadowPanel from './case/ShadowPanel';
 
 function useCaseRecord(id) {
   const [state, setState] = useState({ status: 'loading', id });
@@ -237,6 +238,9 @@ export default function CasePage() {
           </div>
           <div className="case-area case-area--ood">
             <OodPanel ood={data.ood_assessment} />
+          </div>
+          <div className="case-area case-area--shadow">
+            <ShadowPanel shadow={data.shadow} record={data} />
           </div>
           <div className="case-area case-area--prov">
             <RecordDetails record={data} recompute={recompute} />

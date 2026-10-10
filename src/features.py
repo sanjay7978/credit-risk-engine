@@ -47,3 +47,23 @@ def build_features(data: pd.DataFrame) -> pd.DataFrame:
     features["goods_to_credit"] = _safe_ratio(features["AMT_GOODS_PRICE"], features["AMT_CREDIT"])
     features["children_to_family"] = _safe_ratio(features["CNT_CHILDREN"], features["CNT_FAM_MEMBERS"])
     return features
+
+
+FEATURE_PIPELINE_V1 = "features_v1.0.0"
+FEATURE_PIPELINE_V2 = "features_v2.0.0"
+
+
+def build_features_v2(data: pd.DataFrame) -> pd.DataFrame:
+    """v1 application features plus the credit-history summary (NaN where not provided)."""
+    from src.history import history_frame
+
+    return pd.concat([build_features(data), history_frame(data)], axis=1)
+
+
+def build_features_for(version: str | None, data: pd.DataFrame) -> pd.DataFrame:
+    """Build features with the pipeline a model was trained on (its feature_pipeline_version)."""
+    if version in (None, FEATURE_PIPELINE_V1):
+        return build_features(data)
+    if version == FEATURE_PIPELINE_V2:
+        return build_features_v2(data)
+    raise ValueError(f"Unknown feature pipeline version '{version}'.")

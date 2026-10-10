@@ -94,6 +94,9 @@ describe('New assessment', () => {
     await user.type(income, '180000');
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     await user.click(screen.getByRole('button', { name: 'Continue' }));
+    // Step 4 (credit history) is optional and off by default.
+    expect(screen.getByLabelText('No credit history available')).toBeChecked();
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
 
     expect(screen.getByText('These are the exact inputs sent to the model.')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Run assessment' }));
@@ -104,11 +107,55 @@ describe('New assessment', () => {
     expect(JSON.parse(sent[1].body).AMT_INCOME_TOTAL).toBe(180000);
   });
 
+  it('sends a credit-history summary only when one is entered', async () => {
+    const api = mockApi({
+      'POST /assess': () => json({ ...RECORD, pd: 0.1543, policy: POLICY }),
+      [`GET /history/${CASE_ID}`]: () => json(RECORD),
+      'POST /assess/simulate': () => json(SIMULATE_SAME),
+    });
+    const user = userEvent.setup();
+    renderAt('/assess');
+    for (let i = 0; i < 3; i += 1) await user.click(screen.getByRole('button', { name: 'Continue' }));
+
+    await user.click(screen.getByLabelText('No credit history available'));
+    await user.click(screen.getByRole('button', { name: 'No records on file' }));
+    expect(screen.getByLabelText('Credit bureau loans')).toHaveValue(0);
+    const late = screen.getByLabelText('Instalments paid late');
+    await user.type(late, '150');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    expect(late).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByText('Must be at most 100%.')).toBeInTheDocument();
+    await user.clear(late);
+    await user.type(late, '25');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+
+    const review = screen.getByRole('heading', { name: 'Credit history', level: 3 }).closest('section');
+    expect(review).toHaveTextContent('Instalments paid late25%');
+    expect(review).toHaveTextContent('Average card utilisationNot provided');
+    await user.click(screen.getByRole('button', { name: 'Run assessment' }));
+    await screen.findByText('Recorded in the audit ledger');
+
+    const sent = JSON.parse(api.mock.calls.find(([url, init]) => url.endsWith('/assess') && init?.method === 'POST')[1].body);
+    expect(sent).toMatchObject({ inst_late_share: 0.25, bureau_loans: 0, bureau_active_loans: 0, prev_applications: 0 });
+    expect(sent).not.toHaveProperty('cc_mean_utilisation');
+  });
+
+  it('sends no history fields when the history step is skipped', async () => {
+    const api = mockApi({ 'POST /assess': () => json({ detail: 'Database audit persistence failed.' }, 503) });
+    const user = userEvent.setup();
+    renderAt('/assess');
+    for (let i = 0; i < 4; i += 1) await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await user.click(screen.getByRole('button', { name: 'Run assessment' }));
+    await screen.findByRole('alert');
+    const sent = JSON.parse(api.mock.calls.find(([url, init]) => url.endsWith('/assess') && init?.method === 'POST')[1].body);
+    expect(Object.keys(sent).filter((key) => /^(bureau|prev|inst|pos|cc)_/.test(key))).toEqual([]);
+  });
+
   it('says plainly that nothing was recorded when the audit write fails (503)', async () => {
     mockApi({ 'POST /assess': () => json({ detail: 'Database audit persistence failed.' }, 503) });
     const user = userEvent.setup();
     renderAt('/assess');
-    for (let i = 0; i < 3; i += 1) await user.click(screen.getByRole('button', { name: 'Continue' }));
+    for (let i = 0; i < 4; i += 1) await user.click(screen.getByRole('button', { name: 'Continue' }));
     await user.click(screen.getByRole('button', { name: 'Run assessment' }));
 
     const alert = await screen.findByRole('alert');
@@ -634,5 +681,89 @@ describe('Monitoring', () => {
     mockApi({ 'GET /monitoring/summary': () => json({ detail: 'Monitoring reference not found. Run: PYTHONPATH=. python scripts/build_monitoring_reference.py' }, 503) });
     renderAt('/monitoring');
     expect(await screen.findByText('Monitoring unavailable')).toBeInTheDocument();
+  });
+});
+
+describe('Champion vs challenger', () => {
+  const SHADOW = {
+    assessment_id: CASE_ID, created_at: '2026-09-30T19:17:01+00:00', bundle_id: 'challenger-v2.0.0', bundle_hash: '5d35146f5c53aa',
+    raw_probability: 0.7, calibrated_pd: 0.2318, decision: 'REJECT', history_provided: true, latency_ms: 9.4,
+  };
+  const metric = (roc_auc, pr_auc) => ({ roc_auc, pr_auc, ks: 0.3, brier: 0.07, ece: 0.003, mean_pd: 0.08, observed_rate: 0.0807, rows: 46127 });
+  const SUMMARY_OK = {
+    enabled: true,
+    status: 'ok',
+    challenger: { bundle_id: 'challenger-v2.0.0', bundle_hash: '5d35146f5c53aa', model_version: 'xgboost_history_v2', feature_pipeline_version: 'features_v2.0.0' },
+    offline: {
+      metrics: {
+        test_split: 'same 46,127 held-out applications as v1',
+        champion_v1: metric(0.6813, 0.1607),
+        challenger_v2_with_history: metric(0.7311, 0.2068),
+        challenger_v2_history_not_provided: metric(0.6795, 0.161),
+        subgroup_with_bureau_history: { champion_v1: metric(0.677, 0.15), challenger_v2: { ...metric(0.7304, 0.2), rows: 39554 } },
+        training: { features: 70, history_features: Array(15).fill('x'), constrained: true, max_depth: 4, trees: 649, constraint_cost_validation_auc: 0.0014, monotone_constraints: { a: 1, b: 1 } },
+      },
+      gates: { all_passed: true, evaluated_at: '2026-10-10T20:04:57+00:00', gates: { 'Discrimination Performance Gate': { passed: true, reasons: ['ROC-AUC=0.7311 >= 0.6800'] } } },
+    },
+    live: {
+      window: 1000, scored: 4, history_provided_share: 0.25, agreement_rate: 0.75,
+      decision_matrix: { APPROVE: { APPROVE: 2, MANUAL_REVIEW: 0, REJECT: 0 }, MANUAL_REVIEW: { APPROVE: 0, MANUAL_REVIEW: 1, REJECT: 1 }, REJECT: { APPROVE: 0, MANUAL_REVIEW: 0, REJECT: 0 } },
+      mean_pd: { champion: 0.1, challenger: 0.12 }, pd_difference: { p10: -0.01, p50: 0.02, p90: 0.08 }, latency_ms: { p50: 9.6, p95: 14.2 },
+      disagreements: [{ assessment_id: CASE_ID, created_at: '2026-09-30T19:17:00+00:00', champion: { pd: 0.1543, decision: 'MANUAL_REVIEW' }, challenger: { pd: 0.2318, decision: 'REJECT' }, history_provided: true }],
+      realized: { matured: 3, status: 'insufficient' },
+    },
+  };
+
+  it('shows the shadow score on the case without changing the recorded decision', async () => {
+    mockApi({ [`GET /history/${CASE_ID}`]: () => json({ ...RECORD, shadow: SHADOW }), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
+    renderAt(`/cases/${CASE_ID}`);
+    const panel = await screen.findByRole('region', { name: 'Challenger (shadow)' });
+    expect(within(panel).getByText('Differs')).toBeInTheDocument();
+    expect(within(panel).getByText('23.18%')).toBeInTheDocument();
+    expect(within(panel).getByText('+7.75 pp')).toBeInTheDocument();
+    expect(within(panel).getByText('Reject')).toBeInTheDocument();
+    expect(panel).toHaveTextContent('Not used for this decision');
+    expect(within(screen.getByRole('region', { name: 'Assessment outcome' })).getByText('Manual review')).toBeInTheDocument();
+  });
+
+  it('says so when a case was not shadow-scored', async () => {
+    mockApi({ [`GET /history/${CASE_ID}`]: () => json({ ...RECORD, shadow: null }), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
+    renderAt(`/cases/${CASE_ID}`);
+    const panel = await screen.findByRole('region', { name: 'Challenger (shadow)' });
+    expect(within(panel).getByText('Not shadow-scored')).toBeInTheDocument();
+  });
+
+  it('compares offline test metrics, live agreement and disagreements', async () => {
+    const api = mockApi({ 'GET /mlops/shadow/summary': () => json(SUMMARY_OK) });
+    const user = userEvent.setup();
+    renderAt('/challenger');
+
+    expect(await screen.findByRole('heading', { level: 1, name: 'Champion vs challenger' })).toBeInTheDocument();
+    expect(await screen.findByRole('table', { name: 'Test metrics by model' })).toBeInTheDocument();
+    expect(screen.getByText('Champion 0.681 · same held-out test set')).toBeInTheDocument();
+    expect(screen.getByText('75.0%')).toBeInTheDocument();
+
+    const metrics = screen.getByRole('table', { name: 'Test metrics by model' });
+    const auc = within(metrics).getByRole('row', { name: /ROC-AUC/ });
+    expect(within(auc).getByText('0.731')).toHaveClass('is-better');
+
+    const matrix = screen.getByRole('table', { name: 'Champion decision by challenger decision' });
+    expect(within(matrix).getAllByRole('row')).toHaveLength(4);
+    const disagreements = screen.getByRole('table', { name: 'Recent champion and challenger disagreements' });
+    expect(within(disagreements).getByRole('link', { name: '802f9a9a' })).toHaveAttribute('href', `/cases/${CASE_ID}`);
+    expect(screen.getByText('All gates passed')).toBeInTheDocument();
+    expect(screen.getByText(/CHAMPION_BUNDLE_DIR=/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('radio', { name: 'Last 100' }));
+    await screen.findByRole('table', { name: 'Test metrics by model' });
+    const windows = api.mock.calls.map(([url]) => new URL(url)).filter((u) => u.pathname === '/mlops/shadow/summary').map((u) => u.searchParams.get('window'));
+    expect(windows).toEqual(['1000', '100']);
+  });
+
+  it('explains an empty comparison instead of showing zeros', async () => {
+    mockApi({ 'GET /mlops/shadow/summary': () => json({ ...SUMMARY_OK, status: 'no_scores', live: { ...SUMMARY_OK.live, scored: 0, agreement_rate: null, history_provided_share: null, latency_ms: null, disagreements: [] } }) });
+    renderAt('/challenger');
+    expect(await screen.findByText('No shadow scores yet')).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Champion decision by challenger decision' })).toBeNull();
   });
 });

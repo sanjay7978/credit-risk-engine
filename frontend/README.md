@@ -26,12 +26,14 @@ The design-system reference lives at `/styleguide/` in dev only. `vite build` sh
 |---|---|
 | `/` | Landing page: what the engine does, its pipeline in order, capabilities illustrated with captured engine output (labelled as examples), and what it does not claim. |
 | `/overview` | Workbench home: recorded-decision counts, the most recent cases, the served policy and quick actions. Uses existing endpoints only. |
-| `/assess` | Four-step intake. Category fields offer only the values the serving model's encoder knows (`src/lib/vocab.js`). |
-| `/cases/:id` | The case, read from the audit record. It answers four questions in order: the decision, the calibrated PD, why the model scored it that way, and the reviewer's next step. It also shows the out-of-distribution data check, the principal reasons a decline would state, the reviewer-decision panel, the scenario lab and provenance. |
+| `/assess` | Five-step intake. Category fields offer only the values the serving model's encoder knows (`src/lib/vocab.js`). Step 4, credit history, is optional and off by default: shares are entered as percentages and sent as fractions, empty fields mean "not known", and "No records on file" sends zero counts (`src/lib/history.js`). |
+| `/cases/:id` | The case, read from the audit record. It answers four questions in order: the decision, the calibrated PD, why the model scored it that way, and the reviewer's next step. It also shows the out-of-distribution data check, the challenger's shadow score (marked as not used for the decision), the principal reasons a decline would state, the reviewer-decision panel, the scenario lab and provenance. |
 | `/cases` | The audit ledger. The decision filter and page number live in the URL. A PD histogram is built from the displayed rows, and each row has an inline PD meter. |
 | `/model` | The champion bundle, its artifact hashes and gate results (when stored), the served policy, an on-demand readiness check, and governance limits. |
 | `/review` | The review queue: manual-review cases with no underwriter decision, oldest first, with each case's data check; workload and override-rate tiles; recent reviewer decisions. |
 | `/monitoring` | Drift of the most recent recorded assessments against the reference population (input and prediction PSI, decision mix), the OOD flag rate, and realized performance once enough outcomes are recorded. |
+| `/challenger` | Champion vs challenger: held-out test metrics for both models (the challenger with and without history), its promotion gates, the live decision agreement matrix, recent disagreements linked to cases, realized performance once outcomes mature, and how promotion works. |
+| `/pricing` | Pricing & profit: loan-economics assumptions, a backtest of every approval cutoff on the held-out applications, and a rate ladder. |
 
 ## Layout
 
@@ -64,6 +66,7 @@ These are enforced in code and covered by tests:
 - **Driver values are never invented.** A value is shown only when the feature maps to a submitted input. Derived features are tagged; one-hot categories say whether they match the applicant.
 - **Explanations and scenarios use non-causal language.** Scenarios are never written to the audit ledger.
 - **Reviews sit beside the model assessment, never over it.** The recorded decision and PD stay as they were; a review adds the final decision, reason and note, and is recorded once.
+- **The shadow model never decides.** The challenger's PD and decision are shown beside the recorded champion decision and labelled as not used. Cases without a shadow score say so.
 - **Advisory checks stay advisory.** The out-of-distribution check never changes the PD or decision, and cases recorded before it existed say "Not checked" rather than implying a pass.
 - **Drift is shown with its sample size.** PSI is withheld below 50 cases and labelled indicative below 200; the 0.10 / 0.20 marks are described as rules of thumb.
 - **Failures say what happened to the record.** A 503 from `/assess` means nothing was recorded. When the result is unknown, the UI says to check Cases before retrying.

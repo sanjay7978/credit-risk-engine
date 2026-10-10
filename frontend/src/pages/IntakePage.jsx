@@ -12,6 +12,7 @@ import SegmentedControl from '../design/components/SegmentedControl';
 import { applicantSections, submittedDocuments } from '../lib/applicant';
 import { describeAssessError } from '../lib/errors';
 import { formatAmount } from '../lib/format';
+import { HISTORY_FIELDS, HISTORY_GROUPS, fromFormValue, noRecordsHistory, providedHistory, toFormValue, validateHistory } from '../lib/history';
 import { rememberPolicy } from '../lib/policyCache';
 import { MODEL_CATEGORIES } from '../lib/vocab';
 import {
@@ -24,7 +25,9 @@ import {
 } from '../phase6Helpers';
 import { DEFAULT_PRESETS } from '../presets';
 
-const STEPS = ['Applicant', 'Income & employment', 'Loan request', 'Review'];
+const STEPS = ['Applicant', 'Income & employment', 'Loan request', 'Credit history', 'Review'];
+const HISTORY_STEP = 4;
+const REVIEW_STEP = STEPS.length;
 
 const SAMPLE_OPTIONS = [
   { value: 'low_risk', label: 'Sample A' },
@@ -106,6 +109,53 @@ function DerivedRatios({ data }) {
   );
 }
 
+function CreditHistoryStep({ enabled, onToggle, history, onChange, onNoRecords, errors }) {
+  return (
+    <fieldset className="form-section">
+      <legend className="form-section__title ds-visually-hidden">Credit history</legend>
+      <p className="history-intro">
+        Optional. A summary of the applicant&rsquo;s credit history, as a bureau or core banking system would supply it.
+        The serving model does not read it; the challenger model scores it in shadow, and the decision is unchanged.
+      </p>
+      <CheckboxField
+        label="No credit history available"
+        checked={!enabled}
+        onChange={(checked) => onToggle(!checked)}
+        hint="Nothing is sent, and the challenger scores the application on its main fields alone."
+      />
+      {enabled && (
+        <div className="history-form">
+          <div className="history-form__tools">
+            <p className="ds-field__hint">Leave a field empty when it is not known. A bureau check that found nothing on file is recorded as zero loans and applications.</p>
+            <Button size="sm" variant="secondary" onClick={onNoRecords}>No records on file</Button>
+          </div>
+          {HISTORY_GROUPS.map((group) => (
+            <section key={group.title} className="history-form__group" aria-label={group.title}>
+              <h3 className="history-form__title">{group.title}</h3>
+              <div className="form-grid">
+                {group.fields.map((field) => (
+                  <NumberField
+                    key={field.key}
+                    label={field.label}
+                    value={toFormValue(field.key, history[field.key])}
+                    onChange={(v) => onChange(field.key, fromFormValue(field.key, v))}
+                    min={0}
+                    max={field.max != null ? field.max * (field.scale ?? 1) : undefined}
+                    step={field.step}
+                    unit={field.unit}
+                    hint={field.hint}
+                    error={errors[field.key]}
+                  />
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
+    </fieldset>
+  );
+}
+
 export default function IntakePage() {
   const navigate = useNavigate();
   const [sample, setSample] = useState('medium_risk');
@@ -114,6 +164,9 @@ export default function IntakePage() {
   const [errors, setErrors] = useState({});
   const [submitting, setSubmitting] = useState(false);
   const [failure, setFailure] = useState(null);
+  const [historyOn, setHistoryOn] = useState(false);
+  const [history, setHistory] = useState({});
+  const payload = historyOn ? { ...data, ...providedHistory(history) } : data;
 
   const notEmployed = Number(data.DAYS_EMPLOYED) === SENTINEL_DAYS_EMPLOYED;
   const set = (key) => (value) => {
@@ -126,17 +179,30 @@ export default function IntakePage() {
     });
   };
 
+  const setHistoryField = (key, value) => {
+    setHistory((current) => ({ ...current, [key]: value }));
+    setErrors((current) => {
+      if (!current[key]) return current;
+      const next = { ...current };
+      delete next[key];
+      return next;
+    });
+  };
+
+  // Samples carry no credit history: it is not derived from the dataset rows.
   const loadSample = (key) => {
     setSample(key);
     setData(DEFAULT_PRESETS[key].data);
+    setHistoryOn(false);
+    setHistory({});
     setErrors({});
     setFailure(null);
   };
 
   const next = () => {
-    const found = validateStep(step, data);
+    const found = step === HISTORY_STEP ? (historyOn ? validateHistory(history) : {}) : validateStep(step, data);
     setErrors(found);
-    if (Object.keys(found).length === 0) setStep((s) => Math.min(4, s + 1));
+    if (Object.keys(found).length === 0) setStep((s) => Math.min(REVIEW_STEP, s + 1));
   };
 
   const submit = async (event) => {
@@ -144,17 +210,18 @@ export default function IntakePage() {
     setSubmitting(true);
     setFailure(null);
     try {
-      const result = await assess(data);
+      const result = await assess(payload);
       rememberPolicy(result.policy);
-      navigate(`/cases/${result.assessment_id}`, { state: { result, applicant: data } });
+      navigate(`/cases/${result.assessment_id}`, { state: { result, applicant: payload } });
     } catch (error) {
       setFailure(describeAssessError(error));
       setSubmitting(false);
     }
   };
 
-  const sections = applicantSections(data);
-  const documents = submittedDocuments(data);
+  const sections = applicantSections(payload);
+  const documents = submittedDocuments(payload);
+  const historyCount = Object.keys(providedHistory(payload)).length;
 
   return (
     <div className="page page--intake">
@@ -252,7 +319,18 @@ export default function IntakePage() {
               </fieldset>
             )}
 
-            {step === 4 && (
+            {step === HISTORY_STEP && (
+              <CreditHistoryStep
+                enabled={historyOn}
+                onToggle={(on) => { setHistoryOn(on); setErrors({}); }}
+                history={history}
+                onChange={setHistoryField}
+                onNoRecords={() => { setHistory(noRecordsHistory()); setErrors({}); }}
+                errors={errors}
+              />
+            )}
+
+            {step === REVIEW_STEP && (
               <div className="form-section">
                 <h2 className="form-section__title">Review</h2>
                 <p className="form-section__lead">These are the exact inputs sent to the model.</p>
@@ -261,8 +339,8 @@ export default function IntakePage() {
                     <section key={section.title} className="review__section">
                       <header className="review__header">
                         <h3>{section.title}</h3>
-                        {index < 3 && (
-                          <button type="button" className="link-button" onClick={() => setStep(index + 1)}>Edit</button>
+                        {(index < 3 || section.title === 'Credit history') && (
+                          <button type="button" className="link-button" onClick={() => setStep(index < 3 ? index + 1 : HISTORY_STEP)}>Edit</button>
                         )}
                       </header>
                       <dl className="kv">
@@ -275,6 +353,15 @@ export default function IntakePage() {
                       </dl>
                     </section>
                   ))}
+                  {historyCount === 0 && (
+                    <section className="review__section">
+                      <header className="review__header">
+                        <h3>Credit history</h3>
+                        <button type="button" className="link-button" onClick={() => setStep(HISTORY_STEP)}>Edit</button>
+                      </header>
+                      <p className="review__text">Not provided</p>
+                    </section>
+                  )}
                   <section className="review__section">
                     <header className="review__header"><h3>Documents</h3></header>
                     <p className="review__text">{documents.length ? documents.join(', ') : 'None submitted'}</p>
@@ -283,13 +370,14 @@ export default function IntakePage() {
               </div>
             )}
 
-            {step === 4 && !failure && (
+            {step === REVIEW_STEP && !failure && (
               <div className="run-note">
                 <div className="ds-eyebrow">When you run it</div>
                 <p>
                   The inputs are validated, scored by the serving model, calibrated into a probability of default and
                   checked against the decision policy. The result, its explanation and the component versions are
-                  written to the audit ledger, and you land on the recorded case.
+                  written to the audit ledger, and you land on the recorded case. The challenger model then scores the
+                  same inputs in shadow; its result is recorded alongside but never used for the decision.
                 </p>
               </div>
             )}
@@ -310,7 +398,7 @@ export default function IntakePage() {
               {step > 1 ? (
                 <Button variant="ghost" icon="chevronLeft" onClick={() => { setErrors({}); setStep((s) => s - 1); }}>Back</Button>
               ) : <span />}
-              {step < 4 ? (
+              {step < REVIEW_STEP ? (
                 <Button variant="primary" onClick={next}>Continue</Button>
               ) : (
                 <Button variant="primary" type="submit" loading={submitting}>Run assessment</Button>
@@ -326,6 +414,7 @@ export default function IntakePage() {
               <div className="kv__row"><dt>Credit</dt><dd className="ds-num">{formatAmount(data.AMT_CREDIT) ?? '—'}</dd></div>
               <div className="kv__row"><dt>Annuity</dt><dd className="ds-num">{formatAmount(data.AMT_ANNUITY) ?? '—'}</dd></div>
               <div className="kv__row"><dt>Employment</dt><dd>{notEmployed ? 'Not employed / pensioner' : `${daysEmployedToYears(data.DAYS_EMPLOYED) ?? 0} yrs`}</dd></div>
+              <div className="kv__row"><dt>Credit history</dt><dd>{historyCount ? `${historyCount} of ${HISTORY_FIELDS.length} fields` : 'Not provided'}</dd></div>
             </dl>
             <div className="intake__derived">
               <div className="ds-eyebrow">Derived</div>

@@ -231,7 +231,8 @@ a:hover { text-decoration-color: currentColor; }
   margin: 0;
   padding: 0;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
   gap: var(--ds-space-2);
 }
 .stepper__item { position: relative; }
@@ -488,7 +489,7 @@ a:hover { text-decoration-color: currentColor; }
   .review,
   .record-grid { grid-template-columns: minmax(0, 1fr); }
   .form-employment .ds-field { max-width: none; }
-  .stepper { grid-template-columns: repeat(4, auto); }
+  .stepper { grid-auto-columns: auto; }
   .stepper__label { display: none; }
   .stepper__item--current .stepper__label { display: inline; }
   .hide-sm { display: none; }
@@ -769,7 +770,8 @@ a:hover { text-decoration-color: currentColor; }
 .case-area--drivers { order: 7; }
 .case-area--reasons { order: 8; }
 .case-area--lab { order: 9; }
-.case-area--prov { order: 10; }
+.case-area--shadow { order: 10; }
+.case-area--prov { order: 11; }
 .case-area, .case-record, #scenario-lab, #reasons, #review, #counteroffer { scroll-margin-top: 88px; }
 
 /* Counteroffers and risk-based price */
@@ -1147,3 +1149,33 @@ a:hover { text-decoration-color: currentColor; }
 .profit-chart__legend li::before { content: ''; width: 14px; height: 0; border-top: 2px solid var(--ds-text-2); }
 .profit-chart__legend li.is-policy::before { border-top: 2px dashed var(--ds-review); }
 .profit-chart__legend li.is-best::before { border-top-color: var(--ds-approve); }
+
+/* ============================================================ Credit history (intake) */
+.history-intro { margin: 0 0 var(--ds-space-4); color: var(--ds-text-2); font-size: var(--ds-text-13); line-height: var(--ds-leading-snug); max-width: 68ch; }
+.history-form { display: grid; gap: var(--ds-space-6); margin-top: var(--ds-space-6); padding-top: var(--ds-space-6); border-top: 1px solid var(--ds-border); }
+.history-form__tools { display: flex; align-items: center; justify-content: space-between; gap: var(--ds-space-4); }
+.history-form__tools .ds-field__hint { margin: 0; max-width: 60ch; }
+.history-form__group { display: grid; gap: var(--ds-space-3); }
+.history-form__title { margin: 0; font-size: var(--ds-text-12); font-weight: var(--ds-weight-semibold); letter-spacing: 0.04em; text-transform: uppercase; color: var(--ds-text-3); }
+@media (max-width: 640px) {
+  .history-form__tools { flex-direction: column; align-items: flex-start; }
+}
+
+/* ============================================================ Champion vs challenger */
+.shadow-panel .ds-card__body { display: grid; gap: var(--ds-space-3); }
+.shadow-panel__lead { margin: 0; font-size: var(--ds-text-13); line-height: var(--ds-leading-snug); }
+.shadow-panel .ds-card__title code { font-size: inherit; }
+.compare-table td.is-better { color: var(--ds-approve); font-weight: var(--ds-weight-semibold); }
+.compare-table .compare-table__group th { font-size: var(--ds-text-12); color: var(--ds-text-3); font-weight: var(--ds-weight-medium); }
+.agree-matrix { width: 100%; border-collapse: collapse; font-size: var(--ds-text-13); }
+.agree-matrix th, .agree-matrix td { padding: var(--ds-space-2) var(--ds-space-3); text-align: center; border: 1px solid var(--ds-border); }
+.agree-matrix thead th, .agree-matrix tbody th { font-weight: var(--ds-weight-medium); color: var(--ds-text-2); background: var(--ds-surface-2); }
+.agree-matrix tbody th { text-align: left; }
+.agree-matrix td.is-diagonal { background: color-mix(in srgb, var(--ds-approve) 12%, transparent); font-weight: var(--ds-weight-semibold); }
+.agree-matrix__corner { font-size: var(--ds-text-12); color: var(--ds-text-3); }
+.gate-list { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--ds-space-2); }
+.gate-list li { display: grid; grid-template-columns: 1fr auto; gap: 2px var(--ds-space-3); padding: var(--ds-space-2) var(--ds-space-3); border-radius: var(--ds-radius-sm); background: var(--ds-surface-2); }
+.gate-list__name { font-size: var(--ds-text-13); font-weight: var(--ds-weight-medium); }
+.gate-list__reason { grid-column: 1 / -1; font-size: var(--ds-text-12); color: var(--ds-text-3); }
+.promote-steps { margin: 0; padding-left: 1.25em; display: grid; gap: var(--ds-space-2); font-size: var(--ds-text-13); color: var(--ds-text-2); }
+.promote-steps code { font-size: var(--ds-text-12); }
