@@ -34,6 +34,12 @@ services:
           type: web
           name: credit-risk-web
           property: host
+      # AI guide and letter wording (backend/ai.py). Set the value in the Render dashboard;
+      # without it the guide is off and letters use the template.
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: AI_DAILY_BUDGET_USD
+        value: "2.00"
 
   - type: web
     name: credit-risk-web

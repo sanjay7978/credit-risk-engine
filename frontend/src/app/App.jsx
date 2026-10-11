@@ -5,6 +5,7 @@ import { Link, Route, Routes, useLocation } from 'react-router-dom';
 import ToastProvider from '../design/components/ToastProvider';
 import CasePage from '../pages/CasePage';
 import ChallengerPage from '../pages/ChallengerPage';
+import GuidePage from '../pages/GuidePage';
 import IntakePage from '../pages/IntakePage';
 import LandingPage from '../pages/LandingPage';
 import LedgerPage from '../pages/LedgerPage';
@@ -29,6 +30,7 @@ const TITLES = [
   [/^\/monitoring/, 'Monitoring'],
   [/^\/pricing/, 'Pricing & profit'],
   [/^\/challenger/, 'Champion vs challenger'],
+  [/^\/guide/, 'Project guide'],
 ];
 
 /** Per-route document title, and focus moved to main content on navigation. */
@@ -71,6 +73,7 @@ export default function App() {
               <Route path="monitoring" element={<MonitoringPage />} />
               <Route path="pricing" element={<PricingPage />} />
               <Route path="challenger" element={<ChallengerPage />} />
+              <Route path="guide" element={<GuidePage />} />
               <Route path="*" element={<NotFound />} />
             </Route>
           </Routes>

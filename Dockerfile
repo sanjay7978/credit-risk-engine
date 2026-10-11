@@ -27,6 +27,12 @@ COPY alembic ./alembic
 COPY backend ./backend
 COPY src ./src
 COPY models ./models
+# Documents the AI project guide answers from (only the Markdown passes .dockerignore).
+COPY README.md ./
+COPY docs ./docs
+COPY reports ./reports
+COPY data/evaluation/README.md data/evaluation/README.md
+COPY frontend/README.md frontend/README.md
 
 RUN useradd --create-home --uid 10001 engine
 USER engine

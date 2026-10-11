@@ -426,6 +426,58 @@ class CounterofferRecord(BaseModel):
     pricing_assumptions: dict[str, Any]
 
 
+class DecisionLetterRecord(BaseModel):
+    """A letter drafted for the applicant: AI-worded (validated) or the template."""
+
+    letter_id: str
+    assessment_id: str
+    created_at: str | None = None
+    kind: Literal["decline", "counteroffer"]
+    generated_by: Literal["ai", "template"]
+    model: str | None = None
+    prompt_version: str
+    fallback_reason: str | None = None
+    letter: dict[str, Any]
+
+
+class LetterRequest(BaseModel):
+    use_ai: bool = Field(default=True, description="Word the letter with the AI when available; false always uses the template")
+
+
+class GuideMessage(BaseModel):
+    role: Literal["user", "assistant"]
+    content: str = Field(..., min_length=1, max_length=8000)
+
+
+class GuideRequest(BaseModel):
+    messages: list[GuideMessage] = Field(..., min_length=1, max_length=12, description="The conversation so far, ending with the visitor's question")
+
+
+class GuideCitation(BaseModel):
+    document: str
+    path: str | None = None
+    quote: str
+
+
+class GuidePart(BaseModel):
+    text: str
+    citations: list[GuideCitation]
+
+
+class GuideSource(BaseModel):
+    document: str
+    path: str | None = None
+
+
+class GuideResponse(BaseModel):
+    answer: str
+    parts: list[GuidePart]
+    sources: list[GuideSource]
+    model: str
+    prompt_version: str
+    usage: dict[str, int]
+
+
 class AssessmentDetailResponse(BaseModel):
     """Complete historical assessment audit record including input snapshot and reason codes."""
 
@@ -450,6 +502,7 @@ class AssessmentDetailResponse(BaseModel):
     review: ReviewResponse | None = None
     counteroffer: CounterofferRecord | None = None
     shadow: ShadowScoreItem | None = None
+    letter: DecisionLetterRecord | None = None
 
 
 class BatchAssessmentRequest(BaseModel):

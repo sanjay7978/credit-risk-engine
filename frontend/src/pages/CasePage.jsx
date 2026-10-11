@@ -22,6 +22,7 @@ import ReviewPanel from './case/ReviewPanel';
 import { ApplicantRecord, RecordDetails } from './case/RecordPanels';
 import CaseBar from './case/CaseBar';
 import CounterofferPanel from './case/CounterofferPanel';
+import LetterPanel from './case/LetterPanel';
 import ScenarioLab from './case/ScenarioLab';
 import ShadowPanel from './case/ShadowPanel';
 
@@ -206,6 +207,10 @@ export default function CasePage() {
               <PrincipalReasons principal={data.principal_reasons} decision={review?.final_decision === 'REJECT' ? 'REJECT' : data.decision} />
             </div>
           )}
+
+          <div className="case-area case-area--letter">
+            <LetterPanel record={data} review={review} counteroffer={counteroffer} letter={data.letter} />
+          </div>
 
           <div className="case-area case-area--lab">
             {recompute.status === 'ready' && thresholds ? (

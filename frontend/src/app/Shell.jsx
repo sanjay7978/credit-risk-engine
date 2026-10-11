@@ -21,6 +21,7 @@ const NAV_GROUPS = [
   {
     label: 'System',
     items: [
+      { to: '/guide', label: 'Project guide', icon: 'chat' },
       { to: '/model', label: 'Model & system', icon: 'layers' },
       { to: '/monitoring', label: 'Monitoring', icon: 'gauge' },
       { to: '/challenger', label: 'Champion vs challenger', icon: 'scale' },

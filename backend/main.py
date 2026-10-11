@@ -10,14 +10,15 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Response, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy import desc, func, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, selectinload
 
+from backend import ai
 from backend.database import check_database_health, get_db
-from backend.models import AssessmentAudit, CounterOffer, LoanOutcome, ModelLifecycleEvent, ModelRegistry, ReviewDecision
+from backend.models import AssessmentAudit, CounterOffer, DecisionLetter, LoanOutcome, ModelLifecycleEvent, ModelRegistry, ReviewDecision
 from backend.reviews import classify_review_outcome, review_summary
 from backend.shadow import record_shadow, shadow_summary
 from backend.schemas import (
@@ -34,6 +35,10 @@ from backend.schemas import (
     CounterofferRecord,
     CounterofferSearchRequest,
     CounterofferSearchResponse,
+    DecisionLetterRecord,
+    GuideRequest,
+    GuideResponse,
+    LetterRequest,
     LoanOutcomeCreateRequest,
     PriceRequest,
     PriceResponse,
@@ -704,6 +709,82 @@ def issue_counteroffer(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=f"Database error while recording the counteroffer. Nothing was recorded: {exc}",
         ) from exc
+
+
+def _client_key(request: Request) -> str:
+    """Per-visitor key for the AI rate limits (the client address behind the proxy)."""
+    return request.client.host if request.client else "unknown"
+
+
+@app.get("/ai/status", status_code=status.HTTP_200_OK, summary="Whether the AI features are on, the model, and today's estimated spend")
+def get_ai_status() -> dict[str, Any]:
+    return {**ai.ai_status(), "suggested_questions": ai.SUGGESTED_QUESTIONS, "documents": [title for _, title, _ in ai.guide_documents()]}
+
+
+@app.post("/ai/guide", response_model=GuideResponse, status_code=status.HTTP_200_OK, summary="Ask the project guide (answers from the project documents, with citations)")
+def ask_project_guide(payload: GuideRequest, request: Request) -> dict[str, Any]:
+    """Answer a visitor's question about the project from its own documents. Nothing is recorded."""
+    try:
+        return ai.ask_guide([m.model_dump() for m in payload.messages], _client_key(request))
+    except ai.AIUnavailable as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+    except ai.AILimitReached as exc:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
+    except ai.AIRefused as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="The guide can't answer that. Try asking about how the project works.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    except Exception as exc:  # the AI service failing must not look like an engine failure
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="The AI service could not be reached. Try again shortly.") from exc
+
+
+@app.post(
+    "/history/{assessment_id}/letter",
+    response_model=DecisionLetterRecord,
+    status_code=status.HTTP_201_CREATED,
+    summary="Draft and record the applicant letter for a declined or counteroffered case",
+)
+def draft_decision_letter(
+    assessment_id: str,
+    request: Request,
+    payload: LetterRequest | None = None,
+    db: Session = Depends(get_db),
+) -> dict[str, Any]:
+    """Draft a letter from the recorded case only: its stated principal reasons and any issued counteroffer.
+
+    The AI words the letter; the server inserts the official reason statements and every
+    amount, and uses the template when the AI is unavailable or its draft fails validation.
+    The assessment is never modified; each draft is recorded and the latest is shown.
+    """
+    try:
+        record = db.scalar(select(AssessmentAudit).where(AssessmentAudit.assessment_id == assessment_id))
+        if record is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=f"Assessment audit record '{assessment_id}' not found.")
+        try:
+            facts = ai.letter_facts(record)
+        except ai.LetterIneligible as exc:
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc)) from exc
+        drafted = ai.draft_letter(facts, _client_key(request), use_ai=(payload or LetterRequest()).use_ai)
+        meta = drafted.pop("meta")
+        letter = DecisionLetter(
+            assessment_id=assessment_id,
+            created_at=datetime.now(timezone.utc),
+            kind=facts.kind,
+            generated_by=meta["generated_by"],
+            model=meta["model"],
+            prompt_version=meta["prompt_version"],
+            fallback_reason=(meta["fallback_reason"] or None) and meta["fallback_reason"][:300],
+            content=drafted,
+        )
+        db.add(letter)
+        db.commit()
+        db.refresh(letter)
+        return letter.to_dict()
+    except HTTPException:
+        raise
+    except SQLAlchemyError as exc:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=f"Database error while recording the letter: {exc}") from exc
 
 
 @app.get("/monitoring/summary", status_code=status.HTTP_200_OK, summary="Drift of recent recorded assessments against the reference population")

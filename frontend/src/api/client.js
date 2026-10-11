@@ -184,3 +184,23 @@ export function getMonitoringSummary({ window = 500 } = {}, options = {}) {
 export function getShadowSummary({ window = 1000 } = {}, options = {}) {
   return request(`/mlops/shadow/summary?window=${window}`, { ...options, fallbackMessage: 'Failed to load the challenger comparison' });
 }
+
+/** Whether the AI features are on, the model, and the guide's suggested questions. */
+export function getAiStatus(options = {}) {
+  return request('/ai/status', { ...options, fallbackMessage: 'Failed to read the AI status' });
+}
+
+/** Ask the project guide; `messages` is the conversation so far, ending with the question. */
+export function askGuide(messages, options = {}) {
+  return request('/ai/guide', { method: 'POST', payload: { messages }, ...options, fallbackMessage: 'The guide could not answer' });
+}
+
+/** Draft and record the applicant letter for a declined or counteroffered case. */
+export function draftLetter(assessmentId, { useAi = true } = {}, options = {}) {
+  return request(`/history/${encodeURIComponent(assessmentId)}/letter`, {
+    method: 'POST',
+    payload: { use_ai: useAi },
+    ...options,
+    fallbackMessage: 'Failed to draft the letter',
+  });
+}
