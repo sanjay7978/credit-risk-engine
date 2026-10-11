@@ -1,0 +1,754 @@
+"""AI features: the project guide and plain-language decision letters (Claude or Gemini).
+
+Neither feature sees or changes a PD or a decision. The guide answers from the project's own
+documents, with citations. The letter writer only words a letter around facts the server
+already recorded (the stated principal reasons and any issued counteroffer); the server
+inserts the official reason statements and every number itself, and falls back to a
+template letter whenever the AI is unavailable or its draft fails validation.
+
+Configuration (environment):
+    AI_PROVIDER              "anthropic" (Claude) or "gemini"; when unset, whichever key is set,
+                             Claude first
+    ANTHROPIC_API_KEY        enables the features on Claude (default model claude-opus-5-5)
+    GEMINI_API_KEY           enables them on Gemini (default model gemini-3.8-flash; the free
+                             tier costs nothing, and Google may use free-tier inputs to improve
+                             its products)
+                             Without a key for the chosen provider the guide is off and letters
+                             use the template.
+    ENABLE_AI=0              turns them off even with a key
+    AI_MODEL                 overrides the provider's default model
+    AI_DAILY_BUDGET_USD      estimated spend cap per UTC day, default 2.00 (Gemini free tier: 0)
+    AI_GUIDE_RATE / AI_LETTER_RATE   per-client limits as "<count>/<seconds>",
+                             defaults 12/600 and 6/3600
+
+The rate limits and the budget are kept in process memory: they reset when the API restarts,
+which is acceptable for a demo but not for production billing control.
+"""
+
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import threading
+import time
+from collections import defaultdict, deque
+from dataclasses import dataclass
+from datetime import datetime, timezone
+from functools import lru_cache
+from pathlib import Path
+from typing import Any
+
+logger = logging.getLogger(__name__)
+ROOT = Path(__file__).resolve().parent.parent
+
+DEFAULT_MODEL = "claude-opus-5-5"
+DEFAULT_MODELS = {"anthropic": DEFAULT_MODEL, "gemini": "gemini-3.8-flash"}
+KEY_ENV = {"anthropic": "ANTHROPIC_API_KEY", "gemini": "GEMINI_API_KEY"}
+FALLBACK_BETA = "server-side-fallback-2026-07-01"
+GUIDE_PROMPT_VERSION = "guide_v1"
+LETTER_PROMPT_VERSION = "letter_v1"
+
+# Estimated USD per million tokens, for the daily budget only (input, output, cache write, cache read).
+PRICES = {
+    "claude-opus-5-5": (4.00, 20.00, 5.00, 0.20),
+    "claude-sonnet-5-5": (2.00, 10.00, 2.50, 0.20),
+    "claude-haiku-5-5": (0.10, 0.50, 0.125, 0.01),
+}
+FREE = (0.0, 0.0, 0.0, 0.0)  # Gemini models are assumed to run on the free tier
+
+
+def _prices(model: str) -> tuple[float, float, float, float]:
+    if model in PRICES:
+        return PRICES[model]
+    return FREE if model.startswith("gemini") else PRICES[DEFAULT_MODEL]
+
+
+class AIUnavailable(Exception):
+    """The AI features are off (no key, or ENABLE_AI=0)."""
+
+
+class AILimitReached(Exception):
+    """A per-client rate limit or the daily budget was reached."""
+
+
+class AIRefused(Exception):
+    """The model declined the request."""
+
+
+def ai_provider() -> str:
+    explicit = os.getenv("AI_PROVIDER", "").strip().lower()
+    if explicit in KEY_ENV:
+        return explicit
+    for provider in ("anthropic", "gemini"):
+        if os.getenv(KEY_ENV[provider], "").strip():
+            return provider
+    return "anthropic"
+
+
+def ai_model() -> str:
+    default = DEFAULT_MODELS[ai_provider()]
+    return os.getenv("AI_MODEL", default).strip() or default
+
+
+def ai_enabled() -> bool:
+    if os.getenv("ENABLE_AI", "1").strip().lower() in {"0", "false", "no", "off"}:
+        return False
+    return bool(os.getenv(KEY_ENV[ai_provider()], "").strip())
+
+
+@lru_cache(maxsize=1)
+def _client():
+    import anthropic
+
+    return anthropic.Anthropic(max_retries=2, timeout=90.0)
+
+
+@lru_cache(maxsize=1)
+def _gemini_client():
+    from google import genai
+    from google.genai import types
+
+    # Retry brief server-side overloads (the free tier returns 503 at busy times), never quota 429s.
+    retry = types.HttpRetryOptions(attempts=3, initial_delay=1.0, max_delay=8.0, http_status_codes=[500, 502, 503, 504])
+    return genai.Client(api_key=os.getenv("GEMINI_API_KEY", "").strip(), http_options=types.HttpOptions(retry_options=retry, timeout=90_000))
+
+
+def ai_status() -> dict[str, Any]:
+    return {
+        "enabled": ai_enabled(),
+        "provider": ai_provider(),
+        "model": ai_model(),
+        "budget": BUDGET.snapshot(),
+        "guide_prompt_version": GUIDE_PROMPT_VERSION,
+        "letter_prompt_version": LETTER_PROMPT_VERSION,
+    }
+
+
+# ---------------------------------------------------------------------------------------
+# Limits
+# ---------------------------------------------------------------------------------------
+
+
+def _rate(env: str, default: str) -> tuple[int, float]:
+    raw = os.getenv(env, default)
+    try:
+        count, seconds = raw.split("/")
+        return max(1, int(count)), max(1.0, float(seconds))
+    except ValueError:
+        count, seconds = default.split("/")
+        return int(count), float(seconds)
+
+
+class RateLimiter:
+    """Sliding-window limit per client key."""
+
+    def __init__(self, env: str, default: str):
+        self.env, self.default = env, default
+        self._hits: dict[str, deque[float]] = defaultdict(deque)
+        self._lock = threading.Lock()
+
+    def check(self, key: str) -> None:
+        limit, window = _rate(self.env, self.default)
+        now = time.monotonic()
+        with self._lock:
+            hits = self._hits[key]
+            while hits and now - hits[0] > window:
+                hits.popleft()
+            if len(hits) >= limit:
+                wait = int(window - (now - hits[0])) + 1
+                raise AILimitReached(f"Too many requests. Try again in about {wait} seconds.")
+            hits.append(now)
+
+    def reset(self) -> None:
+        with self._lock:
+            self._hits.clear()
+
+
+class DailyBudget:
+    """Estimated spend per UTC day; requests are refused once the cap is reached."""
+
+    def __init__(self) -> None:
+        self._day = ""
+        self._spent = 0.0
+        self._lock = threading.Lock()
+
+    @staticmethod
+    def cap() -> float:
+        try:
+            return max(0.0, float(os.getenv("AI_DAILY_BUDGET_USD", "2.00")))
+        except ValueError:
+            return 2.00
+
+    def _roll(self) -> None:
+        today = datetime.now(timezone.utc).date().isoformat()
+        if today != self._day:
+            self._day, self._spent = today, 0.0
+
+    def check(self) -> None:
+        with self._lock:
+            self._roll()
+            if self._spent >= self.cap():
+                raise AILimitReached("Today's AI budget for this demo is used up. It resets at midnight UTC.")
+
+    def add(self, model: str, usage: dict[str, int]) -> float:
+        p_in, p_out, p_write, p_read = _prices(model)
+        cost = (
+            usage.get("input_tokens", 0) * p_in
+            + usage.get("output_tokens", 0) * p_out
+            + usage.get("cache_creation_input_tokens", 0) * p_write
+            + usage.get("cache_read_input_tokens", 0) * p_read
+        ) / 1_000_000
+        with self._lock:
+            self._roll()
+            self._spent += cost
+        return cost
+
+    def snapshot(self) -> dict[str, Any]:
+        with self._lock:
+            self._roll()
+            return {"day": self._day, "spent_usd": round(self._spent, 4), "cap_usd": self.cap()}
+
+    def reset(self) -> None:
+        with self._lock:
+            self._day, self._spent = "", 0.0
+
+
+GUIDE_LIMIT = RateLimiter("AI_GUIDE_RATE", "12/600")
+LETTER_LIMIT = RateLimiter("AI_LETTER_RATE", "6/3600")
+BUDGET = DailyBudget()
+
+
+def _call(**params: Any):
+    """One Messages API call with refusal fallbacks; records the spend against the budget."""
+    BUDGET.check()
+    model = ai_model()
+    response = _client().beta.messages.create(
+        model=model,
+        betas=[FALLBACK_BETA],
+        fallbacks="default",
+        max_tokens=16000,
+        **params,
+    )
+    BUDGET.add(getattr(response, "model", model) or model, _usage(response))
+    if response.stop_reason == "refusal":
+        raise AIRefused("The model declined this request.")
+    return response
+
+
+def _usage(response) -> dict[str, int]:
+    u = response.usage
+    return {k: int(getattr(u, k, 0) or 0) for k in ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")}
+
+
+def _gemini_usage(response) -> dict[str, int]:
+    u = getattr(response, "usage_metadata", None)
+    get = lambda k: int(getattr(u, k, 0) or 0) if u is not None else 0  # noqa: E731
+    cached = get("cached_content_token_count")
+    return {
+        "input_tokens": max(0, get("prompt_token_count") - cached),
+        "output_tokens": get("candidates_token_count") + get("thoughts_token_count"),
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": cached,
+    }
+
+
+def _gemini_json(system: str, contents: list[dict[str, Any]], schema: dict[str, Any], thinking: str = "LOW") -> tuple[dict[str, Any], str, dict[str, int]]:
+    """One Gemini call constrained to a JSON schema; returns (parsed JSON, model, usage).
+
+    `thinking` is the Gemini thinking level: LOW keeps guide answers quick; letters use MEDIUM.
+    """
+    from google.genai import errors, types
+
+    BUDGET.check()
+    model = ai_model()
+    try:
+        response = _gemini_client().models.generate_content(
+            model=model,
+            contents=contents,
+            config=types.GenerateContentConfig(
+                system_instruction=system,
+                response_mime_type="application/json",
+                response_json_schema=schema,
+                thinking_config=types.ThinkingConfig(thinking_level=getattr(types.ThinkingLevel, thinking)),
+                max_output_tokens=16000,
+            ),
+        )
+    except errors.ClientError as exc:
+        if getattr(exc, "code", None) == 429:
+            raise AILimitReached("The free Gemini quota for this demo is used up for now. Try again later.") from exc
+        raise
+    usage = _gemini_usage(response)
+    BUDGET.add(model, usage)
+    feedback = getattr(response, "prompt_feedback", None)
+    if feedback is not None and getattr(feedback, "block_reason", None):
+        raise AIRefused("The model declined this request.")
+    text = response.text
+    if not text:
+        raise AIRefused("The model returned no answer.")
+    return json.loads(text), getattr(response, "model_version", None) or model, usage
+
+
+# ---------------------------------------------------------------------------------------
+# 1. Project guide
+# ---------------------------------------------------------------------------------------
+
+# The documents the guide answers from, in a fixed order so the cached prefix stays stable.
+# docs/PROJECT_STATE.md is a historical build log and is left out on purpose.
+GUIDE_SOURCES: list[tuple[str, str]] = [
+    ("README.md", "README: overview, features, results and architecture"),
+    ("docs/problem_definition.md", "Problem definition"),
+    ("docs/data_dictionary.md", "Data dictionary"),
+    ("docs/leakage_analysis.md", "Leakage analysis"),
+    ("docs/modeling_strategy.md", "Modeling strategy"),
+    ("docs/calibration.md", "Calibration"),
+    ("docs/explainability.md", "Explainability"),
+    ("docs/decision_policy.md", "Decision policy"),
+    ("docs/decision_engine.md", "Decision engine"),
+    ("docs/error_analysis.md", "Error analysis"),
+    ("docs/robustness.md", "Robustness"),
+    ("docs/model_card.md", "Model card"),
+    ("docs/mlops_lifecycle.md", "MLOps lifecycle"),
+    ("docs/api.md", "API reference"),
+    ("reports/challenger/REPORT.md", "Challenger model report"),
+    ("reports/phase5/fairness_analysis.md", "Fairness analysis"),
+    ("reports/phase7/ROBUSTNESS_REPORT.md", "Robustness report"),
+    ("reports/phase8/FAIRNESS_REPORT.md", "Fairness report"),
+    ("data/evaluation/README.md", "Held-out benchmark"),
+    ("frontend/README.md", "Workbench (frontend) guide"),
+]
+
+GUIDE_SYSTEM = """You are the guide for the Credit Risk Decision Engine, a portfolio project: an explainable credit-risk model with calibrated probabilities of default, a versioned decision policy, an audit ledger, monitoring, a shadow challenger model and an underwriter workbench. Visitors to its website, often recruiters, engineers or people in lending, ask you how it works.
+
+Answer from the project documents in the conversation and cite them. If they don't cover a question, say so plainly and point to the part of the workbench or the document most likely to help. Never invent figures; quote numbers only as the documents state them.
+
+Write for a smart reader who may not know credit risk: short answers (usually under 180 words), plain language, jargon explained the first time. Use short paragraphs or a few bullets, no headings.
+
+You can't run assessments, see live cases or change anything. The engine is an illustrative demo, not a lender: don't give personal credit or financial advice. For requests unrelated to this project, say briefly that you only answer questions about it."""
+
+SUGGESTED_QUESTIONS = [
+    "What does this project do, in two sentences?",
+    "How is the probability of default calibrated, and why does it matter?",
+    "How do you prevent data leakage?",
+    "What is the challenger model, and why isn't it serving yet?",
+    "How are decline reasons chosen, and which factors are never stated?",
+    "What are the main limitations?",
+]
+
+MAX_GUIDE_TURNS = 12
+MAX_QUESTION_CHARS = 1000
+MAX_ANSWER_CHARS = 8000
+
+
+@lru_cache(maxsize=1)
+def guide_documents() -> tuple[tuple[str, str, str], ...]:
+    """(path, title, text) for every guide source present on disk."""
+    out = []
+    for rel, title in GUIDE_SOURCES:
+        path = ROOT / rel
+        if path.is_file():
+            out.append((rel, title, path.read_text(encoding="utf-8")))
+    return tuple(out)
+
+
+def _document_blocks() -> list[dict[str, Any]]:
+    blocks = [
+        {
+            "type": "document",
+            "source": {"type": "text", "media_type": "text/plain", "data": text},
+            "title": title,
+            "context": f"Project file {rel}",
+            "citations": {"enabled": True},
+        }
+        for rel, title, text in guide_documents()
+    ]
+    if blocks:
+        blocks[-1]["cache_control"] = {"type": "ephemeral"}  # the documents are the cached prefix
+    return blocks
+
+
+def validate_guide_messages(messages: list[dict[str, str]]) -> list[dict[str, str]]:
+    if not messages or len(messages) > MAX_GUIDE_TURNS:
+        raise ValueError(f"Send between 1 and {MAX_GUIDE_TURNS} messages.")
+    cleaned = []
+    for i, m in enumerate(messages):
+        role, content = m.get("role"), (m.get("content") or "").strip()
+        expected = "user" if i % 2 == 0 else "assistant"
+        if role != expected:
+            raise ValueError("Messages must alternate user and assistant, starting and ending with the user.")
+        if not content:
+            raise ValueError("Messages cannot be empty.")
+        limit = MAX_QUESTION_CHARS if role == "user" else MAX_ANSWER_CHARS
+        if len(content) > limit:
+            raise ValueError(f"A {role} message is longer than {limit} characters.")
+        cleaned.append({"role": role, "content": content})
+    if cleaned[-1]["role"] != "user":
+        raise ValueError("The last message must be the visitor's question.")
+    return cleaned
+
+
+def ask_guide(messages: list[dict[str, str]], client_key: str) -> dict[str, Any]:
+    """Answer the visitor's latest question from the project documents, with citations."""
+    if not ai_enabled():
+        raise AIUnavailable("The AI guide isn't configured on this server.")
+    history = validate_guide_messages(messages)
+    GUIDE_LIMIT.check(client_key)
+    if ai_provider() == "gemini":
+        return _gemini_guide(history)
+    return _claude_guide(history)
+
+
+def _claude_guide(history: list[dict[str, str]]) -> dict[str, Any]:
+    first = history[0]
+    api_messages: list[dict[str, Any]] = [
+        {"role": "user", "content": [*_document_blocks(), {"type": "text", "text": first["content"]}]},
+        *({"role": m["role"], "content": m["content"]} for m in history[1:]),
+    ]
+    response = _call(system=GUIDE_SYSTEM, output_config={"effort": "low"}, messages=api_messages)
+
+    titles = {title: rel for rel, title, _ in guide_documents()}
+    parts, sources = [], {}
+    for block in response.content:
+        if getattr(block, "type", None) != "text":
+            continue
+        cites = []
+        for c in getattr(block, "citations", None) or []:
+            title = getattr(c, "document_title", None) or ""
+            cites.append({"document": title, "path": titles.get(title), "quote": (getattr(c, "cited_text", "") or "").strip()[:400]})
+            if title:
+                sources[title] = titles.get(title)
+        parts.append({"text": block.text, "citations": cites})
+    answer = "".join(p["text"] for p in parts).strip()
+    if not answer:
+        raise AIRefused("The guide returned no answer.")
+    return {
+        "answer": answer,
+        "parts": parts,
+        "sources": [{"document": t, "path": p} for t, p in sources.items()],
+        "model": getattr(response, "model", ai_model()),
+        "prompt_version": GUIDE_PROMPT_VERSION,
+        "usage": _usage(response),
+    }
+
+
+GEMINI_GUIDE_FORMAT = """
+
+Reply as JSON: "answer" is your reply (plain text, following the rules above), and "sources" lists up to four passages you relied on, each with the exact document title and a quote copied word for word from that document (one sentence, at most 40 words). Leave sources empty if the documents don't cover the question."""
+
+
+def _normalise(text: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"[*_`#>|]", "", text)).strip().lower()
+
+
+@lru_cache(maxsize=1)
+def _normalised_documents() -> dict[str, tuple[str, str]]:
+    return {title: (rel, _normalise(text)) for rel, title, text in guide_documents()}
+
+
+def _gemini_guide(history: list[dict[str, str]]) -> dict[str, Any]:
+    """Gemini has no document citations: it returns quotes, and only quotes found verbatim in the named document are shown."""
+    docs = guide_documents()
+    titles = [title for _, title, _ in docs]
+    system = GUIDE_SYSTEM + GEMINI_GUIDE_FORMAT + "\n\n# Project documents\n\n" + "\n\n".join(
+        f'<document title="{title}" path="{rel}">\n{text}\n</document>' for rel, title, text in docs
+    )
+    schema = {
+        "type": "object",
+        "properties": {
+            "answer": {"type": "string"},
+            "sources": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {"document": {"type": "string", "enum": titles}, "quote": {"type": "string"}},
+                    "required": ["document", "quote"],
+                },
+            },
+        },
+        "required": ["answer", "sources"],
+    }
+    contents = [{"role": "user" if m["role"] == "user" else "model", "parts": [{"text": m["content"]}]} for m in history]
+    data, model, usage = _gemini_json(system, contents, schema)
+    answer = (data.get("answer") or "").strip()
+    if not answer:
+        raise AIRefused("The guide returned no answer.")
+
+    normalised = _normalised_documents()
+    citations, sources = [], {}
+    for source in data.get("sources") or []:
+        title, quote = source.get("document"), (source.get("quote") or "").strip()
+        rel, text = normalised.get(title, (None, ""))
+        needle = _normalise(quote)
+        if rel and len(needle) >= 12 and needle in text:  # drop anything not actually in that document
+            citations.append({"document": title, "path": rel, "quote": quote[:400]})
+            sources[title] = rel
+    return {
+        "answer": answer,
+        "parts": [{"text": answer, "citations": citations}],
+        "sources": [{"document": t, "path": p} for t, p in sources.items()],
+        "model": model,
+        "prompt_version": GUIDE_PROMPT_VERSION,
+        "usage": usage,
+    }
+
+
+# ---------------------------------------------------------------------------------------
+# 3. Decision letters
+# ---------------------------------------------------------------------------------------
+
+LETTER_SYSTEM = """You draft letters to loan applicants for an illustrative lender, from facts the lender's system recorded. Write warmly and plainly, as a respectful human would, at a reading level a 14-year-old could follow.
+
+Rules:
+- Explain each stated reason in one or two plain sentences: what the factor means and why a lender looks at it. Explain only the reasons you are given, in your own words, without adding factors.
+- Write no digits or numbers in words; the lender's system inserts every amount, term and rate itself.
+- Never mention credit scores, probabilities, models, algorithms or AI, and never mention age, gender, family, household, region or any personal characteristic.
+- Don't promise approval, give financial advice, or speculate about the applicant's circumstances.
+- With a counteroffer, describe it as an alternative the applicant can accept or decline, and invite them to get in touch."""
+
+LETTER_FIELDS = ("subject", "opening", "offer_summary", "next_steps", "closing")
+
+# What each statable reason actually measures (src/reason_codes.py ELIGIBLE_REASON_GROUPS and the
+# features behind it), so the letter explains the real factor instead of guessing from its title.
+REASON_MEANINGS: dict[str, str] = {
+    "PR01": "the loan amount requested compared with the applicant's income",
+    "PR02": "the size of the repayments on the loan being requested, compared with the applicant's income",
+    "PR03": "the applicant's income",
+    "PR04": "the size of the loan requested",
+    "PR05": "the size of the scheduled repayments on the loan being requested (not other debts)",
+    "PR06": "the price of the goods being bought compared with the amount being borrowed",
+    "PR07": "how long the applicant has been in their current job, or that no employment length was given",
+    "PR08": "the type of income the applicant has, such as wages, a pension or business income",
+    "PR09": "the applicant's occupation",
+    "PR10": "the type of organisation the applicant works for",
+    "PR11": "the type of loan requested: a cash loan or revolving credit",
+    "PR12": "how many times lenders have recently checked the applicant's credit file",
+    "PR13": "how recently the applicant's phone number changed",
+    "PR14": "the applicant's housing situation and whether they own property",
+    "PR15": "whether the applicant owns a car, and its age",
+    "PR16": "how many credit accounts the applicant already has",
+    "PR17": "how much is owed on the applicant's existing credit compared with its credit limits",
+    "PR18": "overdue payments on the applicant's existing credit",
+    "PR19": "how long it has been since the applicant last took out credit",
+    "PR20": "how many earlier applications the applicant made with this lender, and how many were refused",
+    "PR21": "whether the applicant's past loan instalments were paid on time and in full",
+    "PR22": "the applicant's credit card balances compared with their limits, and late card payments",
+}
+NUMBER_PATTERN = re.compile(r"\d")
+
+
+class LetterIneligible(Exception):
+    pass
+
+
+@dataclass(frozen=True)
+class LetterFacts:
+    assessment_id: str
+    kind: str  # "decline" or "counteroffer"
+    reasons: list[dict[str, str]]  # [{code, statement}]
+    requested_amount: float | None
+    offer: dict[str, Any] | None  # {amount, months, apr, monthly_payment}
+
+
+def letter_facts(record) -> LetterFacts:
+    """What a letter may say about a recorded case. Raises LetterIneligible when no letter applies."""
+    principal = record.principal_reasons or {}
+    reasons = [{"code": r["code"], "statement": r["statement"]} for r in principal.get("reasons") or []]
+    offer = record.counteroffer
+    final = record.review.final_decision if record.review else record.decision
+    requested = (record.applicant_data or {}).get("AMT_CREDIT")
+
+    if offer is not None:
+        kind = "counteroffer"
+    elif final == "REJECT":
+        kind = "decline"
+    elif final == "APPROVE":
+        raise LetterIneligible("This application was approved. Letters are drafted for declines and counteroffers.")
+    else:
+        raise LetterIneligible("This case is waiting for an underwriter decision. Record the decision or issue a counteroffer first.")
+    if not reasons:
+        raise LetterIneligible("This case has no recorded principal reasons, so a letter can't state why.")
+    return LetterFacts(
+        assessment_id=record.assessment_id,
+        kind=kind,
+        reasons=reasons,
+        requested_amount=float(requested) if requested is not None else None,
+        offer=None if offer is None else {
+            "amount": offer.offered_amount,
+            "months": offer.months,
+            "apr": offer.apr,
+            "monthly_payment": offer.monthly_payment,
+        },
+    )
+
+
+def _letter_schema(codes: list[str]) -> dict[str, Any]:
+    text = {"type": "string"}
+    return {
+        "type": "object",
+        "properties": {
+            "subject": text,
+            "opening": text,
+            "reasons": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {"code": {"type": "string", "enum": codes}, "plain_explanation": text},
+                    "required": ["code", "plain_explanation"],
+                    "additionalProperties": False,
+                },
+            },
+            "offer_summary": text,
+            "next_steps": text,
+            "closing": text,
+        },
+        "required": ["subject", "opening", "reasons", "offer_summary", "next_steps", "closing"],
+        "additionalProperties": False,
+    }
+
+
+def _letter_prompt(facts: LetterFacts) -> str:
+    reasons = "\n".join(
+        f"- {r['code']}: {r['statement']}" + (f" (what it measures: {REASON_MEANINGS[r['code']]})" if r["code"] in REASON_MEANINGS else "")
+        for r in facts.reasons
+    )
+    if facts.kind == "counteroffer":
+        situation = (
+            "The applicant asked for a loan the lender could not approve as requested. The lender is offering a smaller "
+            "loan and/or a different term instead (the system inserts the terms). Write offer_summary as one or two "
+            "sentences introducing that alternative without any numbers."
+        )
+    else:
+        situation = "The lender declined the application. Leave offer_summary as an empty string."
+    return (
+        f"Letter type: {facts.kind}\n{situation}\n\n"
+        f"Principal reasons the lender states (explain every one, keep the codes, and explain exactly what each measures as described, without reinterpreting it):\n{reasons}\n\n"
+        "Write subject (short), opening (two or three sentences: thank them, give the outcome), reasons, "
+        "next_steps (how to ask questions or request the full reasons, and that they may reapply later), "
+        "and closing (one sentence)."
+    )
+
+
+def _validate_draft(draft: dict[str, Any], facts: LetterFacts) -> str | None:
+    """Why an AI draft can't be used, or None when it is fine."""
+    codes = [r["code"] for r in facts.reasons]
+    got = [r.get("code") for r in draft.get("reasons", [])]
+    if sorted(got) != sorted(codes):
+        return "the draft did not explain exactly the stated reasons"
+    texts = [draft.get(f, "") for f in LETTER_FIELDS] + [r.get("plain_explanation", "") for r in draft["reasons"]]
+    if any(not isinstance(t, str) for t in texts):
+        return "the draft has a malformed field"
+    if any(NUMBER_PATTERN.search(t) for t in texts):
+        return "the draft contained numbers, which only the system may insert"
+    if any(not (draft.get(f) or "").strip() for f in ("subject", "opening", "next_steps", "closing")):
+        return "the draft left a required section empty"
+    if any(len(t) > 1200 for t in texts):
+        return "a section of the draft was too long"
+    return None
+
+
+def _template_draft(facts: LetterFacts) -> dict[str, Any]:
+    offer = facts.kind == "counteroffer"
+    return {
+        "subject": "An alternative offer for your loan application" if offer else "Your loan application",
+        "opening": (
+            "Thank you for applying. We weren't able to approve the loan as you requested it, but we can offer an alternative."
+            if offer else
+            "Thank you for applying. After reviewing your application, we aren't able to approve it at this time."
+        ),
+        "reasons": [{"code": r["code"], "plain_explanation": ""} for r in facts.reasons],
+        "offer_summary": "We would be able to lend on the terms below. You are free to accept or decline them." if offer else "",
+        "next_steps": "If you have questions about this decision, contact us and we'll explain it. You're welcome to apply again in the future.",
+        "closing": "Thank you for considering us.",
+    }
+
+
+def _assemble(draft: dict[str, Any], facts: LetterFacts) -> dict[str, Any]:
+    by_code = {r["code"]: r.get("plain_explanation", "") for r in draft["reasons"]}
+    reasons = [{"code": r["code"], "statement": r["statement"], "explanation": by_code.get(r["code"], "").strip()} for r in facts.reasons]
+    letter = {
+        "kind": facts.kind,
+        "subject": draft["subject"].strip(),
+        "salutation": "Dear applicant,",
+        "opening": draft["opening"].strip(),
+        "reasons_heading": "The main reasons for this decision" if facts.kind == "decline" else "Why we couldn't approve the original request",
+        "reasons": reasons,
+        "requested_amount": facts.requested_amount,
+        "offer": facts.offer,
+        "offer_summary": (draft.get("offer_summary") or "").strip() if facts.offer else "",
+        "next_steps": draft["next_steps"].strip(),
+        "closing": draft["closing"].strip(),
+        "sign_off": "Lending team (illustrative)",
+        "notice": "Illustrative letter from a portfolio demo. It is not a real credit decision.",
+    }
+    letter["text"] = render_letter_text(letter)
+    return letter
+
+
+def _fmt_amount(value: float | None) -> str:
+    return "—" if value is None else f"{value:,.0f}"
+
+
+def render_letter_text(letter: dict[str, Any]) -> str:
+    """Plain-text version for copying."""
+    lines = [f"Subject: {letter['subject']}", "", letter["salutation"], "", letter["opening"], ""]
+    if letter.get("requested_amount") is not None:
+        lines += [f"Amount requested: {_fmt_amount(letter['requested_amount'])}", ""]
+    lines.append(letter["reasons_heading"] + ":")
+    for r in letter["reasons"]:
+        lines.append(f"- {r['statement']}" + (f". {r['explanation']}" if r["explanation"] else ""))
+    lines.append("")
+    if letter.get("offer"):
+        o = letter["offer"]
+        if letter["offer_summary"]:
+            lines += [letter["offer_summary"], ""]
+        lines += [
+            f"Loan amount: {_fmt_amount(o['amount'])}",
+            f"Term: {o['months']} months",
+            f"Interest rate (APR): {o['apr'] * 100:.1f}%",
+            f"Monthly payment: {_fmt_amount(o['monthly_payment'])}",
+            "",
+        ]
+    lines += [letter["next_steps"], "", letter["closing"], "", letter["sign_off"], "", letter["notice"]]
+    return "\n".join(lines)
+
+
+def _letter_json(prompt: str, schema: dict[str, Any]) -> tuple[dict[str, Any], str, dict[str, int]]:
+    """The letter wording as JSON from the configured provider: (draft, model, usage)."""
+    if ai_provider() == "gemini":
+        return _gemini_json(LETTER_SYSTEM, [{"role": "user", "parts": [{"text": prompt}]}], schema, thinking="MEDIUM")
+    response = _call(
+        system=LETTER_SYSTEM,
+        output_config={"effort": "medium", "format": {"type": "json_schema", "schema": schema}},
+        messages=[{"role": "user", "content": prompt}],
+    )
+    text = next(b.text for b in response.content if getattr(b, "type", None) == "text")
+    return json.loads(text), getattr(response, "model", ai_model()), _usage(response)
+
+
+def draft_letter(facts: LetterFacts, client_key: str, *, use_ai: bool = True) -> dict[str, Any]:
+    """Draft the letter: AI wording when available and valid, otherwise the template."""
+    meta: dict[str, Any] = {"generated_by": "template", "model": None, "prompt_version": LETTER_PROMPT_VERSION, "fallback_reason": None, "usage": None}
+    draft = None
+    if use_ai and ai_enabled():
+        codes = [r["code"] for r in facts.reasons]
+        try:
+            LETTER_LIMIT.check(client_key)
+            candidate, model, usage = _letter_json(_letter_prompt(facts), _letter_schema(codes))
+            problem = _validate_draft(candidate, facts)
+            meta["usage"] = usage
+            if problem:
+                meta["fallback_reason"] = problem
+            else:
+                draft = candidate
+                meta.update(generated_by="ai", model=model)
+        except AILimitReached as exc:  # a limit never blocks the letter, only the AI wording
+            meta["fallback_reason"] = str(exc)
+        except AIRefused:
+            meta["fallback_reason"] = "the model declined to draft this letter"
+        except Exception as exc:  # network, parsing: the template still gives the applicant a letter
+            logger.warning("Letter drafting failed for %s: %s", facts.assessment_id, exc)
+            meta["fallback_reason"] = "the AI service could not be reached"
+    elif use_ai:
+        meta["fallback_reason"] = "AI is not configured on this server"
+    return {**_assemble(draft or _template_draft(facts), facts), **{"meta": meta}}

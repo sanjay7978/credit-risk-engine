@@ -34,6 +34,14 @@ services:
           type: web
           name: credit-risk-web
           property: host
+      # AI guide and letter wording (backend/ai.py). Set ONE of these in the Render dashboard
+      # (Gemini's free tier costs nothing); without a key the guide is off and letters use the template.
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: AI_DAILY_BUDGET_USD
+        value: "2.00"
 
   - type: web
     name: credit-risk-web

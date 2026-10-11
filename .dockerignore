@@ -6,6 +6,12 @@
 !backend/
 !src/
 !models/
+# The project guide answers from these documents (backend/ai.py GUIDE_SOURCES).
+!README.md
+!docs/*.md
+!reports/**/*.md
+!data/evaluation/README.md
+!frontend/README.md
 **/__pycache__
 **/*.pyc
 **/.pytest_cache

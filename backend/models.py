@@ -87,6 +87,14 @@ class AssessmentAudit(Base):
         cascade="all, delete-orphan",
     )
 
+    # Letters drafted for the applicant (AI-worded or template); the latest is shown
+    letters = relationship(
+        "DecisionLetter",
+        back_populates="assessment",
+        cascade="all, delete-orphan",
+        order_by="DecisionLetter.created_at",
+    )
+
     @property
     def bundle_model_version(self) -> str | None:
         """Extract semantic model version from bundle identifier if present (e.g. champion-v1.0.0 -> v1.0.0)."""
@@ -118,6 +126,7 @@ class AssessmentAudit(Base):
             "review": self.review.to_dict() if self.review else None,
             "counteroffer": self.counteroffer.to_dict() if self.counteroffer else None,
             "shadow": self.shadow_scores[-1].to_dict() if self.shadow_scores else None,
+            "letter": self.letters[-1].to_dict() if self.letters else None,
         }
 
 
@@ -415,4 +424,45 @@ class ShadowScore(Base):
             "decision": self.decision,
             "history_provided": self.history_provided,
             "latency_ms": self.latency_ms,
+        }
+
+
+class DecisionLetter(Base):
+    """A letter drafted for the applicant of a recorded case.
+
+    Built only from what the case recorded (stated principal reasons, any issued counteroffer).
+    `generated_by` says whether the wording came from the AI or the template.
+    """
+
+    __tablename__ = "decision_letters"
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    letter_id = Column(String(36), unique=True, nullable=False, index=True, default=lambda: str(uuid.uuid4()))
+    assessment_id = Column(
+        String(36),
+        ForeignKey("assessment_audit.assessment_id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    created_at = Column(DateTime(timezone=True), nullable=False, index=True, default=lambda: datetime.now(timezone.utc))
+    kind = Column(String(20), nullable=False)
+    generated_by = Column(String(20), nullable=False)
+    model = Column(String(100), nullable=True)
+    prompt_version = Column(String(40), nullable=False)
+    fallback_reason = Column(String(300), nullable=True)
+    content = Column(JsonType, nullable=False)
+
+    assessment = relationship("AssessmentAudit", back_populates="letters")
+
+    def to_dict(self) -> dict:
+        return {
+            "letter_id": self.letter_id,
+            "assessment_id": self.assessment_id,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "kind": self.kind,
+            "generated_by": self.generated_by,
+            "model": self.model,
+            "prompt_version": self.prompt_version,
+            "fallback_reason": self.fallback_reason,
+            "letter": self.content,
         }
