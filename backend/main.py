@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session, selectinload
 
 from backend import ai
 from backend.database import check_database_health, get_db
-from backend.models import AssessmentAudit, CounterOffer, DecisionLetter, LoanOutcome, ModelLifecycleEvent, ModelRegistry, ReviewDecision
+from backend.models import AssessmentAudit, CounterOffer, DecisionLetter, GuideAnswer, LoanOutcome, ModelLifecycleEvent, ModelRegistry, ReviewDecision
 from backend.reviews import classify_review_outcome, review_summary
 from backend.shadow import record_shadow, shadow_summary
 from backend.schemas import (
@@ -721,11 +721,47 @@ def get_ai_status() -> dict[str, Any]:
     return {**ai.ai_status(), "suggested_questions": ai.SUGGESTED_QUESTIONS, "documents": [title for _, title, _ in ai.guide_documents()]}
 
 
-@app.post("/ai/guide", response_model=GuideResponse, status_code=status.HTTP_200_OK, summary="Ask the project guide (answers from the project documents, with citations)")
-def ask_project_guide(payload: GuideRequest, request: Request) -> dict[str, Any]:
-    """Answer a visitor's question about the project from its own documents. Nothing is recorded."""
+def _stored_answer(db: Session, key: str) -> dict[str, Any] | None:
+    """A stored answer to the same opening question, if the documents haven't changed since."""
     try:
-        return ai.ask_guide([m.model_dump() for m in payload.messages], _client_key(request))
+        row = db.scalar(select(GuideAnswer).where(GuideAnswer.question_key == key, GuideAnswer.corpus_version == ai.corpus_version()))
+        if row is None:
+            return None
+        row.hits = (row.hits or 0) + 1
+        row.last_hit_at = datetime.now(timezone.utc)
+        db.commit()
+        return {**row.answer, "saved": True}
+    except SQLAlchemyError:
+        db.rollback()
+        return None
+
+
+def _store_answer(db: Session, key: str, question: str, answer: dict[str, Any]) -> None:
+    try:
+        db.add(GuideAnswer(question_key=key, corpus_version=ai.corpus_version(), question=question[:1000], answer=answer, model=answer.get("model")))
+        db.commit()
+    except (IntegrityError, SQLAlchemyError):  # another request stored it first, or the database is down
+        db.rollback()
+
+
+@app.post("/ai/guide", response_model=GuideResponse, status_code=status.HTTP_200_OK, summary="Ask the project guide (answers from the project documents)")
+def ask_project_guide(payload: GuideRequest, request: Request, db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Answer a visitor's question about the project from its own documents.
+
+    Answers to opening questions are stored and reused when the same question is asked again
+    (matched regardless of case and punctuation), until the documents change.
+    """
+    messages = [m.model_dump() for m in payload.messages]
+    key = ai.question_key(messages[0]["content"]) if len(messages) == 1 else None
+    if key:
+        stored = _stored_answer(db, key)
+        if stored is not None:
+            return stored
+    try:
+        answer = ai.ask_guide(messages, _client_key(request))
+        if key:
+            _store_answer(db, key, messages[0]["content"], answer)
+        return answer
     except ai.AIUnavailable as exc:
         raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
     except ai.AILimitReached as exc:

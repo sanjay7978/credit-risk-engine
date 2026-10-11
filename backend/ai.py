@@ -47,12 +47,13 @@ ROOT = Path(__file__).resolve().parent.parent
 
 DEFAULT_MODEL = "claude-opus-5-5"
 DEFAULT_MODELS = {"anthropic": DEFAULT_MODEL, "gemini": "gemini-3.8-flash"}
-# Free-tier Gemini models, best first. Each has its own daily request quota (gemini-3.8-flash allows
-# only 20 a day), so a request moves down the chain when a model is out of quota or overloaded.
-GEMINI_CHAIN = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-2.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
+# Free-tier Gemini models, fastest good one first (about 3 s per guide answer). Each has its own daily
+# request quota (gemini-3.8-flash allows only 20 a day), so a request moves down the chain when a
+# model is out of quota or overloaded.
+GEMINI_CHAIN = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-2.5-flash", "gemini-3.1-flash-lite"]
 KEY_ENV = {"anthropic": "ANTHROPIC_API_KEY", "gemini": "GEMINI_API_KEY"}
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
-GUIDE_PROMPT_VERSION = "guide_v1"
+GUIDE_PROMPT_VERSION = "guide_v2"
 LETTER_PROMPT_VERSION = "letter_v1"
 
 # Estimated USD per million tokens, for the daily budget only (input, output, cache write, cache read).
@@ -318,8 +319,8 @@ def _thinking(types, model: str, level: str):
     return types.ThinkingConfig(thinking_level=getattr(types.ThinkingLevel, level))
 
 
-def _gemini_json(system: str, contents: list[dict[str, Any]], schema: dict[str, Any], thinking: str = "LOW") -> tuple[dict[str, Any], str, dict[str, int]]:
-    """A Gemini call constrained to a JSON schema; returns (parsed JSON, model, usage).
+def _gemini_generate(system: str, contents: list[dict[str, Any]], *, schema: dict[str, Any] | None = None, thinking: str = "LOW") -> tuple[str, str, dict[str, int]]:
+    """A Gemini call; returns (text, model, usage). With `schema`, the text is JSON matching it.
 
     Tries the models in the chain in order, skipping any that are resting. A model that is out
     of quota (429) rests until its quota resets; one that is overloaded (5xx) rests a minute.
@@ -339,8 +340,7 @@ def _gemini_json(system: str, contents: list[dict[str, Any]], schema: dict[str, 
                 contents=contents,
                 config=types.GenerateContentConfig(
                     system_instruction=system,
-                    response_mime_type="application/json",
-                    response_json_schema=schema,
+                    **({"response_mime_type": "application/json", "response_json_schema": schema} if schema else {}),
                     thinking_config=_thinking(types, model, thinking),
                     max_output_tokens=16000,
                 ),
@@ -365,7 +365,7 @@ def _gemini_json(system: str, contents: list[dict[str, Any]], schema: dict[str, 
         text = response.text
         if not text:
             raise AIRefused("The model returned no answer.")
-        return json.loads(text), getattr(response, "model_version", None) or model, usage
+        return text, getattr(response, "model_version", None) or model, usage
     if busy:
         raise AILimitReached("The AI models are busy right now. Try again in a minute.")
     raise AILimitReached("The free AI quota for this demo is used up for now. Try again later.")
@@ -417,34 +417,6 @@ SUGGESTED_QUESTIONS = [
     "What are the main limitations?",
 ]
 
-class AnswerCache:
-    """Answers to opening questions, reused for a day (the documents only change on deploy)."""
-
-    def __init__(self, ttl: float = 86_400, size: int = 200):
-        self.ttl, self.size = ttl, size
-        self._items: dict[str, tuple[float, dict[str, Any]]] = {}
-        self._lock = threading.Lock()
-
-    def get(self, key: str) -> dict[str, Any] | None:
-        with self._lock:
-            hit = self._items.get(key)
-            if hit and hit[0] > time.monotonic():
-                return hit[1]
-            self._items.pop(key, None)
-            return None
-
-    def put(self, key: str, value: dict[str, Any]) -> None:
-        with self._lock:
-            if len(self._items) >= self.size:
-                self._items.pop(next(iter(self._items)))
-            self._items[key] = (time.monotonic() + self.ttl, value)
-
-    def reset(self) -> None:
-        with self._lock:
-            self._items.clear()
-
-
-GUIDE_CACHE = AnswerCache()
 MAX_GUIDE_TURNS = 12
 MAX_QUESTION_CHARS = 1000
 MAX_ANSWER_CHARS = 8000
@@ -502,15 +474,24 @@ def ask_guide(messages: list[dict[str, str]], client_key: str) -> dict[str, Any]
     if not ai_enabled():
         raise AIUnavailable("The AI guide isn't configured on this server.")
     history = validate_guide_messages(messages)
-    key = _normalise(history[0]["content"]) if len(history) == 1 else None
-    cached = GUIDE_CACHE.get(key) if key else None
-    if cached is not None:
-        return cached  # an opening question answered recently: no request, no quota spent
     GUIDE_LIMIT.check(client_key)
-    answer = _gemini_guide(history) if ai_provider() == "gemini" else _claude_guide(history)
-    if key:
-        GUIDE_CACHE.put(key, answer)
-    return answer
+    return _gemini_guide(history) if ai_provider() == "gemini" else _claude_guide(history)
+
+
+def question_key(question: str) -> str:
+    """Repeated questions match regardless of case, spacing and punctuation."""
+    return " ".join(re.findall(r"[a-z0-9]+", question.lower()))[:500]
+
+
+@lru_cache(maxsize=1)
+def corpus_version() -> str:
+    """Changes whenever the documents or the guide prompt change, so stored answers go stale with them."""
+    import hashlib
+
+    digest = hashlib.sha256(GUIDE_PROMPT_VERSION.encode())
+    for rel, _, text in guide_documents():
+        digest.update(rel.encode() + b"\0" + text.encode())
+    return digest.hexdigest()[:16]
 
 
 def _claude_guide(history: list[dict[str, str]]) -> dict[str, Any]:
@@ -546,65 +527,96 @@ def _claude_guide(history: list[dict[str, str]]) -> dict[str, Any]:
     }
 
 
-GEMINI_GUIDE_FORMAT = """
+# Retrieval for Gemini: the free models are much faster on a few relevant sections than on all
+# ~52k tokens of documents, and use less of the free token quota.
+STOPWORDS = set("""a an and are as at be by can do does for from has have how i in is it its of on or that the
+their this to was what when where which who why will with you your about into than then there these those not
+we our us it's isn't""".split())
+EXCERPT_BUDGET = 14_000  # characters of documents sent per question (~3.5k tokens)
 
-Reply as JSON: "answer" is your reply (plain text, following the rules above), and "sources" lists up to four passages you relied on, each with the exact document title and a quote copied word for word from that document (one sentence, at most 40 words). Leave sources empty if the documents don't cover the question."""
+
+def _tokens(text: str) -> list[str]:
+    return [w for w in re.findall(r"[a-z0-9]+", text.lower()) if w not in STOPWORDS and len(w) > 1]
+
+
+@lru_cache(maxsize=1)
+def guide_sections() -> tuple[dict[str, Any], ...]:
+    """The documents split at their headings (long sections into ~2,500-character chunks)."""
+    from collections import Counter
+
+    sections = []
+    for rel, title, text in guide_documents():
+        for part in re.split(r"(?m)^(?=#{1,4} )", text):
+            part = part.strip()
+            if not part:
+                continue
+            chunk = ""
+            for para in part.split("\n\n"):
+                if chunk and len(chunk) + len(para) > 2500:
+                    sections.append((rel, title, chunk))
+                    chunk = ""
+                chunk = f"{chunk}\n\n{para}" if chunk else para
+            if chunk:
+                sections.append((rel, title, chunk))
+    out = []
+    for i, (rel, title, chunk) in enumerate(sections):
+        terms = Counter(_tokens(f"{title} {chunk}"))
+        out.append({"order": i, "path": rel, "title": title, "text": chunk, "terms": terms, "length": sum(terms.values())})
+    return tuple(out)
+
+
+def relevant_sections(question: str, budget: int = EXCERPT_BUDGET) -> list[dict[str, Any]]:
+    """BM25 over the sections, plus the README's opening for context, in document order."""
+    import math
+
+    sections = guide_sections()
+    if not sections:
+        return []
+    query = set(_tokens(question))
+    n = len(sections)
+    avg = sum(s["length"] for s in sections) / n or 1
+    df = {t: sum(1 for s in sections if t in s["terms"]) for t in query}
+    def score(sec):
+        total = 0.0
+        for t in query:
+            f = sec["terms"].get(t, 0)
+            if f:
+                idf = math.log(1 + (n - df[t] + 0.5) / (df[t] + 0.5))
+                total += idf * f * 2.5 / (f + 1.5 * (0.25 + 0.75 * sec["length"] / avg))
+        return total
+
+    chosen = [sections[0]]  # the README opening: what the project is
+    used = len(sections[0]["text"])
+    for sec in sorted(sections[1:], key=score, reverse=True):
+        if score(sec) <= 0 or used + len(sec["text"]) > budget:
+            continue
+        chosen.append(sec)
+        used += len(sec["text"])
+    return sorted(chosen, key=lambda sec: sec["order"])
+
+
+GEMINI_GUIDE_CONTEXT = """
+
+Below are the sections of the project documents most relevant to the conversation. Answer from them; if they don't cover the question, say so plainly. Don't name the documents or add citations or references in your answer; just answer."""
 
 
 def _normalise(text: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[*_`#>|]", "", text)).strip().lower()
 
 
-@lru_cache(maxsize=1)
-def _normalised_documents() -> dict[str, tuple[str, str]]:
-    return {title: (rel, _normalise(text)) for rel, title, text in guide_documents()}
-
-
 def _gemini_guide(history: list[dict[str, str]]) -> dict[str, Any]:
-    """Gemini has no document citations: it returns quotes, and only quotes found verbatim in the named document are shown."""
-    docs = guide_documents()
-    titles = [title for _, title, _ in docs]
-    system = GUIDE_SYSTEM + GEMINI_GUIDE_FORMAT + "\n\n# Project documents\n\n" + "\n\n".join(
-        f'<document title="{title}" path="{rel}">\n{text}\n</document>' for rel, title, text in docs
+    """Answer from the sections relevant to the conversation's questions (plain text, no sources)."""
+    questions = " ".join(m["content"] for m in history if m["role"] == "user")
+    excerpts = "\n\n".join(
+        f'<excerpt document="{sec["title"]}">\n{sec["text"]}\n</excerpt>' for sec in relevant_sections(questions)
     )
-    schema = {
-        "type": "object",
-        "properties": {
-            "answer": {"type": "string"},
-            "sources": {
-                "type": "array",
-                "items": {
-                    "type": "object",
-                    "properties": {"document": {"type": "string", "enum": titles}, "quote": {"type": "string"}},
-                    "required": ["document", "quote"],
-                },
-            },
-        },
-        "required": ["answer", "sources"],
-    }
+    system = GUIDE_SYSTEM + GEMINI_GUIDE_CONTEXT + "\n\n" + excerpts
     contents = [{"role": "user" if m["role"] == "user" else "model", "parts": [{"text": m["content"]}]} for m in history]
-    data, model, usage = _gemini_json(system, contents, schema)
-    answer = (data.get("answer") or "").strip()
+    text, model, usage = _gemini_generate(system, contents)
+    answer = text.strip()
     if not answer:
         raise AIRefused("The guide returned no answer.")
-
-    normalised = _normalised_documents()
-    citations, sources = [], {}
-    for source in data.get("sources") or []:
-        title, quote = source.get("document"), (source.get("quote") or "").strip()
-        rel, text = normalised.get(title, (None, ""))
-        needle = _normalise(quote)
-        if rel and len(needle) >= 12 and needle in text:  # drop anything not actually in that document
-            citations.append({"document": title, "path": rel, "quote": quote[:400]})
-            sources[title] = rel
-    return {
-        "answer": answer,
-        "parts": [{"text": answer, "citations": citations}],
-        "sources": [{"document": t, "path": p} for t, p in sources.items()],
-        "model": model,
-        "prompt_version": GUIDE_PROMPT_VERSION,
-        "usage": usage,
-    }
+    return {"answer": answer, "parts": [{"text": answer, "citations": []}], "sources": [], "model": model, "prompt_version": GUIDE_PROMPT_VERSION, "usage": usage}
 
 
 # ---------------------------------------------------------------------------------------
@@ -830,7 +842,8 @@ def render_letter_text(letter: dict[str, Any]) -> str:
 def _letter_json(prompt: str, schema: dict[str, Any]) -> tuple[dict[str, Any], str, dict[str, int]]:
     """The letter wording as JSON from the configured provider: (draft, model, usage)."""
     if ai_provider() == "gemini":
-        return _gemini_json(LETTER_SYSTEM, [{"role": "user", "parts": [{"text": prompt}]}], schema, thinking="MEDIUM")
+        text, model, usage = _gemini_generate(LETTER_SYSTEM, [{"role": "user", "parts": [{"text": prompt}]}], schema=schema, thinking="MEDIUM")
+        return json.loads(text), model, usage
     response = _call(
         system=LETTER_SYSTEM,
         output_config={"effort": "medium", "format": {"type": "json_schema", "schema": schema}},

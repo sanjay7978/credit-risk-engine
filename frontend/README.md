@@ -33,7 +33,7 @@ The design-system reference lives at `/styleguide/` in dev only. `vite build` sh
 | `/review` | The review queue: manual-review cases with no underwriter decision, oldest first, with each case's data check; workload and override-rate tiles; recent reviewer decisions. |
 | `/monitoring` | Drift of the most recent recorded assessments against the reference population (input and prediction PSI, decision mix), the OOD flag rate, and realized performance once enough outcomes are recorded. |
 | `/challenger` | Champion vs challenger: held-out test metrics for both models (the challenger with and without history), its promotion gates, the live decision agreement matrix, recent disagreements linked to cases, realized performance once outcomes mature, and how promotion works. |
-| `/guide` | Project guide: ask how the engine works; answers come from the project documents with the cited passages shown under each answer. Says plainly when the AI is switched off on the engine. |
+| `/guide` | Project guide: a chat page with a welcome screen of topic cards, AI answers with Copy, an "Instant · saved answer" label when a repeated question is answered from storage, and a composer pinned to the bottom. Says plainly when the AI is switched off on the engine. |
 | `/pricing` | Pricing & profit: loan-economics assumptions, a backtest of every approval cutoff on the held-out applications, and a rate ladder. |
 
 ## Layout
@@ -67,7 +67,7 @@ These are enforced in code and covered by tests:
 - **Driver values are never invented.** A value is shown only when the feature maps to a submitted input. Derived features are tagged; one-hot categories say whether they match the applicant.
 - **Explanations and scenarios use non-causal language.** Scenarios are never written to the audit ledger.
 - **Reviews sit beside the model assessment, never over it.** The recorded decision and PD stay as they were; a review adds the final decision, reason and note, and is recorded once.
-- **AI text is labelled and bounded.** Guide answers show their sources; letters say whether the AI or the template wrote the wording, and their reason statements and amounts always come from the case record.
+- **AI text is labelled and bounded.** Guide answers say when they were answered from a saved answer; letters say whether the AI or the template wrote the wording, and their reason statements and amounts always come from the case record.
 - **The shadow model never decides.** The challenger's PD and decision are shown beside the recorded champion decision and labelled as not used. Cases without a shadow score say so.
 - **Advisory checks stay advisory.** The out-of-distribution check never changes the PD or decision, and cases recorded before it existed say "Not checked" rather than implying a pass.
 - **Drift is shown with its sample size.** PSI is withheld below 50 cases and labelled indicative below 200; the 0.10 / 0.20 marks are described as rules of thumb.

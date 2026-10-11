@@ -1,14 +1,25 @@
-import { Fragment, useEffect, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { askGuide, getAiStatus } from '../api/client';
-import PageHeader from '../app/PageHeader';
 import Button from '../design/components/Button';
-import Card from '../design/components/Card';
+import Icon from '../design/components/Icon';
 import InlineAlert from '../design/components/InlineAlert';
-import Skeleton from '../design/components/Skeleton';
 
 const MAX_QUESTION = 1000;
 const MAX_MESSAGES = 12;
+
+// A short topic label for each suggested question card.
+const TOPICS = [
+  [/leak/i, 'Data leakage', 'shield'],
+  [/calibrat/i, 'Calibration', 'gauge'],
+  [/challenger/i, 'Challenger model', 'scale'],
+  [/reason|stated/i, 'Decline reasons', 'list'],
+  [/limitation/i, 'Limitations', 'info'],
+];
+function topicFor(question) {
+  const match = TOPICS.find(([pattern]) => pattern.test(question));
+  return match ? { label: match[1], icon: match[2] } : { label: 'Overview', icon: 'layers' };
+}
 
 /** Bold (**text**) and code (`text`) inside one line, as React nodes (never HTML). */
 function inline(text) {
@@ -19,46 +30,21 @@ function inline(text) {
   });
 }
 
-/** Paragraphs and bullet lists from the answer's plain text. */
+/** Paragraphs, bullet lists and short headings from the answer's plain text. */
 export function AnswerText({ text }) {
   const blocks = text.trim().split(/\n{2,}/);
   return blocks.map((block, i) => {
     const lines = block.split('\n').filter((l) => l.trim());
+    if (lines.length === 1 && /^#{1,6}\s+/.test(lines[0])) {
+      return <p key={i} className="guide-answer__heading">{inline(lines[0].replace(/^#{1,6}\s+/, ''))}</p>;
+    }
     if (lines.length && lines.every((l) => /^\s*([-*•]|\d+\.)\s+/.test(l))) {
       const ordered = /^\s*\d+\./.test(lines[0]);
       const List = ordered ? 'ol' : 'ul';
       return <List key={i}>{lines.map((l, j) => <li key={j}>{inline(l.replace(/^\s*([-*•]|\d+\.)\s+/, ''))}</li>)}</List>;
     }
-    return <p key={i}>{lines.map((l, j) => <Fragment key={j}>{j > 0 && <br />}{inline(l)}</Fragment>)}</p>;
+    return <p key={i}>{lines.map((l, j) => <Fragment key={j}>{j > 0 && <br />}{inline(l.replace(/^#{1,6}\s+/, ''))}</Fragment>)}</p>;
   });
-}
-
-function Sources({ answer }) {
-  const quotes = new Map();
-  for (const part of answer.parts ?? []) {
-    for (const c of part.citations ?? []) {
-      if (!c.document) continue;
-      const list = quotes.get(c.document) ?? [];
-      if (c.quote && !list.includes(c.quote)) list.push(c.quote);
-      quotes.set(c.document, list);
-    }
-  }
-  if (quotes.size === 0) return null;
-  return (
-    <div className="guide-sources">
-      <p className="guide-sources__label">Sources</p>
-      <ul>
-        {[...quotes.entries()].map(([doc, list]) => (
-          <li key={doc}>
-            <details>
-              <summary>{doc}</summary>
-              {list.map((q) => <blockquote key={q}>{q}</blockquote>)}
-            </details>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
 }
 
 function useAiStatus() {
@@ -75,6 +61,73 @@ function useAiStatus() {
   return state;
 }
 
+function CopyAnswer({ text }) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef(null);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => setCopied(false), 1600);
+    } catch {
+      setCopied(false);
+    }
+  };
+  return (
+    <button type="button" className="guide-meta__action" onClick={copy}>
+      <Icon name={copied ? 'check' : 'copy'} size={14} />
+      <span>{copied ? 'Copied' : 'Copy'}</span>
+    </button>
+  );
+}
+
+function Avatar() {
+  return <span className="guide-avatar" aria-hidden="true"><Icon name="chat" size={16} /></span>;
+}
+
+function Composer({ value, onChange, onSubmit, disabled, busy }) {
+  const ref = useRef(null);
+  useLayoutEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${Math.min(el.scrollHeight, 180)}px`;
+  }, [value]);
+  const onKeyDown = (event) => {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      onSubmit();
+    }
+  };
+  return (
+    <form className="guide-composer" onSubmit={(event) => { event.preventDefault(); onSubmit(); }}>
+      <div className="guide-composer__box">
+        <label htmlFor="guide-question" className="ds-visually-hidden">Your question</label>
+        <textarea
+          id="guide-question"
+          ref={ref}
+          className="guide-composer__input"
+          rows={1}
+          maxLength={MAX_QUESTION}
+          placeholder="Ask anything about the model, decisions, fairness or monitoring…"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          onKeyDown={onKeyDown}
+          disabled={disabled}
+        />
+        <button type="submit" className="guide-composer__send" disabled={disabled || busy || !value.trim()} aria-label="Ask">
+          <Icon name="arrowUp" size={18} strokeWidth={2.25} />
+        </button>
+      </div>
+      <p className="guide-composer__hint">
+        Answers are written by AI from the project&rsquo;s documents and can be wrong. Questions are saved so repeats are answered instantly, so please don&rsquo;t include personal details.
+      </p>
+    </form>
+  );
+}
+
 export default function GuidePage() {
   const status = useAiStatus();
   const [turns, setTurns] = useState([]); // [{role, content, answer?}]
@@ -84,7 +137,7 @@ export default function GuidePage() {
   const endRef = useRef(null);
 
   useEffect(() => {
-    endRef.current?.scrollIntoView?.({ block: 'end', behavior: 'smooth' });
+    if (turns.length || asking) endRef.current?.scrollIntoView?.({ block: 'end', behavior: 'smooth' });
   }, [turns.length, asking]);
 
   const enabled = status.status === 'ready' && status.data.enabled;
@@ -110,97 +163,105 @@ export default function GuidePage() {
     }
   };
 
-  const onKeyDown = (event) => {
-    if (event.key === 'Enter' && !event.shiftKey) {
-      event.preventDefault();
-      ask(question);
-    }
-  };
+  const reset = () => { setTurns([]); setFailure(null); setQuestion(''); };
 
   return (
-    <div className="page page--guide">
-      <PageHeader
-        title="Project guide"
-        description="Ask how the engine works: the model, calibration, decisions, fairness, monitoring. Answers come from the project's own documents, with the passages they draw on."
-        actions={turns.length > 0 && <Button size="sm" variant="ghost" icon="refresh" onClick={() => { setTurns([]); setFailure(null); }}>New conversation</Button>}
-      />
+    <div className="page guide-page">
+      <header className="guide-top">
+        <div>
+          <h1 className="guide-top__title">Project guide</h1>
+          <p className="guide-top__sub">AI answers about how the credit risk engine works</p>
+        </div>
+        {turns.length > 0 && <Button size="sm" variant="secondary" icon="plus" onClick={reset}>New chat</Button>}
+      </header>
 
-      {status.status === 'loading' && <Card><Skeleton lines={3} height={10} /></Card>}
+      {status.status === 'loading' && (
+        <div className="guide-empty" aria-busy="true"><span className="guide-typing" aria-hidden="true"><i /><i /><i /></span><span className="ds-visually-hidden" role="status">Loading the guide</span></div>
+      )}
 
       {status.status === 'error' && (
         <InlineAlert tone="error" title="The guide is unavailable">{status.error.message}</InlineAlert>
       )}
 
       {status.status === 'ready' && !enabled && (
-        <InlineAlert tone="info" title="The AI guide is switched off on this server">
-          It needs an AI key on the engine: <code className="mono">GEMINI_API_KEY</code> (free tier) or <code className="mono">ANTHROPIC_API_KEY</code>. The same answers are in the project documents:{' '}
-          {status.data.documents.slice(0, 6).join(', ')} and more.
-        </InlineAlert>
+        <div className="guide-off">
+          <span className="guide-hero__mark" aria-hidden="true"><Icon name="chat" size={26} /></span>
+          <h2>The AI guide is switched off on this server</h2>
+          <p>
+            It needs an AI key on the engine: <code className="mono">GEMINI_API_KEY</code> (free tier) or <code className="mono">ANTHROPIC_API_KEY</code>.
+            The same answers are in the project documents: {status.data.documents.slice(0, 5).join(', ')} and more.
+          </p>
+        </div>
       )}
 
       {enabled && (
-        <div className="guide">
-          <div className="guide__thread" aria-live="polite">
-            {turns.length === 0 && (
-              <Card className="guide__intro" eyebrow="Try asking" title="Questions visitors often ask">
-                <div className="guide__suggestions">
-                  {status.data.suggested_questions.map((q) => (
-                    <button key={q} type="button" className="guide__chip" onClick={() => ask(q)}>{q}</button>
-                  ))}
+        <>
+          <div className="guide-thread" aria-live="polite">
+            {turns.length === 0 && !asking && (
+              <section className="guide-hero" aria-labelledby="guide-hero-title">
+                <span className="guide-hero__mark" aria-hidden="true"><Icon name="chat" size={26} /></span>
+                <h2 id="guide-hero-title" className="guide-hero__title">Ask about the credit risk engine</h2>
+                <p className="guide-hero__lead">
+                  How the model scores applications, why decisions come out the way they do, how fairness and drift are checked. Pick a question or ask your own.
+                </p>
+                <div className="guide-cards">
+                  {status.data.suggested_questions.map((q) => {
+                    const topic = topicFor(q);
+                    return (
+                      <button key={q} type="button" className="guide-card" onClick={() => ask(q)} aria-label={q}>
+                        <span className="guide-card__topic"><Icon name={topic.icon} size={14} /> {topic.label}</span>
+                        <span className="guide-card__question">{q}</span>
+                        <Icon name="arrowRight" size={16} className="guide-card__go" />
+                      </button>
+                    );
+                  })}
                 </div>
-              </Card>
+              </section>
             )}
+
             {turns.map((turn, i) => (
               turn.role === 'user' ? (
-                <div key={i} className="guide__q" aria-label="Question asked"><p>{turn.content}</p></div>
+                <div key={i} className="guide-msg guide-msg--user" aria-label="Question asked">
+                  <p>{turn.content}</p>
+                </div>
               ) : (
-                <article key={i} className="guide__a" aria-label="Guide answer">
-                  <AnswerText text={turn.content} />
-                  <Sources answer={turn.answer} />
+                <article key={i} className="guide-msg guide-msg--ai" aria-label="Guide answer">
+                  <Avatar />
+                  <div className="guide-answer">
+                    <AnswerText text={turn.content} />
+                    <div className="guide-meta">
+                      <CopyAnswer text={turn.content} />
+                      {turn.answer?.saved && <span className="guide-meta__chip"><Icon name="check" size={12} /> Instant · saved answer</span>}
+                    </div>
+                  </div>
                 </article>
               )
             ))}
+
             {asking && (
-              <div className="guide__a guide__a--pending" role="status">
-                <Skeleton lines={3} height={10} />
+              <div className="guide-msg guide-msg--ai" role="status">
+                <Avatar />
+                <span className="guide-typing" aria-hidden="true"><i /><i /><i /></span>
                 <span className="ds-visually-hidden">The guide is answering</span>
               </div>
+            )}
+
+            {failure && (
+              <InlineAlert tone={failure.status === 429 ? 'info' : 'error'} title={failure.status === 429 ? 'Slow down a little' : 'No answer this time'} className="guide-alert">
+                {failure.message}
+              </InlineAlert>
             )}
             <div ref={endRef} />
           </div>
 
-          {failure && (
-            <InlineAlert tone={failure.status === 429 ? 'info' : 'error'} title={failure.status === 429 ? 'Slow down a little' : 'No answer this time'}>
-              {failure.message}
-            </InlineAlert>
-          )}
-
           {full ? (
-            <InlineAlert tone="info" title="This conversation is full">Start a new conversation to keep asking.</InlineAlert>
+            <div className="guide-composer">
+              <InlineAlert tone="info" title="This conversation is full" action={<Button size="sm" onClick={reset}>New chat</Button>}>Start a new chat to keep asking.</InlineAlert>
+            </div>
           ) : (
-            <form className="guide__form" onSubmit={(event) => { event.preventDefault(); ask(question); }}>
-              <label htmlFor="guide-question" className="ds-visually-hidden">Your question</label>
-              <textarea
-                id="guide-question"
-                className="ds-input guide__input"
-                rows={2}
-                maxLength={MAX_QUESTION}
-                placeholder="Ask about the model, the decisions, fairness, monitoring…"
-                value={question}
-                onChange={(event) => setQuestion(event.target.value)}
-                onKeyDown={onKeyDown}
-                disabled={asking}
-              />
-              <div className="guide__form-row">
-                <span className="guide__hint">Enter to send, Shift+Enter for a new line · {question.length}/{MAX_QUESTION}</span>
-                <Button type="submit" variant="primary" loading={asking} disabled={!question.trim()}>Ask</Button>
-              </div>
-            </form>
+            <Composer value={question} onChange={setQuestion} onSubmit={() => ask(question)} disabled={asking} busy={asking} />
           )}
-          <p className="card-note guide__note">
-            Answers are generated by {status.data.model} from the project documents and can be wrong; the cited passages show where each answer comes from. Nothing you ask is recorded.
-          </p>
-        </div>
+        </>
       )}
     </div>
   );
