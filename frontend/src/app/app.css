@@ -1211,7 +1211,8 @@ a:hover { text-decoration-color: currentColor; }
 }
 
 /* ============================================================ Project guide */
-.guide-page { max-width: 860px; gap: var(--ds-space-6); min-height: calc(100vh - 64px); grid-template-rows: auto 1fr auto; align-content: stretch; }
+/* Full window height with no bottom padding, so the composer sits on the window's bottom edge. */
+.guide-page { box-sizing: border-box; max-width: 860px; gap: var(--ds-space-6); min-height: 100vh; min-height: 100dvh; padding-bottom: 0; grid-template-rows: auto 1fr auto; align-content: stretch; }
 .guide-top { display: flex; align-items: center; justify-content: space-between; gap: var(--ds-space-4); }
 .guide-top__title { margin: 0; font-family: var(--ds-font-display); font-size: var(--ds-text-24); font-weight: var(--ds-weight-medium); letter-spacing: -0.015em; }
 .guide-top__sub { margin: 2px 0 0; font-size: var(--ds-text-13); color: var(--ds-text-3); }
@@ -1282,17 +1283,23 @@ a:hover { text-decoration-color: currentColor; }
 /* Composer */
 .guide-composer {
   position: sticky; bottom: 0; z-index: 2; display: grid; gap: var(--ds-space-2);
-  padding: var(--ds-space-4) 0 var(--ds-space-4);
-  background: linear-gradient(to bottom, transparent, var(--ds-page) 30%);
+  padding: var(--ds-space-8) 0 var(--ds-space-4);
+  background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--ds-page) 92%, transparent) 55%);
 }
 .guide-composer__box {
   display: flex; align-items: flex-end; gap: var(--ds-space-2);
   padding: 10px 10px 10px var(--ds-space-4); border-radius: 24px;
   border: 1px solid var(--ds-border-strong); background: var(--ds-surface-1);
-  box-shadow: 0 10px 30px -18px rgba(0, 0, 0, 0.6);
-  transition: border-color var(--ds-duration-fast) var(--ds-ease-out);
+  box-shadow: 0 12px 32px -20px rgba(0, 0, 0, 0.7);
+  transition: border-color var(--ds-duration-fast) var(--ds-ease-out), box-shadow var(--ds-duration-fast) var(--ds-ease-out);
 }
-.guide-composer__box:focus-within { border-color: var(--ds-text-3); }
+/* Focus is shown on the box as a soft glow, never as an outline on the text field itself. */
+.guide-composer__box:focus-within {
+  border-color: color-mix(in srgb, var(--ds-text-1) 22%, var(--ds-border-strong));
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--ds-text-1) 5%, transparent), 0 12px 32px -20px rgba(0, 0, 0, 0.7);
+}
+.ds-root .guide-composer__input:focus,
+.ds-root .guide-composer__input:focus-visible { outline: none; box-shadow: none; }
 .guide-composer__input {
   flex: 1; min-height: 24px; max-height: 180px; resize: none; border: 0; outline: 0; background: transparent;
   padding: 6px 0; color: var(--ds-text-1); font: inherit; font-size: var(--ds-text-16); line-height: 1.5;

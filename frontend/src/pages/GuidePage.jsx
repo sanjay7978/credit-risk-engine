@@ -122,7 +122,7 @@ function Composer({ value, onChange, onSubmit, disabled, busy }) {
         </button>
       </div>
       <p className="guide-composer__hint">
-        Answers are written by AI from the project&rsquo;s documents and can be wrong. Questions are saved so repeats are answered instantly, so please don&rsquo;t include personal details.
+        AI answers from the project documents can be wrong &middot; questions are saved, so don&rsquo;t include personal details
       </p>
     </form>
   );
