@@ -1214,8 +1214,8 @@ a:hover { text-decoration-color: currentColor; }
 /* Full window height with no bottom padding, so the composer sits on the window's bottom edge. */
 .guide-page { box-sizing: border-box; max-width: 860px; gap: var(--ds-space-6); min-height: 100vh; min-height: 100dvh; padding-bottom: 0; grid-template-rows: auto 1fr auto; align-content: stretch; }
 .guide-top { display: flex; align-items: center; justify-content: space-between; gap: var(--ds-space-4); }
-.guide-top__title { margin: 0; font-family: var(--ds-font-display); font-size: var(--ds-text-24); font-weight: var(--ds-weight-medium); letter-spacing: -0.015em; }
-.guide-top__sub { margin: 2px 0 0; font-size: var(--ds-text-13); color: var(--ds-text-3); }
+.guide-top__title { margin: 0; font-family: var(--ds-font-display); font-size: 2.25rem; font-weight: var(--ds-weight-medium); letter-spacing: -0.025em; line-height: 1.15; }
+.guide-top__sub { margin: 6px 0 0; font-size: var(--ds-text-16); color: var(--ds-text-2); }
 
 .guide-thread { display: flex; flex-direction: column; gap: var(--ds-space-6); align-self: start; min-height: 0; }
 .guide-empty { display: grid; place-items: center; padding: var(--ds-space-16) 0; }
@@ -1322,6 +1322,8 @@ a:hover { text-decoration-color: currentColor; }
 @media (max-width: 640px) {
   .guide-cards { grid-template-columns: minmax(0, 1fr); }
   .guide-hero__title { font-size: var(--ds-text-24); }
+  .guide-top__title { font-size: 1.75rem; }
+  .guide-top__sub { font-size: var(--ds-text-14); }
   .guide-answer { font-size: var(--ds-text-14); }
   .guide-msg--user p { max-width: 88%; }
 }
