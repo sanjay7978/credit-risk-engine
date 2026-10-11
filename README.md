@@ -10,7 +10,7 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![XGBoost](https://img.shields.io/badge/XGBoost-3.4-EB5424)
-![Tests](https://img.shields.io/badge/tests-405%20passing-2EA043)
+![Tests](https://img.shields.io/badge/tests-409%20passing-2EA043)
 
 ### [**Live demo →**](https://credit-risk-web-23vi.onrender.com)
 
@@ -22,7 +22,7 @@
 
 <br />
 
-| **−67%** | **0.0037** | **8.02% vs 8.07%** | **0.681 → 0.731** | **405** |
+| **−67%** | **0.0037** | **8.02% vs 8.07%** | **0.681 → 0.731** | **409** |
 |:---:|:---:|:---:|:---:|:---:|
 | Brier score after calibration<br /><sub>0.219 → 0.072</sub> | Expected calibration error | Mean predicted PD vs observed default rate | ROC-AUC, champion → shadow challenger<br /><sub>with credit history</sub> | Tests passing |
 
@@ -168,14 +168,15 @@ The workbench also includes a **scenario lab** for what-if simulation and counte
 - **Promotion is a setting**: `CHAMPION_BUNDLE_DIR` chooses the serving bundle. Each case records the bundle that decided it, and removing the setting rolls back.
 
 **AI features (Gemini free tier or Claude)**
-- **Project guide** (`/guide`): visitors ask how the engine works and get short answers drawn only from the project's own documents (README, model card, policy, fairness and robustness reports, and more), with the cited passages shown under each answer.
-  - The 20 documents are sent as citable documents and cached, so follow-up questions reuse the cached prefix.
-  - Nothing a visitor asks is recorded.
+- **Project guide** (`/guide`): a chat page where visitors ask how the engine works and get short, plain-language answers written by AI from the project's own documents (README, model card, policy, fairness and robustness reports, and more).
+  - With Gemini, each question sends only the most relevant document sections, picked by a small keyword search over the 20 documents (~4k tokens instead of ~52k). Answers take a few seconds.
+  - Answers to opening questions are stored in the database (`guide_answers`). Asking the same question again, regardless of case or punctuation, returns the saved answer instantly with no AI call, until the documents change.
 - **Applicant letters** on declined or counteroffered cases: a plain-language letter that explains each stated principal reason and presents any issued counteroffer.
   - The AI only writes the wording, through structured output. The server inserts the official reason statements and every amount itself.
   - The server rejects any draft that adds numbers or changes the reasons, and the AI never sees the PD or personal details.
   - If the AI is unavailable, a limit is reached or a draft fails validation, the standard template is used. Each letter is recorded with the case, marked AI-worded or template.
-- **Providers:** Gemini (`gemini-3.8-flash`, free tier, via `GEMINI_API_KEY`) or Claude (`claude-opus-5-5`, via `ANTHROPIC_API_KEY`), chosen by whichever key is set (`AI_PROVIDER` decides if both are).
+- **Providers:** Gemini (free tier, via `GEMINI_API_KEY`). Each free model allows only a small number of requests a day (`gemini-3.8-flash`: 20), so requests move down a chain of five free models when one is out of quota or busy. Answers to opening questions are cached for a day.
+  - The alternative is Claude (`claude-opus-5-5`, via `ANTHROPIC_API_KEY`). The provider is chosen by whichever key is set; `AI_PROVIDER` decides if both are.
   - Claude answers with native document citations.
   - Gemini returns quotes, and the server keeps only quotes found word for word in the named document.
   - The letter checks are the same for both.
@@ -242,7 +243,7 @@ flowchart LR
 
 - **Serving:** `src/predict.py` loads the hash-verified bundle in `models/bundles/champion-v1.0.0/`, or the bundle named by `CHAMPION_BUNDLE_DIR`. It falls back to the loose artifacts in `models/` only if no bundle is present, and never when a bundle is configured.
 - **Shadow:** `backend/shadow.py` scores the challenger (`CHALLENGER_BUNDLE_DIR`, default `models/bundles/challenger-v2.0.0`) after each recorded assessment. `ENABLE_SHADOW=0` turns it off.
-- **Persistence:** SQLAlchemy 2.0 with Alembic migrations. Eight tables: `assessment_audit`, `review_decisions`, `counteroffers`, `shadow_scores`, `decision_letters`, `model_registry`, `model_lifecycle_events`, `loan_outcomes`.
+- **Persistence:** SQLAlchemy 2.0 with Alembic migrations. Nine tables: `assessment_audit`, `review_decisions`, `counteroffers`, `shadow_scores`, `decision_letters`, `guide_answers`, `model_registry`, `model_lifecycle_events`, `loan_outcomes`.
 - **AI:** `backend/ai.py` calls Gemini (Google GenAI SDK) or Claude (Anthropic SDK) for the project guide and letter wording. Configure it with `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` (in `.env` locally, a secret in Render), plus optional `AI_PROVIDER`, `AI_MODEL`, `AI_DAILY_BUDGET_USD`, `AI_GUIDE_RATE` and `AI_LETTER_RATE`. The rate limits and budget are kept in memory and reset when the API restarts.
 - **Isolation:** `/assess/simulate` and `/assess/counterfactual` run the same pipeline in memory and never write audit records.
 
@@ -390,7 +391,7 @@ The API image installs only the runtime packages: the notebook and test tools in
 | `GET` | `/reviews` | Most recent reviewer decisions | — |
 | `GET` | `/monitoring/summary` | Input and prediction drift of recent assessments, OOD rate, realized performance | — |
 | `GET` | `/ai/status` | Whether the AI features are on, the model, today's estimated spend, and the guide's suggested questions | — |
-| `POST` | `/ai/guide` | Ask the project guide; answers come from the project documents with citations (rate-limited; nothing recorded) | — |
+| `POST` | `/ai/guide` | Ask the project guide; answers come from the project documents (rate-limited). Answers to opening questions are saved and reused for repeats (`saved: true`). | guide answer |
 | `POST` | `/history/{id}/letter` | Draft the applicant letter for a declined or counteroffered case (AI wording, validated, or the template) | letter |
 | `GET` | `/mlops/champion` | Active champion metadata | — |
 | `GET` | `/mlops/shadow/summary` | Champion vs shadow challenger: offline test metrics, gates, live agreement, disagreements, realized performance (`window` = recent cases) | — |
@@ -523,7 +524,7 @@ Default rates rise steadily across the bands.
 
 | Suite | Command | Result |
 |---|---|---|
-| Backend (ML, API, database, MLOps, AI) | `PYTHONPATH=. python -m pytest` | **212 passed** |
+| Backend (ML, API, database, MLOps, AI) | `PYTHONPATH=. python -m pytest` | **216 passed** |
 | Frontend components, pages and logic (Vitest) | `cd frontend && npx vitest run` | **176 passed** |
 | Frontend contract tests (node:test) | `cd frontend && node --test tests/phase6_integration.test.js` | **17 passed** |
 

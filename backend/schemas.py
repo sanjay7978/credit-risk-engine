@@ -471,11 +471,12 @@ class GuideSource(BaseModel):
 
 class GuideResponse(BaseModel):
     answer: str
-    parts: list[GuidePart]
-    sources: list[GuideSource]
+    parts: list[GuidePart] = []
+    sources: list[GuideSource] = []
     model: str
     prompt_version: str
-    usage: dict[str, int]
+    usage: dict[str, int] = {}
+    saved: bool = Field(default=False, description="Answered from a stored answer to the same question (no AI call)")
 
 
 class AssessmentDetailResponse(BaseModel):

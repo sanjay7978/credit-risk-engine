@@ -466,3 +466,24 @@ class DecisionLetter(Base):
             "fallback_reason": self.fallback_reason,
             "letter": self.content,
         }
+
+
+class GuideAnswer(Base):
+    """An answer the project guide gave to an opening question, reused when the question is asked again.
+
+    Keyed by the normalised question and the version of the documents and prompt it was answered
+    from, so answers go stale when the documents change.
+    """
+
+    __tablename__ = "guide_answers"
+    __table_args__ = (Index("ix_guide_answers_key_version", "question_key", "corpus_version", unique=True),)
+
+    id = Column(Integer, primary_key=True, autoincrement=True)
+    question_key = Column(String(500), nullable=False)
+    corpus_version = Column(String(32), nullable=False)
+    question = Column(String(1000), nullable=False)
+    answer = Column(JsonType, nullable=False)
+    model = Column(String(100), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
+    hits = Column(Integer, nullable=False, default=0)
+    last_hit_at = Column(DateTime(timezone=True), nullable=True)

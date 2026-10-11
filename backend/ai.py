@@ -16,7 +16,9 @@ Configuration (environment):
                              Without a key for the chosen provider the guide is off and letters
                              use the template.
     ENABLE_AI=0              turns them off even with a key
-    AI_MODEL                 overrides the provider's default model
+    AI_MODEL                 overrides the provider's default model; for Gemini a comma-separated
+                             list is a fallback chain (default: several free-tier models, because
+                             each has a small daily request quota of its own)
     AI_DAILY_BUDGET_USD      estimated spend cap per UTC day, default 2.00 (Gemini free tier: 0)
     AI_GUIDE_RATE / AI_LETTER_RATE   per-client limits as "<count>/<seconds>",
                              defaults 12/600 and 6/3600
@@ -45,9 +47,13 @@ ROOT = Path(__file__).resolve().parent.parent
 
 DEFAULT_MODEL = "claude-opus-5-5"
 DEFAULT_MODELS = {"anthropic": DEFAULT_MODEL, "gemini": "gemini-3.8-flash"}
+# Free-tier Gemini models, fastest good one first (about 3 s per guide answer). Each has its own daily
+# request quota (gemini-3.8-flash allows only 20 a day), so a request moves down the chain when a
+# model is out of quota or overloaded.
+GEMINI_CHAIN = ["gemini-3.5-flash-lite", "gemini-3.6-flash", "gemini-3.8-flash", "gemini-2.5-flash", "gemini-3.1-flash-lite"]
 KEY_ENV = {"anthropic": "ANTHROPIC_API_KEY", "gemini": "GEMINI_API_KEY"}
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
-GUIDE_PROMPT_VERSION = "guide_v1"
+GUIDE_PROMPT_VERSION = "guide_v2"
 LETTER_PROMPT_VERSION = "letter_v1"
 
 # Estimated USD per million tokens, for the daily budget only (input, output, cache write, cache read).
@@ -88,8 +94,15 @@ def ai_provider() -> str:
 
 
 def ai_model() -> str:
+    if ai_provider() == "gemini":
+        return gemini_models()[0]
     default = DEFAULT_MODELS[ai_provider()]
     return os.getenv("AI_MODEL", default).strip() or default
+
+
+def gemini_models() -> list[str]:
+    configured = [m.strip() for m in os.getenv("AI_MODEL", "").split(",") if m.strip()]
+    return configured or list(GEMINI_CHAIN)
 
 
 def ai_enabled() -> bool:
@@ -110,9 +123,12 @@ def _gemini_client():
     from google import genai
     from google.genai import types
 
-    # Retry brief server-side overloads (the free tier returns 503 at busy times), never quota 429s.
-    retry = types.HttpRetryOptions(attempts=3, initial_delay=1.0, max_delay=8.0, http_status_codes=[500, 502, 503, 504])
-    return genai.Client(api_key=os.getenv("GEMINI_API_KEY", "").strip(), http_options=types.HttpOptions(retry_options=retry, timeout=90_000))
+    # No SDK retries: every retry spends a request of the small free quota. An overloaded or
+    # exhausted model is skipped for the next one in the chain instead (_gemini_json).
+    return genai.Client(
+        api_key=os.getenv("GEMINI_API_KEY", "").strip(),
+        http_options=types.HttpOptions(retry_options=types.HttpRetryOptions(attempts=1), timeout=45_000),
+    )
 
 
 def ai_status() -> dict[str, Any]:
@@ -120,6 +136,8 @@ def ai_status() -> dict[str, Any]:
         "enabled": ai_enabled(),
         "provider": ai_provider(),
         "model": ai_model(),
+        "models": gemini_models() if ai_provider() == "gemini" else [ai_model()],
+        "resting_models": COOLDOWN.snapshot() if ai_provider() == "gemini" else {},
         "budget": BUDGET.snapshot(),
         "guide_prompt_version": GUIDE_PROMPT_VERSION,
         "letter_prompt_version": LETTER_PROMPT_VERSION,
@@ -215,6 +233,33 @@ class DailyBudget:
             self._day, self._spent = "", 0.0
 
 
+class ModelCooldown:
+    """Gemini models skipped until a time: out of daily quota, or briefly overloaded."""
+
+    def __init__(self) -> None:
+        self._until: dict[str, float] = {}
+        self._lock = threading.Lock()
+
+    def rest(self, model: str, seconds: float) -> None:
+        with self._lock:
+            self._until[model] = time.monotonic() + max(1.0, seconds)
+
+    def available(self, models: list[str]) -> list[str]:
+        now = time.monotonic()
+        with self._lock:
+            return [m for m in models if self._until.get(m, 0) <= now]
+
+    def snapshot(self) -> dict[str, int]:
+        now = time.monotonic()
+        with self._lock:
+            return {m: int(t - now) for m, t in self._until.items() if t > now}
+
+    def reset(self) -> None:
+        with self._lock:
+            self._until.clear()
+
+
+COOLDOWN = ModelCooldown()
 GUIDE_LIMIT = RateLimiter("AI_GUIDE_RATE", "12/600")
 LETTER_LIMIT = RateLimiter("AI_LETTER_RATE", "6/3600")
 BUDGET = DailyBudget()
@@ -254,40 +299,76 @@ def _gemini_usage(response) -> dict[str, int]:
     }
 
 
-def _gemini_json(system: str, contents: list[dict[str, Any]], schema: dict[str, Any], thinking: str = "LOW") -> tuple[dict[str, Any], str, dict[str, int]]:
-    """One Gemini call constrained to a JSON schema; returns (parsed JSON, model, usage).
+def _retry_seconds(exc) -> float:
+    """The retryDelay Google attaches to a quota error ("23265s"), else an hour."""
+    body = getattr(exc, "details", None) or {}
+    for item in (body.get("error") or {}).get("details") or []:
+        delay = str(item.get("retryDelay") or "")
+        if delay.endswith("s"):
+            try:
+                return float(delay[:-1])
+            except ValueError:
+                pass
+    return 3600.0
 
-    `thinking` is the Gemini thinking level: LOW keeps guide answers quick; letters use MEDIUM.
+
+def _thinking(types, model: str, level: str):
+    # Gemini 2.5 models take a thinking budget in tokens; later models take a thinking level.
+    if model.startswith("gemini-2.5"):
+        return types.ThinkingConfig(thinking_budget={"LOW": 512, "MEDIUM": 2048}.get(level, 1024))
+    return types.ThinkingConfig(thinking_level=getattr(types.ThinkingLevel, level))
+
+
+def _gemini_generate(system: str, contents: list[dict[str, Any]], *, schema: dict[str, Any] | None = None, thinking: str = "LOW") -> tuple[str, str, dict[str, int]]:
+    """A Gemini call; returns (text, model, usage). With `schema`, the text is JSON matching it.
+
+    Tries the models in the chain in order, skipping any that are resting. A model that is out
+    of quota (429) rests until its quota resets; one that is overloaded (5xx) rests a minute.
+    `thinking` is LOW for guide answers and MEDIUM for letters.
     """
     from google.genai import errors, types
 
     BUDGET.check()
-    model = ai_model()
-    try:
-        response = _gemini_client().models.generate_content(
-            model=model,
-            contents=contents,
-            config=types.GenerateContentConfig(
-                system_instruction=system,
-                response_mime_type="application/json",
-                response_json_schema=schema,
-                thinking_config=types.ThinkingConfig(thinking_level=getattr(types.ThinkingLevel, thinking)),
-                max_output_tokens=16000,
-            ),
-        )
-    except errors.ClientError as exc:
-        if getattr(exc, "code", None) == 429:
-            raise AILimitReached("The free Gemini quota for this demo is used up for now. Try again later.") from exc
-        raise
-    usage = _gemini_usage(response)
-    BUDGET.add(model, usage)
-    feedback = getattr(response, "prompt_feedback", None)
-    if feedback is not None and getattr(feedback, "block_reason", None):
-        raise AIRefused("The model declined this request.")
-    text = response.text
-    if not text:
-        raise AIRefused("The model returned no answer.")
-    return json.loads(text), getattr(response, "model_version", None) or model, usage
+    candidates = COOLDOWN.available(gemini_models())
+    if not candidates:
+        raise AILimitReached("The free AI quota for this demo is used up for now. Try again later.")
+    busy = False
+    for model in candidates:
+        try:
+            response = _gemini_client().models.generate_content(
+                model=model,
+                contents=contents,
+                config=types.GenerateContentConfig(
+                    system_instruction=system,
+                    **({"response_mime_type": "application/json", "response_json_schema": schema} if schema else {}),
+                    thinking_config=_thinking(types, model, thinking),
+                    max_output_tokens=16000,
+                ),
+            )
+        except errors.APIError as exc:
+            code = getattr(exc, "code", None)
+            if code == 429:
+                COOLDOWN.rest(model, _retry_seconds(exc))
+                logger.info("Gemini %s is out of free quota; trying the next model", model)
+                continue
+            if code in (500, 502, 503, 504):
+                COOLDOWN.rest(model, 60)
+                busy = True
+                logger.info("Gemini %s is overloaded (%s); trying the next model", model, code)
+                continue
+            raise
+        usage = _gemini_usage(response)
+        BUDGET.add(model, usage)
+        feedback = getattr(response, "prompt_feedback", None)
+        if feedback is not None and getattr(feedback, "block_reason", None):
+            raise AIRefused("The model declined this request.")
+        text = response.text
+        if not text:
+            raise AIRefused("The model returned no answer.")
+        return text, getattr(response, "model_version", None) or model, usage
+    if busy:
+        raise AILimitReached("The AI models are busy right now. Try again in a minute.")
+    raise AILimitReached("The free AI quota for this demo is used up for now. Try again later.")
 
 
 # ---------------------------------------------------------------------------------------
@@ -394,9 +475,23 @@ def ask_guide(messages: list[dict[str, str]], client_key: str) -> dict[str, Any]
         raise AIUnavailable("The AI guide isn't configured on this server.")
     history = validate_guide_messages(messages)
     GUIDE_LIMIT.check(client_key)
-    if ai_provider() == "gemini":
-        return _gemini_guide(history)
-    return _claude_guide(history)
+    return _gemini_guide(history) if ai_provider() == "gemini" else _claude_guide(history)
+
+
+def question_key(question: str) -> str:
+    """Repeated questions match regardless of case, spacing and punctuation."""
+    return " ".join(re.findall(r"[a-z0-9]+", question.lower()))[:500]
+
+
+@lru_cache(maxsize=1)
+def corpus_version() -> str:
+    """Changes whenever the documents or the guide prompt change, so stored answers go stale with them."""
+    import hashlib
+
+    digest = hashlib.sha256(GUIDE_PROMPT_VERSION.encode())
+    for rel, _, text in guide_documents():
+        digest.update(rel.encode() + b"\0" + text.encode())
+    return digest.hexdigest()[:16]
 
 
 def _claude_guide(history: list[dict[str, str]]) -> dict[str, Any]:
@@ -432,65 +527,96 @@ def _claude_guide(history: list[dict[str, str]]) -> dict[str, Any]:
     }
 
 
-GEMINI_GUIDE_FORMAT = """
+# Retrieval for Gemini: the free models are much faster on a few relevant sections than on all
+# ~52k tokens of documents, and use less of the free token quota.
+STOPWORDS = set("""a an and are as at be by can do does for from has have how i in is it its of on or that the
+their this to was what when where which who why will with you your about into than then there these those not
+we our us it's isn't""".split())
+EXCERPT_BUDGET = 14_000  # characters of documents sent per question (~3.5k tokens)
 
-Reply as JSON: "answer" is your reply (plain text, following the rules above), and "sources" lists up to four passages you relied on, each with the exact document title and a quote copied word for word from that document (one sentence, at most 40 words). Leave sources empty if the documents don't cover the question."""
+
+def _tokens(text: str) -> list[str]:
+    return [w for w in re.findall(r"[a-z0-9]+", text.lower()) if w not in STOPWORDS and len(w) > 1]
+
+
+@lru_cache(maxsize=1)
+def guide_sections() -> tuple[dict[str, Any], ...]:
+    """The documents split at their headings (long sections into ~2,500-character chunks)."""
+    from collections import Counter
+
+    sections = []
+    for rel, title, text in guide_documents():
+        for part in re.split(r"(?m)^(?=#{1,4} )", text):
+            part = part.strip()
+            if not part:
+                continue
+            chunk = ""
+            for para in part.split("\n\n"):
+                if chunk and len(chunk) + len(para) > 2500:
+                    sections.append((rel, title, chunk))
+                    chunk = ""
+                chunk = f"{chunk}\n\n{para}" if chunk else para
+            if chunk:
+                sections.append((rel, title, chunk))
+    out = []
+    for i, (rel, title, chunk) in enumerate(sections):
+        terms = Counter(_tokens(f"{title} {chunk}"))
+        out.append({"order": i, "path": rel, "title": title, "text": chunk, "terms": terms, "length": sum(terms.values())})
+    return tuple(out)
+
+
+def relevant_sections(question: str, budget: int = EXCERPT_BUDGET) -> list[dict[str, Any]]:
+    """BM25 over the sections, plus the README's opening for context, in document order."""
+    import math
+
+    sections = guide_sections()
+    if not sections:
+        return []
+    query = set(_tokens(question))
+    n = len(sections)
+    avg = sum(s["length"] for s in sections) / n or 1
+    df = {t: sum(1 for s in sections if t in s["terms"]) for t in query}
+    def score(sec):
+        total = 0.0
+        for t in query:
+            f = sec["terms"].get(t, 0)
+            if f:
+                idf = math.log(1 + (n - df[t] + 0.5) / (df[t] + 0.5))
+                total += idf * f * 2.5 / (f + 1.5 * (0.25 + 0.75 * sec["length"] / avg))
+        return total
+
+    chosen = [sections[0]]  # the README opening: what the project is
+    used = len(sections[0]["text"])
+    for sec in sorted(sections[1:], key=score, reverse=True):
+        if score(sec) <= 0 or used + len(sec["text"]) > budget:
+            continue
+        chosen.append(sec)
+        used += len(sec["text"])
+    return sorted(chosen, key=lambda sec: sec["order"])
+
+
+GEMINI_GUIDE_CONTEXT = """
+
+Below are the sections of the project documents most relevant to the conversation. Answer from them; if they don't cover the question, say so plainly. Don't name the documents or add citations or references in your answer; just answer."""
 
 
 def _normalise(text: str) -> str:
     return re.sub(r"\s+", " ", re.sub(r"[*_`#>|]", "", text)).strip().lower()
 
 
-@lru_cache(maxsize=1)
-def _normalised_documents() -> dict[str, tuple[str, str]]:
-    return {title: (rel, _normalise(text)) for rel, title, text in guide_documents()}
-
-
 def _gemini_guide(history: list[dict[str, str]]) -> dict[str, Any]:
-    """Gemini has no document citations: it returns quotes, and only quotes found verbatim in the named document are shown."""
-    docs = guide_documents()
-    titles = [title for _, title, _ in docs]
-    system = GUIDE_SYSTEM + GEMINI_GUIDE_FORMAT + "\n\n# Project documents\n\n" + "\n\n".join(
-        f'<document title="{title}" path="{rel}">\n{text}\n</document>' for rel, title, text in docs
+    """Answer from the sections relevant to the conversation's questions (plain text, no sources)."""
+    questions = " ".join(m["content"] for m in history if m["role"] == "user")
+    excerpts = "\n\n".join(
+        f'<excerpt document="{sec["title"]}">\n{sec["text"]}\n</excerpt>' for sec in relevant_sections(questions)
     )
-    schema = {
-        "type": "object",
-        "properties": {
-            "answer": {"type": "string"},
-            "sources": {
-                "type": "array",
-                "items": {
-                    "type": "object",
-                    "properties": {"document": {"type": "string", "enum": titles}, "quote": {"type": "string"}},
-                    "required": ["document", "quote"],
-                },
-            },
-        },
-        "required": ["answer", "sources"],
-    }
+    system = GUIDE_SYSTEM + GEMINI_GUIDE_CONTEXT + "\n\n" + excerpts
     contents = [{"role": "user" if m["role"] == "user" else "model", "parts": [{"text": m["content"]}]} for m in history]
-    data, model, usage = _gemini_json(system, contents, schema)
-    answer = (data.get("answer") or "").strip()
+    text, model, usage = _gemini_generate(system, contents)
+    answer = text.strip()
     if not answer:
         raise AIRefused("The guide returned no answer.")
-
-    normalised = _normalised_documents()
-    citations, sources = [], {}
-    for source in data.get("sources") or []:
-        title, quote = source.get("document"), (source.get("quote") or "").strip()
-        rel, text = normalised.get(title, (None, ""))
-        needle = _normalise(quote)
-        if rel and len(needle) >= 12 and needle in text:  # drop anything not actually in that document
-            citations.append({"document": title, "path": rel, "quote": quote[:400]})
-            sources[title] = rel
-    return {
-        "answer": answer,
-        "parts": [{"text": answer, "citations": citations}],
-        "sources": [{"document": t, "path": p} for t, p in sources.items()],
-        "model": model,
-        "prompt_version": GUIDE_PROMPT_VERSION,
-        "usage": usage,
-    }
+    return {"answer": answer, "parts": [{"text": answer, "citations": []}], "sources": [], "model": model, "prompt_version": GUIDE_PROMPT_VERSION, "usage": usage}
 
 
 # ---------------------------------------------------------------------------------------
@@ -716,7 +842,8 @@ def render_letter_text(letter: dict[str, Any]) -> str:
 def _letter_json(prompt: str, schema: dict[str, Any]) -> tuple[dict[str, Any], str, dict[str, int]]:
     """The letter wording as JSON from the configured provider: (draft, model, usage)."""
     if ai_provider() == "gemini":
-        return _gemini_json(LETTER_SYSTEM, [{"role": "user", "parts": [{"text": prompt}]}], schema, thinking="MEDIUM")
+        text, model, usage = _gemini_generate(LETTER_SYSTEM, [{"role": "user", "parts": [{"text": prompt}]}], schema=schema, thinking="MEDIUM")
+        return json.loads(text), model, usage
     response = _call(
         system=LETTER_SYSTEM,
         output_config={"effort": "medium", "format": {"type": "json_schema", "schema": schema}},

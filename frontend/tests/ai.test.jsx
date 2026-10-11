@@ -73,10 +73,10 @@ const renderAt = (path) => render(<MemoryRouter initialEntries={[path]}><App /><
 const posted = (api, path) => api.mock.calls.filter(([url, init]) => new URL(url).pathname === path && init?.method === 'POST').map(([, init]) => JSON.parse(init.body));
 
 describe('Project guide', () => {
-  it('answers suggested and follow-up questions with their sources', async () => {
+  it('answers suggested and follow-up questions, without listing sources', async () => {
     const answers = [
       { answer: 'Every feature is checked for **availability at origination**.\n\n- External scores are excluded\n- Dates are relative', parts: [{ text: 'Every feature…', citations: [{ document: 'Leakage analysis', path: 'docs/leakage_analysis.md', quote: 'EXT_SOURCE_* are excluded.' }] }], sources: [{ document: 'Leakage analysis', path: 'docs/leakage_analysis.md' }], model: 'claude-opus-5-5', prompt_version: 'guide_v1', usage: {} },
-      { answer: 'It is a portfolio demo.', parts: [{ text: 'It is a portfolio demo.', citations: [] }], sources: [], model: 'claude-opus-5-5', prompt_version: 'guide_v1', usage: {} },
+      { answer: 'It is a portfolio demo.', parts: [{ text: 'It is a portfolio demo.', citations: [] }], sources: [], model: 'gemini-3.5-flash-lite', prompt_version: 'guide_v2', usage: {}, saved: true },
     ];
     const api = mockApi({ 'GET /ai/status': () => json(STATUS(true)), 'POST /ai/guide': () => json(answers.shift()) });
     const user = userEvent.setup();
@@ -88,14 +88,19 @@ describe('Project guide', () => {
     const answer = await screen.findByRole('article', { name: 'Guide answer' });
     expect(within(answer).getByText('availability at origination').tagName).toBe('STRONG');
     expect(within(answer).getAllByRole('listitem').map((li) => li.textContent)).toContain('External scores are excluded');
-    expect(within(answer).getByText('Leakage analysis')).toBeInTheDocument();
-    expect(within(answer).getByText('EXT_SOURCE_* are excluded.')).toBeInTheDocument();
+    expect(within(answer).queryByText('Leakage analysis')).toBeNull();
+    expect(within(answer).queryByText(/Sources/)).toBeNull();
+    expect(within(answer).getByRole('button', { name: 'Copy' })).toBeInTheDocument();
 
     await user.type(screen.getByLabelText('Your question'), 'Is it a real lender?{Enter}');
     expect(await screen.findByText('It is a portfolio demo.')).toBeInTheDocument();
+    expect(screen.queryByText(/saved answer/i)).toBeNull(); // saved answers look like any other answer
     const [, second] = posted(api, '/ai/guide');
     expect(second.messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user']);
     expect(second.messages[2].content).toBe('Is it a real lender?');
+
+    await user.click(screen.getByRole('button', { name: 'New chat' }));
+    expect(screen.getByRole('heading', { name: 'Ask about the credit risk engine' })).toBeInTheDocument();
   });
 
   it('says plainly when the AI is switched off', async () => {

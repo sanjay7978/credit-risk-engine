@@ -8,7 +8,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 import backend.ai as ai
+from backend.database import SessionLocal
 from backend.main import app
+from backend.models import GuideAnswer
 
 client = TestClient(app)
 PRESETS = json.loads(Path("backend/presets.json").read_text())
@@ -47,6 +49,10 @@ def fresh_limits(monkeypatch):
     ai.GUIDE_LIMIT.reset()
     ai.LETTER_LIMIT.reset()
     ai.BUDGET.reset()
+    ai.COOLDOWN.reset()
+    with SessionLocal() as db:  # stored guide answers must not leak between tests
+        db.query(GuideAnswer).delete()
+        db.commit()
     monkeypatch.delenv("AI_GUIDE_RATE", raising=False)
     monkeypatch.delenv("AI_DAILY_BUDGET_USD", raising=False)
     monkeypatch.delenv("ENABLE_AI", raising=False)
@@ -248,9 +254,10 @@ class FakeGemini:
         return reply
 
 
-def gemini_reply(payload, model="gemini-3.8-flash"):
-    meta = SimpleNamespace(prompt_token_count=40000, cached_content_token_count=30000, candidates_token_count=300, thoughts_token_count=100)
-    return SimpleNamespace(text=json.dumps(payload), usage_metadata=meta, prompt_feedback=None, model_version=model)
+def gemini_reply(payload, model="gemini-3.5-flash-lite"):
+    meta = SimpleNamespace(prompt_token_count=4000, cached_content_token_count=0, candidates_token_count=300, thoughts_token_count=100)
+    text = payload if isinstance(payload, str) else json.dumps(payload)
+    return SimpleNamespace(text=text, usage_metadata=meta, prompt_feedback=None, model_version=model)
 
 
 @pytest.fixture
@@ -269,40 +276,86 @@ def gemini(monkeypatch):
 def test_gemini_is_picked_when_only_its_key_is_set(gemini):
     gemini()
     status = client.get("/ai/status").json()
-    assert status["enabled"] is True and status["provider"] == "gemini" and status["model"] == "gemini-3.8-flash"
+    assert status["enabled"] is True and status["provider"] == "gemini" and status["model"] == "gemini-3.5-flash-lite"
+    assert status["models"] == ai.GEMINI_CHAIN
 
 
-def test_gemini_guide_keeps_only_quotes_found_in_the_named_document(gemini):
-    real = "Calibration aligns predicted probabilities with observed cohort default frequencies."
-    fake = gemini(gemini_reply({
-        "answer": "Raw scores are turned into **probabilities** you can trust.",
-        "sources": [
-            {"document": "Calibration", "quote": real},
-            {"document": "Calibration", "quote": "The model is calibrated with isotonic regression on the training set."},
-            {"document": "Model card", "quote": real},
-        ],
-    }))
-    response = ask("Why calibrate?", "Answer one.", "And how?")
+def test_gemini_guide_answers_from_the_relevant_sections_only(gemini):
+    fake = gemini(gemini_reply("Every input is checked for **availability at the time of application**."))
+    response = ask("How do you prevent data leakage?", "Answer one.", "And the test split?")
     assert response.status_code == 200
     body = response.json()
-    assert body["answer"].startswith("Raw scores") and body["model"] == "gemini-3.8-flash"
-    assert body["parts"][0]["citations"] == [{"document": "Calibration", "path": "docs/calibration.md", "quote": real}]
-    assert body["sources"] == [{"document": "Calibration", "path": "docs/calibration.md"}]
+    assert body["answer"].startswith("Every input") and body["sources"] == [] and body["saved"] is False
 
     sent = fake.calls[0]
     assert [c["role"] for c in sent["contents"]] == ["user", "model", "user"]
-    assert '<document title="Calibration" path="docs/calibration.md">' in sent["config"].system_instruction
-    assert sent["config"].response_mime_type == "application/json"
-    assert "Calibration" in sent["config"].response_json_schema["properties"]["sources"]["items"]["properties"]["document"]["enum"]
+    system = sent["config"].system_instruction
+    assert '<excerpt document="Leakage analysis">' in system, "retrieval found the leakage document"
+    assert len(system) < 25_000, "only the relevant sections are sent, not all ~170k characters"
+    assert sent["config"].response_json_schema is None, "guide answers are plain text"
     assert ai.BUDGET.snapshot()["spent_usd"] == 0, "the free tier costs nothing"
 
 
-def test_gemini_free_quota_is_a_friendly_limit(gemini):
+def test_retrieval_ranks_the_matching_document_first():
+    sections = ai.relevant_sections("challenger shadow model promotion gates history")
+    titles = [sec["title"] for sec in sections]
+    assert titles[0].startswith("README") and "Challenger model report" in titles
+    assert sum(len(sec["text"]) for sec in sections) <= ai.EXCERPT_BUDGET + len(ai.guide_sections()[0]["text"])
+
+
+def quota_error(seconds="3600s"):
     from google.genai import errors
 
-    gemini(errors.ClientError(429, {"error": {"code": 429, "message": "Resource exhausted", "status": "RESOURCE_EXHAUSTED"}}))
+    return errors.ClientError(429, {"error": {"code": 429, "message": "Resource exhausted", "status": "RESOURCE_EXHAUSTED",
+                                              "details": [{"retryDelay": seconds}]}})
+
+
+def test_gemini_moves_down_the_chain_when_a_model_is_out_of_quota_or_busy(gemini, monkeypatch):
+    from google.genai import errors
+
+    fake = gemini(
+        quota_error("23265s"),
+        errors.ServerError(503, {"error": {"code": 503, "message": "high demand", "status": "UNAVAILABLE"}}),
+        gemini_reply("Answered by the third model.", model="gemini-2.5-flash"),
+    )
+    monkeypatch.setenv("AI_MODEL", "gemini-3.8-flash,gemini-3.6-flash,gemini-2.5-flash")
+    response = ask("Which model answers?")
+    assert response.status_code == 200 and response.json()["model"] == "gemini-2.5-flash"
+    assert [c["model"] for c in fake.calls] == ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-2.5-flash"]
+    assert fake.calls[2]["config"].thinking_config.thinking_budget == 512, "2.5 models take a thinking budget"
+    assert fake.calls[0]["config"].thinking_config.thinking_level is not None
+
+    resting = client.get("/ai/status").json()["resting_models"]
+    assert resting["gemini-3.8-flash"] > 20000 and 0 < resting["gemini-3.6-flash"] <= 60
+
+    fake.replies.append(gemini_reply("Next question.", model="gemini-2.5-flash"))
+    ask("Another question?")
+    assert fake.calls[-1]["model"] == "gemini-2.5-flash", "resting models are skipped"
+
+
+def test_gemini_quota_used_up_everywhere_is_a_friendly_limit(gemini, monkeypatch):
+    gemini(quota_error(), quota_error())
+    monkeypatch.setenv("AI_MODEL", "gemini-3.8-flash, gemini-3.6-flash")
     response = ask("Anything?")
-    assert response.status_code == 429 and "free Gemini quota" in response.json()["detail"]
+    assert response.status_code == 429 and "free AI quota" in response.json()["detail"]
+    assert ask("Anything else?").status_code == 429, "no request is sent while every model rests"
+
+
+def test_repeated_questions_are_answered_from_stored_answers(gemini, monkeypatch):
+    fake = gemini(gemini_reply("Stored answer."), gemini_reply("Follow-up answer."), gemini_reply("Answer for new documents."))
+    first = ask("What does this project do?")
+    again = ask("  what does THIS project do  ")
+    assert first.json()["saved"] is False and again.json()["saved"] is True
+    assert again.json()["answer"] == "Stored answer." and len(fake.calls) == 1, "the repeat used no AI request"
+    with SessionLocal() as db:
+        row = db.query(GuideAnswer).one()
+        assert row.question_key == "what does this project do" and row.hits == 1
+
+    ask("What does this project do?", "Stored answer.", "And who is it for?")
+    assert len(fake.calls) == 2, "follow-up questions depend on the conversation, so they are not stored"
+
+    monkeypatch.setattr(ai, "corpus_version", lambda: "new-documents")
+    assert ask("What does this project do?").json()["answer"] == "Answer for new documents."
 
 
 def test_gemini_words_letters_under_the_same_checks(gemini):
@@ -310,7 +363,7 @@ def test_gemini_words_letters_under_the_same_checks(gemini):
     codes = [r["code"] for r in case["principal_reasons"]["reasons"]]
     fake = gemini(gemini_reply(good_draft(codes)), gemini_reply({**good_draft(codes), "closing": "Call 555 0100."}))
     first = client.post(f"/history/{case['assessment_id']}/letter").json()
-    assert first["generated_by"] == "ai" and first["model"] == "gemini-3.8-flash"
+    assert first["generated_by"] == "ai" and first["model"] == "gemini-3.5-flash-lite"
     assert fake.calls[0]["config"].response_json_schema["properties"]["reasons"]["items"]["properties"]["code"]["enum"] == codes
     second = client.post(f"/history/{case['assessment_id']}/letter").json()
     assert second["generated_by"] == "template" and "numbers" in second["fallback_reason"]
