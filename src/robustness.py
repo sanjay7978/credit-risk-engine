@@ -21,7 +21,7 @@ import pandas as pd
 from sklearn.metrics import brier_score_loss, precision_recall_curve, roc_auc_score, auc
 
 from src.decision import DecisionPolicy, evaluate_decision
-from src.features import build_features
+from src.features import build_features_for
 from src.predict import assess_applicant, load_engine_artifacts
 from src.validation import DataValidationError, validate_application_data
 
@@ -211,7 +211,7 @@ def evaluate_batch_prediction_sensitivity(
 ) -> dict[str, Any]:
     """Evaluate empirical sensitivity distribution and boundary flip rates across a sample cohort."""
     artifacts = load_engine_artifacts(artifacts_dir)
-    features_df = build_features(test_sample_df).loc[:, artifacts.feature_columns]
+    features_df = build_features_for(artifacts.feature_pipeline_version, test_sample_df).loc[:, artifacts.feature_columns]
     X_mat = artifacts.preprocessor.transform(features_df)
     raw_p = artifacts.model.predict_proba(X_mat)[:, 1]
     baseline_pds = artifacts.calibrator.predict_proba(raw_p)
@@ -256,7 +256,7 @@ def evaluate_batch_prediction_sensitivity(
                 pert_row[feat] = pert_val
 
                 try:
-                    pert_feat = build_features(pd.DataFrame([pert_row])).loc[:, artifacts.feature_columns]
+                    pert_feat = build_features_for(artifacts.feature_pipeline_version, pd.DataFrame([pert_row])).loc[:, artifacts.feature_columns]
                     pert_mat = artifacts.preprocessor.transform(pert_feat)
                     p_raw = artifacts.model.predict_proba(pert_mat)[:, 1][0]
                     p_cal = float(artifacts.calibrator.predict_proba(np.array([p_raw]))[0])

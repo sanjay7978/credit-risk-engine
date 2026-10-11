@@ -14,7 +14,7 @@ import joblib
 import numpy as np
 import pandas as pd
 
-from src.features import build_features
+from src.features import build_features_for
 from src.predict import _ensure_unpickling_compatibility
 
 
@@ -133,7 +133,7 @@ class ModelBundle:
 
     def predict_raw_proba(self, raw_data: pd.DataFrame) -> np.ndarray:
         """Predict raw XGBoost probabilities from un-engineered raw application dataframe."""
-        features = build_features(raw_data).loc[:, self.feature_columns]
+        features = build_features_for(self.feature_pipeline_version, raw_data).loc[:, self.feature_columns]
         X_trans = self.preprocessor.transform(features)
         return self.model.predict_proba(X_trans)[:, 1]
 

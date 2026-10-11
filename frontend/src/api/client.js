@@ -179,3 +179,8 @@ export function getChampion(options = {}) {
 export function getMonitoringSummary({ window = 500 } = {}, options = {}) {
   return request(`/monitoring/summary?window=${window}`, { ...options, fallbackMessage: 'Failed to load monitoring' });
 }
+
+/** Champion vs the shadow-scored challenger: offline evidence and live agreement. */
+export function getShadowSummary({ window = 1000 } = {}, options = {}) {
+  return request(`/mlops/shadow/summary?window=${window}`, { ...options, fallbackMessage: 'Failed to load the challenger comparison' });
+}

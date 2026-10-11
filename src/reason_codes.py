@@ -51,6 +51,67 @@ FEATURE_REASON_TEMPLATES: dict[str, dict[str, str]] = {
         "increases_risk": "A larger credit loan amount contributed to higher predicted risk.",
         "decreases_risk": "The requested credit amount contributed to lower predicted risk.",
     },
+    # Credit-history features (feature pipeline v2), sent with the application as a summary.
+    "bureau_loans": {
+        "increases_risk": "The number of credit bureau loans on record contributed to higher predicted risk.",
+        "decreases_risk": "The number of credit bureau loans on record contributed to lower predicted risk.",
+    },
+    "bureau_active_loans": {
+        "increases_risk": "The number of active credit bureau loans contributed to higher predicted risk.",
+        "decreases_risk": "The number of active credit bureau loans contributed to lower predicted risk.",
+    },
+    "bureau_debt_to_credit": {
+        "increases_risk": "Outstanding debt relative to active credit limits contributed to higher predicted risk.",
+        "decreases_risk": "Low outstanding debt relative to active credit limits contributed to lower predicted risk.",
+    },
+    "bureau_max_days_overdue": {
+        "increases_risk": "Days overdue on credit bureau loans contributed to higher predicted risk.",
+        "decreases_risk": "No days overdue on credit bureau loans contributed to lower predicted risk.",
+    },
+    "bureau_overdue_amount": {
+        "increases_risk": "An overdue amount on credit bureau loans contributed to higher predicted risk.",
+        "decreases_risk": "No overdue amount on credit bureau loans contributed to lower predicted risk.",
+    },
+    "bureau_years_since_last_credit": {
+        "increases_risk": "The time since the most recent bureau credit contributed to higher predicted risk.",
+        "decreases_risk": "The time since the most recent bureau credit contributed to lower predicted risk.",
+    },
+    "prev_applications": {
+        "increases_risk": "The number of previous applications with this lender contributed to higher predicted risk.",
+        "decreases_risk": "The number of previous applications with this lender contributed to lower predicted risk.",
+    },
+    "prev_refused_share": {
+        "increases_risk": "The share of previous applications that were refused contributed to higher predicted risk.",
+        "decreases_risk": "Few refused previous applications contributed to lower predicted risk.",
+    },
+    "prev_years_since_last_decision": {
+        "increases_risk": "The time since the last previous application contributed to higher predicted risk.",
+        "decreases_risk": "The time since the last previous application contributed to lower predicted risk.",
+    },
+    "inst_late_share": {
+        "increases_risk": "The share of past instalments paid late contributed to higher predicted risk.",
+        "decreases_risk": "Past instalments paid on time contributed to lower predicted risk.",
+    },
+    "inst_mean_days_late": {
+        "increases_risk": "How late past instalments were paid contributed to higher predicted risk.",
+        "decreases_risk": "Past instalments paid on or before the due date contributed to lower predicted risk.",
+    },
+    "inst_underpaid_share": {
+        "increases_risk": "The share of past instalments paid short contributed to higher predicted risk.",
+        "decreases_risk": "Past instalments paid in full contributed to lower predicted risk.",
+    },
+    "pos_max_days_past_due": {
+        "increases_risk": "Days past due on previous point-of-sale loans contributed to higher predicted risk.",
+        "decreases_risk": "No days past due on previous point-of-sale loans contributed to lower predicted risk.",
+    },
+    "cc_mean_utilisation": {
+        "increases_risk": "Credit card balance relative to the limit contributed to higher predicted risk.",
+        "decreases_risk": "Low credit card utilisation contributed to lower predicted risk.",
+    },
+    "cc_max_days_past_due": {
+        "increases_risk": "Days past due on credit cards contributed to higher predicted risk.",
+        "decreases_risk": "No days past due on credit cards contributed to lower predicted risk.",
+    },
 }
 
 GENERIC_TEMPLATES: dict[str, str] = {
@@ -108,6 +169,20 @@ ELIGIBLE_REASON_GROUPS: dict[str, tuple[str, str, tuple[str, ...]]] = {
     "contact_stability": ("PR13", "Time since contact details last changed", ("DAYS_LAST_PHONE_CHANGE",)),
     "housing": ("PR14", "Housing situation and property ownership", ("NAME_HOUSING_TYPE_", "FLAG_OWN_REALTY_")),
     "vehicle": ("PR15", "Vehicle ownership", ("FLAG_OWN_CAR_", "OWN_CAR_AGE")),
+    # Credit history (feature pipeline v2)
+    "bureau_accounts": ("PR16", "Number of existing credit accounts", ("bureau_loans", "bureau_active_loans")),
+    "bureau_utilisation": ("PR17", "Amount owed on existing credit relative to credit limits", ("bureau_debt_to_credit",)),
+    "bureau_delinquency": ("PR18", "Overdue payments on existing credit", ("bureau_max_days_overdue", "bureau_overdue_amount")),
+    "credit_recency": ("PR19", "Time since most recent credit", ("bureau_years_since_last_credit",)),
+    "previous_applications": (
+        "PR20", "Number and outcome of previous applications",
+        ("prev_applications", "prev_refused_share", "prev_years_since_last_decision"),
+    ),
+    "repayment_history": (
+        "PR21", "Timeliness and completeness of past loan repayments",
+        ("inst_late_share", "inst_mean_days_late", "inst_underpaid_share", "pos_max_days_past_due"),
+    ),
+    "card_history": ("PR22", "Credit card balances and payment history", ("cc_mean_utilisation", "cc_max_days_past_due")),
 }
 
 # key: (label, rationale, feature names or one-hot prefixes ending in "_")
