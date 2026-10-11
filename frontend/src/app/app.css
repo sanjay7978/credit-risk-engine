@@ -1213,9 +1213,26 @@ a:hover { text-decoration-color: currentColor; }
 /* ============================================================ Project guide */
 /* Full window height with no bottom padding, so the composer sits on the window's bottom edge. */
 .guide-page { box-sizing: border-box; max-width: 860px; gap: var(--ds-space-6); min-height: 100vh; min-height: 100dvh; padding-bottom: 0; grid-template-rows: auto 1fr auto; align-content: stretch; }
-.guide-top { display: flex; align-items: center; justify-content: space-between; gap: var(--ds-space-4); }
-.guide-top__title { margin: 0; font-family: var(--ds-font-display); font-size: var(--ds-text-24); font-weight: var(--ds-weight-medium); letter-spacing: -0.015em; }
-.guide-top__sub { margin: 2px 0 0; font-size: var(--ds-text-13); color: var(--ds-text-3); }
+/* Header bar: separated from the conversation and fixed at the top while it scrolls. */
+.guide-top {
+  position: sticky; top: 0; z-index: 3;
+  display: flex; align-items: center; gap: var(--ds-space-3);
+  margin: calc(var(--ds-space-8) * -1) calc(var(--ds-space-4) * -1) 0;
+  padding: var(--ds-space-4);
+  background: color-mix(in srgb, var(--ds-page) 86%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(1.2);
+  backdrop-filter: blur(14px) saturate(1.2);
+  border-bottom: 1px solid var(--ds-border);
+}
+.guide-top__mark {
+  flex: none; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 12px;
+  color: var(--ds-text-1); background: var(--ds-surface-2); border: 1px solid var(--ds-border-strong);
+}
+.guide-top__text { flex: 1; min-width: 0; }
+.guide-top__title { margin: 0; font-family: var(--ds-font-display); font-size: var(--ds-text-20); font-weight: var(--ds-weight-medium); letter-spacing: -0.01em; line-height: 1.2; }
+.guide-top__sub { margin: 2px 0 0; display: flex; align-items: center; gap: 6px; font-size: var(--ds-text-12); color: var(--ds-text-3); }
+.guide-top__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ds-text-3); }
+.guide-top__dot.is-on { background: var(--ds-approve); box-shadow: 0 0 0 3px color-mix(in srgb, var(--ds-approve) 22%, transparent); }
 
 .guide-thread { display: flex; flex-direction: column; gap: var(--ds-space-6); align-self: start; min-height: 0; }
 .guide-empty { display: grid; place-items: center; padding: var(--ds-space-16) 0; }
@@ -1320,6 +1337,7 @@ a:hover { text-decoration-color: currentColor; }
 .guide-off p { margin: 0; max-width: 60ch; color: var(--ds-text-2); font-size: var(--ds-text-14); line-height: 1.6; }
 
 @media (max-width: 640px) {
+  .guide-top { position: static; margin: calc(var(--ds-space-6) * -1) calc(var(--ds-space-4) * -1) 0; }
   .guide-cards { grid-template-columns: minmax(0, 1fr); }
   .guide-hero__title { font-size: var(--ds-text-24); }
   .guide-answer { font-size: var(--ds-text-14); }

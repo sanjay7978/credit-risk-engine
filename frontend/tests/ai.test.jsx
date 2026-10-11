@@ -94,7 +94,7 @@ describe('Project guide', () => {
 
     await user.type(screen.getByLabelText('Your question'), 'Is it a real lender?{Enter}');
     expect(await screen.findByText('It is a portfolio demo.')).toBeInTheDocument();
-    expect(screen.getByText(/Instant · saved answer/)).toBeInTheDocument();
+    expect(screen.queryByText(/saved answer/i)).toBeNull(); // saved answers look like any other answer
     const [, second] = posted(api, '/ai/guide');
     expect(second.messages.map((m) => m.role)).toEqual(['user', 'assistant', 'user']);
     expect(second.messages[2].content).toBe('Is it a real lender?');

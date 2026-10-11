@@ -168,9 +168,15 @@ export default function GuidePage() {
   return (
     <div className="page guide-page">
       <header className="guide-top">
-        <div>
+        <span className="guide-top__mark" aria-hidden="true"><Icon name="chat" size={18} /></span>
+        <div className="guide-top__text">
           <h1 className="guide-top__title">Project guide</h1>
-          <p className="guide-top__sub">AI answers about how the credit risk engine works</p>
+          <p className="guide-top__sub">
+            {status.status === 'ready' && (
+              <span className={`guide-top__dot ${enabled ? 'is-on' : ''}`} aria-hidden="true" />
+            )}
+            {status.status !== 'ready' ? 'Connecting…' : enabled ? 'Online · AI answers from the project documents' : 'AI switched off on this server'}
+          </p>
         </div>
         {turns.length > 0 && <Button size="sm" variant="secondary" icon="plus" onClick={reset}>New chat</Button>}
       </header>
@@ -231,7 +237,6 @@ export default function GuidePage() {
                     <AnswerText text={turn.content} />
                     <div className="guide-meta">
                       <CopyAnswer text={turn.content} />
-                      {turn.answer?.saved && <span className="guide-meta__chip"><Icon name="check" size={12} /> Instant · saved answer</span>}
                     </div>
                   </div>
                 </article>
