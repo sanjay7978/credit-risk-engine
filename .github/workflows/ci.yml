@@ -2,7 +2,7 @@ name: Production MLOps CI Pipeline
 
 on:
   push:
-    branches: [main, master, phase9]
+    branches: [main, master]
   pull_request:
     branches: [main, master]
 
