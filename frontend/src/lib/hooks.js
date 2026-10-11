@@ -4,7 +4,7 @@
  */
 import { useEffect, useState } from 'react';
 
-import { getHistory, getReviewSummary, simulate } from '../api/client';
+import { REVIEWS_EVENT, getHistory, getReviewSummary, simulate } from '../api/client';
 import { DECISIONS } from './policy';
 import { rememberPolicy } from './policyCache';
 import { DEFAULT_PRESETS } from '../presets';
@@ -63,6 +63,31 @@ export function useServedPolicy() {
     return () => controller.abort();
   }, []);
   return state;
+}
+
+/**
+ * Cases waiting for an underwriter (GET /reviews/summary `pending`), for the sidebar count.
+ * Refreshes when `refreshKey` changes (route changes) and whenever a review is recorded.
+ * Null while unknown or unavailable, so callers simply show nothing.
+ */
+export function useReviewPending(refreshKey) {
+  const [pending, setPending] = useState(null);
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const bump = () => setTick((t) => t + 1);
+    window.addEventListener(REVIEWS_EVENT, bump);
+    return () => window.removeEventListener(REVIEWS_EVENT, bump);
+  }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    getReviewSummary({ signal: controller.signal })
+      .then((data) => setPending(Number.isFinite(data?.pending) ? data.pending : null))
+      .catch((error) => {
+        if (error?.name !== 'AbortError') setPending(null);
+      });
+    return () => controller.abort();
+  }, [refreshKey, tick]);
+  return pending;
 }
 
 /** Review queue size, resolutions and override rate (GET /reviews/summary). */

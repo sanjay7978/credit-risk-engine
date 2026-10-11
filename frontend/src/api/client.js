@@ -39,6 +39,8 @@ export class ApiError extends Error {
 
 /** Every request outcome doubles as a liveness signal for the status indicator. */
 export const ENGINE_EVENT = 'crw:engine';
+/** Dispatched after an underwriter decision is recorded, so live counts refresh. */
+export const REVIEWS_EVENT = 'crw:reviews';
 function reportEngine(state) {
   if (typeof window !== 'undefined') window.dispatchEvent(new CustomEvent(ENGINE_EVENT, { detail: state }));
 }
@@ -97,8 +99,9 @@ export function counterfactual(payload, options = {}) {
   return request('/assess/counterfactual', { method: 'POST', payload, ...options });
 }
 
-export function getHistory({ decision = '', limit = 30, offset = 0, reviewStatus = '', sort = '' } = {}, options = {}) {
+export function getHistory({ decision = '', limit = 30, offset = 0, reviewStatus = '', sort = '', q = '' } = {}, options = {}) {
   const params = new URLSearchParams({ limit: String(limit) });
+  if (q) params.set('q', q);
   if (offset) params.set('offset', String(offset));
   if (decision) params.set('decision', decision);
   if (reviewStatus) params.set('review_status', reviewStatus);

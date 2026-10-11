@@ -767,3 +767,62 @@ describe('Champion vs challenger', () => {
     expect(screen.queryByRole('table', { name: 'Champion decision by challenger decision' })).toBeNull();
   });
 });
+
+describe('Sidebar rail', () => {
+  const CHAMPION = { status: 'champion_active_unregistered_db', bundle_id: 'champion-v1.0.0', bundle_hash: 'abc', manifest: { policy_version: 'illustrative_policy_v1' } };
+  const FOUND = { assessment_id: '9a9a5862-37c9-4dee-83fc-fef5df7a011c', created_at: '2026-10-11T18:58:00+00:00', decision: 'REJECT', calibrated_pd: 0.23, risk_category: 'HIGH' };
+
+  it('lists every page, shows the live review count, and expands on hover', async () => {
+    mockApi({ 'GET /reviews/summary': () => json({ pending: 4 }), 'GET /mlops/champion': () => json(CHAMPION) });
+    const user = userEvent.setup();
+    renderAt('/assess');
+
+    const nav = screen.getByRole('navigation', { name: 'Primary' });
+    expect(within(nav).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(
+      ['/overview', '/assess', '/cases', '/review', '/guide', '/model', '/monitoring', '/challenger', '/pricing'],
+    );
+    expect(await within(nav).findByRole('link', { name: 'Review queue, 4 waiting' })).toBeInTheDocument();
+
+    const rail = screen.getByTestId('app-rail');
+    expect(rail).not.toHaveClass('is-expanded');
+    await user.hover(rail);
+    expect(rail).toHaveClass('is-expanded');
+    expect(await screen.findByText('champion-v1.0.0')).toBeInTheDocument();
+    expect(screen.getByText('illustrative_policy_v1')).toBeInTheDocument();
+  });
+
+  it('hides the count when nothing is waiting and loads the status card only once opened', async () => {
+    const api = mockApi({ 'GET /reviews/summary': () => json({ pending: 0 }), 'GET /mlops/champion': () => json(CHAMPION) });
+    renderAt('/assess');
+    const nav = screen.getByRole('navigation', { name: 'Primary' });
+    await vi.waitFor(() => expect(api.mock.calls.some(([url]) => url.includes('/reviews/summary'))).toBe(true));
+    expect(within(nav).queryByRole('link', { name: /waiting/ })).toBeNull();
+    expect(api.mock.calls.some(([url]) => url.includes('/mlops/champion'))).toBe(false);
+  });
+
+  it('searches pages and cases from ⌘K and opens the result', async () => {
+    const api = mockApi({
+      'GET /reviews/summary': () => json({ pending: 0 }),
+      'GET /mlops/champion': () => json(CHAMPION),
+      'GET /history': ({ searchParams }) => json({ items: searchParams.get('q') === '9a9a' ? [FOUND] : [], total_count: 1, limit: 5, offset: 0 }),
+    });
+    const user = userEvent.setup();
+    renderAt('/assess');
+
+    await user.keyboard('{Meta>}k{/Meta}');
+    const box = screen.getByRole('combobox', { name: 'Search cases and pages' });
+    expect(box).toHaveFocus();
+    expect(screen.getByTestId('app-rail')).toHaveClass('is-expanded');
+
+    await user.type(box, 'moni');
+    expect(screen.getByRole('option', { name: /Monitoring/ })).toBeInTheDocument();
+
+    await user.clear(box);
+    await user.type(box, '9a9a');
+    expect(await screen.findByRole('option', { name: /9a9a5862/ })).toBeInTheDocument();
+    expect(api.mock.calls.some(([url]) => url.includes('/history?') && url.includes('q=9a9a'))).toBe(true);
+    await user.keyboard('{Enter}');
+    expect(screen.getByTestId('location')).toHaveTextContent(`/cases/${FOUND.assessment_id}`);
+    expect(box).toHaveValue('');
+  });
+});

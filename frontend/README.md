@@ -36,6 +36,15 @@ The design-system reference lives at `/styleguide/` in dev only. `vite build` sh
 | `/guide` | Project guide: a chat page with a welcome screen of topic cards, AI answers with Copy, an "Instant · saved answer" label when a repeated question is answered from storage, and a composer pinned to the bottom. Says plainly when the AI is switched off on the engine. |
 | `/pricing` | Pricing & profit: loan-economics assumptions, a backtest of every approval cutoff on the held-out applications, and a rate ladder. |
 
+## Navigation
+
+**Desktop:** a slim 64 px icon rail (`src/app/Shell.jsx`).
+- **Expanding:** hovering it, tabbing into it, or pressing ⌘K / Ctrl+K expands it over the page (the content doesn't shift). Esc closes it.
+- **When expanded:** page names in Workbench, Model and Business groups; a search box (`SidebarSearch.jsx`) for page names and case-ID prefixes (`GET /history?q=`), with arrow keys and Enter; and a status card (`SidebarStatus.jsx`) showing engine liveness and the serving champion and policy. The card loads only once the rail has been opened.
+- **Review queue** shows how many cases are waiting: a dot on the rail, and a count when expanded. The count refreshes on navigation and when a review is recorded.
+
+**Narrow screens** keep the horizontal top navigation, with the same count.
+
 ## Layout
 
 ```

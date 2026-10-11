@@ -279,6 +279,13 @@ def get_history(
         description="pending: manual-review cases with no underwriter decision; reviewed: cases with one",
     ),
     sort: str = Query(default="newest", pattern="^(newest|oldest)$", description="Order by recorded time"),
+    q: str | None = Query(
+        default=None,
+        min_length=1,
+        max_length=36,
+        pattern="^[0-9a-fA-F-]+$",
+        description="Case-ID search: assessment IDs starting with this text (case-insensitive)",
+    ),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """Retrieve historical loan assessments from the audit ledger with optional filtering."""
@@ -297,6 +304,11 @@ def get_history(
         if decision:
             query = query.where(AssessmentAudit.decision == decision.upper())
             count_query = count_query.where(AssessmentAudit.decision == decision.upper())
+
+        if q:
+            prefix = AssessmentAudit.assessment_id.ilike(f"{q.lower()}%")
+            query = query.where(prefix)
+            count_query = count_query.where(prefix)
 
         if risk_category:
             query = query.where(AssessmentAudit.risk_category == risk_category.upper())

@@ -10,7 +10,7 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![XGBoost](https://img.shields.io/badge/XGBoost-3.4-EB5424)
-![Tests](https://img.shields.io/badge/tests-409%20passing-2EA043)
+![Tests](https://img.shields.io/badge/tests-413%20passing-2EA043)
 
 ### [**Live demo →**](https://credit-risk-web-23vi.onrender.com)
 
@@ -22,7 +22,7 @@
 
 <br />
 
-| **−67%** | **0.0037** | **8.02% vs 8.07%** | **0.681 → 0.731** | **409** |
+| **−67%** | **0.0037** | **8.02% vs 8.07%** | **0.681 → 0.731** | **413** |
 |:---:|:---:|:---:|:---:|:---:|
 | Brier score after calibration<br /><sub>0.219 → 0.072</sub> | Expected calibration error | Mean predicted PD vs observed default rate | ROC-AUC, champion → shadow challenger<br /><sub>with credit history</sub> | Tests passing |
 
@@ -384,7 +384,7 @@ The API image installs only the runtime packages: the notebook and test tools in
 | `POST` | `/assess/counteroffers` | Priced terms the policy would approve, changing only amount and term | — |
 | `GET` | `/pricing/policy` | The served (illustrative) pricing assumptions | — |
 | `POST` | `/history/{id}/counteroffer` | Issue a counteroffer on a declined or referred case (re-priced server-side; one per case; 409 if already issued) | counteroffer |
-| `GET` | `/history` | Paginated ledger, filterable by `decision`, `risk_category` and `review_status` (`pending` / `reviewed`); `sort=oldest` for the queue | — |
+| `GET` | `/history` | Paginated ledger, filterable by `decision`, `risk_category` and `review_status` (`pending` / `reviewed`); `sort=oldest` for the queue; `q` finds cases whose ID starts with the given text | — |
 | `GET` | `/history/{id}` | Full audit snapshot for one assessment, including its OOD check, principal reasons, review and counteroffer | — |
 | `POST` | `/history/{id}/review` | Record the underwriter's decision (one per case; 409 if already reviewed) | review |
 | `GET` | `/reviews/summary` | Queue size, resolutions, overrides and override rate | — |
@@ -524,8 +524,8 @@ Default rates rise steadily across the bands.
 
 | Suite | Command | Result |
 |---|---|---|
-| Backend (ML, API, database, MLOps, AI) | `PYTHONPATH=. python -m pytest` | **216 passed** |
-| Frontend components, pages and logic (Vitest) | `cd frontend && npx vitest run` | **176 passed** |
+| Backend (ML, API, database, MLOps, AI) | `PYTHONPATH=. python -m pytest` | **217 passed** |
+| Frontend components, pages and logic (Vitest) | `cd frontend && npx vitest run` | **179 passed** |
 | Frontend contract tests (node:test) | `cd frontend && node --test tests/phase6_integration.test.js` | **17 passed** |
 
 `npm test` in `frontend/` runs both frontend suites. The API and database tests need Postgres running (step 2 of the quickstart) and `httpx` (`pip install httpx`). They run against a separate `<database>_test` database (created and migrated automatically; override with `TEST_DATABASE_URL`), so they never touch the workbench's audit ledger.
