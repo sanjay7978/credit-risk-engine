@@ -108,8 +108,11 @@ def _client():
 @lru_cache(maxsize=1)
 def _gemini_client():
     from google import genai
+    from google.genai import types
 
-    return genai.Client(api_key=os.getenv("GEMINI_API_KEY", "").strip())
+    # Retry brief server-side overloads (the free tier returns 503 at busy times), never quota 429s.
+    retry = types.HttpRetryOptions(attempts=3, initial_delay=1.0, max_delay=8.0, http_status_codes=[500, 502, 503, 504])
+    return genai.Client(api_key=os.getenv("GEMINI_API_KEY", "").strip(), http_options=types.HttpOptions(retry_options=retry, timeout=90_000))
 
 
 def ai_status() -> dict[str, Any]:
@@ -251,8 +254,11 @@ def _gemini_usage(response) -> dict[str, int]:
     }
 
 
-def _gemini_json(system: str, contents: list[dict[str, Any]], schema: dict[str, Any]) -> tuple[dict[str, Any], str, dict[str, int]]:
-    """One Gemini call constrained to a JSON schema; returns (parsed JSON, model, usage)."""
+def _gemini_json(system: str, contents: list[dict[str, Any]], schema: dict[str, Any], thinking: str = "LOW") -> tuple[dict[str, Any], str, dict[str, int]]:
+    """One Gemini call constrained to a JSON schema; returns (parsed JSON, model, usage).
+
+    `thinking` is the Gemini thinking level: LOW keeps guide answers quick; letters use MEDIUM.
+    """
     from google.genai import errors, types
 
     BUDGET.check()
@@ -265,6 +271,7 @@ def _gemini_json(system: str, contents: list[dict[str, Any]], schema: dict[str, 
                 system_instruction=system,
                 response_mime_type="application/json",
                 response_json_schema=schema,
+                thinking_config=types.ThinkingConfig(thinking_level=getattr(types.ThinkingLevel, thinking)),
                 max_output_tokens=16000,
             ),
         )
@@ -500,6 +507,33 @@ Rules:
 - With a counteroffer, describe it as an alternative the applicant can accept or decline, and invite them to get in touch."""
 
 LETTER_FIELDS = ("subject", "opening", "offer_summary", "next_steps", "closing")
+
+# What each statable reason actually measures (src/reason_codes.py ELIGIBLE_REASON_GROUPS and the
+# features behind it), so the letter explains the real factor instead of guessing from its title.
+REASON_MEANINGS: dict[str, str] = {
+    "PR01": "the loan amount requested compared with the applicant's income",
+    "PR02": "the size of the repayments on the loan being requested, compared with the applicant's income",
+    "PR03": "the applicant's income",
+    "PR04": "the size of the loan requested",
+    "PR05": "the size of the scheduled repayments on the loan being requested (not other debts)",
+    "PR06": "the price of the goods being bought compared with the amount being borrowed",
+    "PR07": "how long the applicant has been in their current job, or that no employment length was given",
+    "PR08": "the type of income the applicant has, such as wages, a pension or business income",
+    "PR09": "the applicant's occupation",
+    "PR10": "the type of organisation the applicant works for",
+    "PR11": "the type of loan requested: a cash loan or revolving credit",
+    "PR12": "how many times lenders have recently checked the applicant's credit file",
+    "PR13": "how recently the applicant's phone number changed",
+    "PR14": "the applicant's housing situation and whether they own property",
+    "PR15": "whether the applicant owns a car, and its age",
+    "PR16": "how many credit accounts the applicant already has",
+    "PR17": "how much is owed on the applicant's existing credit compared with its credit limits",
+    "PR18": "overdue payments on the applicant's existing credit",
+    "PR19": "how long it has been since the applicant last took out credit",
+    "PR20": "how many earlier applications the applicant made with this lender, and how many were refused",
+    "PR21": "whether the applicant's past loan instalments were paid on time and in full",
+    "PR22": "the applicant's credit card balances compared with their limits, and late card payments",
+}
 NUMBER_PATTERN = re.compile(r"\d")
 
 
@@ -574,7 +608,10 @@ def _letter_schema(codes: list[str]) -> dict[str, Any]:
 
 
 def _letter_prompt(facts: LetterFacts) -> str:
-    reasons = "\n".join(f"- {r['code']}: {r['statement']}" for r in facts.reasons)
+    reasons = "\n".join(
+        f"- {r['code']}: {r['statement']}" + (f" (what it measures: {REASON_MEANINGS[r['code']]})" if r["code"] in REASON_MEANINGS else "")
+        for r in facts.reasons
+    )
     if facts.kind == "counteroffer":
         situation = (
             "The applicant asked for a loan the lender could not approve as requested. The lender is offering a smaller "
@@ -585,7 +622,7 @@ def _letter_prompt(facts: LetterFacts) -> str:
         situation = "The lender declined the application. Leave offer_summary as an empty string."
     return (
         f"Letter type: {facts.kind}\n{situation}\n\n"
-        f"Principal reasons the lender states (explain every one, keep the codes):\n{reasons}\n\n"
+        f"Principal reasons the lender states (explain every one, keep the codes, and explain exactly what each measures as described, without reinterpreting it):\n{reasons}\n\n"
         "Write subject (short), opening (two or three sentences: thank them, give the outcome), reasons, "
         "next_steps (how to ask questions or request the full reasons, and that they may reapply later), "
         "and closing (one sentence)."
@@ -679,7 +716,7 @@ def render_letter_text(letter: dict[str, Any]) -> str:
 def _letter_json(prompt: str, schema: dict[str, Any]) -> tuple[dict[str, Any], str, dict[str, int]]:
     """The letter wording as JSON from the configured provider: (draft, model, usage)."""
     if ai_provider() == "gemini":
-        return _gemini_json(LETTER_SYSTEM, [{"role": "user", "parts": [{"text": prompt}]}], schema)
+        return _gemini_json(LETTER_SYSTEM, [{"role": "user", "parts": [{"text": prompt}]}], schema, thinking="MEDIUM")
     response = _call(
         system=LETTER_SYSTEM,
         output_config={"effort": "medium", "format": {"type": "json_schema", "schema": schema}},

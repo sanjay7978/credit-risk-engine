@@ -314,3 +314,11 @@ def test_gemini_words_letters_under_the_same_checks(gemini):
     assert fake.calls[0]["config"].response_json_schema["properties"]["reasons"]["items"]["properties"]["code"]["enum"] == codes
     second = client.post(f"/history/{case['assessment_id']}/letter").json()
     assert second["generated_by"] == "template" and "numbers" in second["fallback_reason"]
+
+
+def test_every_statable_reason_has_a_meaning_for_the_letter():
+    from src.reason_codes import ELIGIBLE_REASON_GROUPS
+
+    assert {code for code, _, _ in ELIGIBLE_REASON_GROUPS.values()} == set(ai.REASON_MEANINGS)
+    facts = ai.LetterFacts("x", "decline", [{"code": "PR05", "statement": "Size of scheduled loan repayments"}], 1.0, None)
+    assert "not other debts" in ai._letter_prompt(facts)
