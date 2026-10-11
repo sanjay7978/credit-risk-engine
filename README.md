@@ -175,7 +175,8 @@ The workbench also includes a **scenario lab** for what-if simulation and counte
   - The AI only writes the wording, through structured output. The server inserts the official reason statements and every amount itself.
   - The server rejects any draft that adds numbers or changes the reasons, and the AI never sees the PD or personal details.
   - If the AI is unavailable, a limit is reached or a draft fails validation, the standard template is used. Each letter is recorded with the case, marked AI-worded or template.
-- **Providers:** Gemini (free tier, via `GEMINI_API_KEY`). Each free model allows only a small number of requests a day (`gemini-3.8-flash`: 20), so requests move down a chain of five free models when one is out of quota or busy, and answers to opening questions are cached for a day. or Claude (`claude-opus-5-5`, via `ANTHROPIC_API_KEY`), chosen by whichever key is set (`AI_PROVIDER` decides if both are).
+- **Providers:** Gemini (free tier, via `GEMINI_API_KEY`). Each free model allows only a small number of requests a day (`gemini-3.8-flash`: 20), so requests move down a chain of five free models when one is out of quota or busy, Answers to opening questions are cached for a day.
+  - The alternative is Claude (`claude-opus-5-5`, via `ANTHROPIC_API_KEY`). The provider is chosen by whichever key is set; `AI_PROVIDER` decides if both are.
   - Claude answers with native document citations.
   - Gemini returns quotes, and the server keeps only quotes found word for word in the named document.
   - The letter checks are the same for both.
