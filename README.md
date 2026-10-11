@@ -87,7 +87,7 @@ Each case answers four questions in order: the decision, the calibrated PD and w
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/case-dark.png" />
-  <img alt="Case view for a rejected application at 23.47% PD with policy bands, next step, reviewer-decision panel and an out-of-distribution flag" src="docs/images/case-light.png" width="100%" />
+  <img alt="Case view for a rejected synthetic application at 23.26% PD with policy bands, next step, reviewer-decision panel, data check and counteroffers" src="docs/images/case-light.png" width="100%" />
 </picture>
 
 <table>
@@ -108,7 +108,7 @@ Each case answers four questions in order: the decision, the calibrated PD and w
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/assess-dark.png" />
-  <img alt="Four-step assessment form with live application summary" src="docs/images/assess-light.png" width="100%" />
+  <img alt="Five-step assessment form, started from a synthetic sample, with live application summary" src="docs/images/assess-light.png" width="100%" />
 </picture>
 
 </td>
@@ -129,6 +129,14 @@ The champion bundle, SHA-256 hashes of every artifact, the served policy, an on-
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/model-dark.png" />
   <img alt="Model and system page with champion bundle, artifact hashes, policy table, and readiness check" src="docs/images/model-light.png" width="100%" />
+</picture>
+
+### Champion vs challenger
+The shadow challenger's held-out test metrics beside the champion's, its promotion gates, live decision agreement and the recent disagreements.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/challenger-dark.png" />
+  <img alt="Champion vs challenger page: test ROC-AUC 0.681 to 0.731, metrics table with and without credit history, five passed promotion gates" src="docs/images/challenger-light.png" width="100%" />
 </picture>
 
 The workbench also has a **Review queue** (manual-review cases oldest first, with each case's data check and recent reviewer decisions), a **Monitoring** page (drift of recent assessments against the reference population), and a **Champion vs challenger** page (the shadow model's offline evidence, live agreement and disagreements). Each case shows its out-of-distribution check, the challenger's shadow score, the principal reasons a decline would state, and the reviewer's decision.
