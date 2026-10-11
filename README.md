@@ -10,7 +10,7 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![XGBoost](https://img.shields.io/badge/XGBoost-3.4-EB5424)
-![Tests](https://img.shields.io/badge/tests-359%20passing-2EA043)
+![Tests](https://img.shields.io/badge/tests-381%20passing-2EA043)
 
 ### [**Live demo →**](https://credit-risk-web-23vi.onrender.com)
 
@@ -22,9 +22,9 @@
 
 <br />
 
-| **−67%** | **0.0037** | **8.02% vs 8.07%** | **0.681** | **359** |
+| **−67%** | **0.0037** | **8.02% vs 8.07%** | **0.681 → 0.731** | **381** |
 |:---:|:---:|:---:|:---:|:---:|
-| Brier score after calibration<br /><sub>0.219 → 0.072</sub> | Expected calibration error | Mean predicted PD vs observed default rate | ROC-AUC, XGBoost | Tests passing |
+| Brier score after calibration<br /><sub>0.219 → 0.072</sub> | Expected calibration error | Mean predicted PD vs observed default rate | ROC-AUC, champion → shadow challenger<br /><sub>with credit history</sub> | Tests passing |
 
 <sub>All on the untouched test split of 46,127 applications; see [Results](#results).</sub>
 
@@ -131,7 +131,7 @@ The champion bundle, SHA-256 hashes of every artifact, the served policy, an on-
   <img alt="Model and system page with champion bundle, artifact hashes, policy table, and readiness check" src="docs/images/model-light.png" width="100%" />
 </picture>
 
-The workbench also has a **Review queue** (manual-review cases oldest first, with each case's data check and recent reviewer decisions) and a **Monitoring** page (drift of recent assessments against the reference population). Each case shows its out-of-distribution check, the principal reasons a decline would state, and the reviewer's decision.
+The workbench also has a **Review queue** (manual-review cases oldest first, with each case's data check and recent reviewer decisions), a **Monitoring** page (drift of recent assessments against the reference population), and a **Champion vs challenger** page (the shadow model's offline evidence, live agreement and disagreements). Each case shows its out-of-distribution check, the challenger's shadow score, the principal reasons a decline would state, and the reviewer's decision.
 
 The workbench also includes a **scenario lab** for what-if simulation and counterfactual search. Scenarios are never written to the audit ledger. Frontend design rules and screen details are in [`frontend/README.md`](frontend/README.md).
 
@@ -144,6 +144,20 @@ The workbench also includes a **scenario lab** for what-if simulation and counte
 - Stratified 70 / 15 / 15 split of 307,511 Home Credit applications; 55 model features, including 6 engineered ratios.
 - Logistic-regression baseline against XGBoost, chosen by a pre-declared selection rule.
 - Platt calibration fit on the validation split only, then checked on the untouched test split.
+
+**Challenger model and shadow mode**
+- **A stronger model**: `challenger-v2.0.0` adds 15 credit-history summaries to the application features (bureau loans and overdue amounts, previous applications and refusals, late and short instalment payments, card utilisation).
+  - On the same held-out test set, ROC-AUC rises from 0.681 to 0.731 and PR-AUC from 0.161 to 0.207, with calibration intact (ECE 0.0032). See [Results](#challenger-credit-history-and-monotonic-constraints).
+  - History is aggregated time-safely: only records dated before the application are used ([`src/history.py`](src/history.py)).
+  - "No records on file" (zero counts) is kept distinct from "not provided" (unknown). 20% of training rows have their history masked, so the model also scores applications sent without it.
+  - **Monotonic constraints** on 11 inputs: worse repayment history can never lower the PD, and longer employment can never raise it. They cost 0.0014 validation AUC.
+- **Champion–challenger shadow mode**: every recorded assessment is also scored by the challenger and stored beside it (`shadow_scores`).
+  - The challenger runs after the champion's audit record is committed, in its own transaction. A challenger failure is logged and never changes the response or the decision.
+  - It adds about 10 ms to `/assess` (p50, measured over 100 requests).
+  - `GET /mlops/shadow/summary` reports the decision agreement matrix, PD differences, recent disagreements, and realized AUC and Brier for both models once outcomes mature.
+- **Credit history is sent with the application**, as optional summary fields, the way a lender's system would pass a bureau summary. The intake form has an optional credit-history step.
+- **Versioned feature pipelines**: each bundle records its `feature_pipeline_version` (`features_v1.0.0` or `features_v2.0.0`), and scoring dispatches on it. The champion and its hash are unchanged.
+- **Promotion is a setting**: `CHAMPION_BUNDLE_DIR` chooses the serving bundle. Each case records the bundle that decided it, and removing the setting rolls back.
 
 **Explainability**
 - Exact per-applicant TreeSHAP attributions.
@@ -199,11 +213,14 @@ flowchart LR
 
     API --> Engine
     B[("Model bundle<br/>champion-v1.0.0<br/>SHA-256 verified")] --> Engine
-    API --> DB[("PostgreSQL 16<br/>audit · registry · outcomes")]
+    API --> DB[("PostgreSQL 16<br/>audit · reviews · registry · outcomes")]
+    API -.->|after the audit commit| SH["Shadow scoring<br/>challenger-v2.0.0<br/>+ credit history"]
+    SH -.-> DB
 ```
 
-- **Serving:** `src/predict.py` loads the hash-verified bundle in `models/bundles/champion-v1.0.0/`. It falls back to the loose artifacts in `models/` only if no bundle is present.
-- **Persistence:** SQLAlchemy 2.0 with Alembic migrations. Four tables: `assessment_audit`, `model_registry`, `model_lifecycle_events`, `loan_outcomes`.
+- **Serving:** `src/predict.py` loads the hash-verified bundle in `models/bundles/champion-v1.0.0/`, or the bundle named by `CHAMPION_BUNDLE_DIR`. It falls back to the loose artifacts in `models/` only if no bundle is present, and never when a bundle is configured.
+- **Shadow:** `backend/shadow.py` scores the challenger (`CHALLENGER_BUNDLE_DIR`, default `models/bundles/challenger-v2.0.0`) after each recorded assessment. `ENABLE_SHADOW=0` turns it off.
+- **Persistence:** SQLAlchemy 2.0 with Alembic migrations. Seven tables: `assessment_audit`, `review_decisions`, `counteroffers`, `shadow_scores`, `model_registry`, `model_lifecycle_events`, `loan_outcomes`.
 - **Isolation:** `/assess/simulate` and `/assess/counterfactual` run the same pipeline in memory and never write audit records.
 
 ### In production
@@ -318,7 +335,7 @@ The API image installs only the runtime packages: the notebook and test tools in
 | `GET` | `/readiness` | Database connected and champion bundle passes hash verification | — |
 | `GET` | `/health` | Backward-compatible health alias | — |
 | `GET` | `/presets` | Three real applicant rows from the dataset | — |
-| `POST` | `/assess` | Score, explain, decide, and record one application | ✅ |
+| `POST` | `/assess` | Score, explain, decide, and record one application; optional credit-history fields are scored by the shadow challenger | ✅ |
 | `POST` | `/assess/batch` | Score up to 100 applications in one transaction | ✅ |
 | `POST` | `/assess/simulate` | What-if: score modified inputs against the original | — |
 | `POST` | `/assess/counterfactual` | Search minimal actionable changes to reach a target decision | — |
@@ -333,6 +350,7 @@ The API image installs only the runtime packages: the notebook and test tools in
 | `GET` | `/reviews` | Most recent reviewer decisions | — |
 | `GET` | `/monitoring/summary` | Input and prediction drift of recent assessments, OOD rate, realized performance | — |
 | `GET` | `/mlops/champion` | Active champion metadata | — |
+| `GET` | `/mlops/shadow/summary` | Champion vs shadow challenger: offline test metrics, gates, live agreement, disagreements, realized performance (`window` = recent cases) | — |
 | `GET` | `/mlops/models` | Registered models in every lifecycle state | — |
 | `POST` | `/mlops/promote` | Promote a candidate bundle to champion | registry |
 | `POST` | `/mlops/rollback` | Roll back to a previous champion | registry |
@@ -419,6 +437,22 @@ Expected calibration error on test is 0.0037. Mean calibrated PD (8.02%) is with
   <img src="reports/phase2a/xgboost_shap_summary.png" alt="Global TreeSHAP summary" width="48%" />
 </p>
 
+### Challenger: credit history and monotonic constraints
+
+The challenger was trained on the same split and seed as the champion and is evaluated on the same 46,127 test applications ([report](reports/challenger/REPORT.md)).
+
+| Model | ROC-AUC | PR-AUC | KS | Brier | ECE | Mean PD |
+|---|---:|---:|---:|---:|---:|---:|
+| Champion v1 (application only) | 0.6813 | 0.1607 | 0.2636 | 0.0716 | 0.0037 | 8.02% |
+| **Challenger v2, with credit history** | **0.7311** | **0.2068** | **0.3374** | **0.0695** | **0.0032** | **8.01%** |
+| Challenger v2, history not provided | 0.6795 | 0.1610 | 0.2639 | 0.0716 | 0.0047 | 8.31% |
+
+- The observed default rate is 8.07%.
+- Without history, the challenger performs about as well as the champion, so an application sent without it is not penalised.
+- On the 39,554 test applicants with a credit-bureau record, ROC-AUC is 0.677 for the champion and 0.730 for the challenger.
+- The challenger passes all five promotion gates on a held-out benchmark that includes credit history. That benchmark is built locally and not committed; the gate results ship in the bundle.
+- It is **not promoted**: it runs in shadow until live agreement and realized outcomes support a switch.
+
 ### Policy outcomes (validation split)
 
 | Band | Share of applicants | Observed default rate |
@@ -446,13 +480,13 @@ Default rates rise steadily across the bands.
 
 | Suite | Command | Result |
 |---|---|---|
-| Backend (ML, API, database, MLOps) | `PYTHONPATH=. python -m pytest` | **169 passed** |
-| Frontend components, pages and logic (Vitest) | `cd frontend && npx vitest run` | **138 passed** |
+| Backend (ML, API, database, MLOps) | `PYTHONPATH=. python -m pytest` | **195 passed** |
+| Frontend components, pages and logic (Vitest) | `cd frontend && npx vitest run` | **169 passed** |
 | Frontend contract tests (node:test) | `cd frontend && node --test tests/phase6_integration.test.js` | **17 passed** |
 
 `npm test` in `frontend/` runs both frontend suites. The API and database tests need Postgres running (step 2 of the quickstart) and `httpx` (`pip install httpx`). They run against a separate `<database>_test` database (created and migrated automatically; override with `TEST_DATABASE_URL`), so they never touch the workbench's audit ledger.
 
-[GitHub Actions](.github/workflows/ci.yml) runs every push and pull request to `main`. It runs the backend suite against a Postgres 16 service on Python 3.12, then oxlint, both frontend suites, and a production build on Node 20.
+[GitHub Actions](.github/workflows/ci.yml) runs every push and pull request to `main`. It verifies both bundles' hashes and dry-runs them, runs the champion's promotion gates and the backend suite against a Postgres 16 service on Python 3.12, then oxlint, both frontend suites, and a production build on Node 20.
 
 ---
 
@@ -460,9 +494,10 @@ Default rates rise steadily across the bands.
 
 ```text
 credit-risk-engine/
-├── backend/            FastAPI app, Pydantic schemas, SQLAlchemy models, presets
+├── backend/            FastAPI app, Pydantic schemas, SQLAlchemy models, shadow scoring, presets
 ├── src/                The decision pipeline
-│   ├── features.py       leakage-safe features and ratios
+│   ├── features.py       leakage-safe features and ratios; versioned pipelines
+│   ├── history.py        time-safe credit-history summaries (challenger)
 │   ├── train.py          baseline and XGBoost training
 │   ├── calibration.py    Platt scaling
 │   ├── explain.py        TreeSHAP
@@ -476,7 +511,7 @@ credit-risk-engine/
 │   ├── robustness.py     robustness evaluation
 │   └── mlops/            bundles, registry, promotion gates, outcomes
 ├── frontend/           React 19 + Vite workbench (see frontend/README.md)
-├── models/             trained artifacts and bundles/champion-v1.0.0
+├── models/             trained artifacts, bundles/champion-v1.0.0 and bundles/challenger-v2.0.0
 ├── alembic/            database migrations
 ├── scripts/            evaluation, fairness, robustness and promotion CLIs
 ├── reports/            generated metrics, plots and governance reports
@@ -500,6 +535,12 @@ PYTHONPATH=. python scripts/build_landing_sculpture.py       # rebuild the landi
 PYTHONPATH=. python scripts/build_pricing_backtest.py        # rebuild the Pricing & profit page's cutoff backtest
 PYTHONPATH=. python scripts/run_robustness_evaluation.py
 PYTHONPATH=. python scripts/run_phase8_fairness.py
+
+# Challenger (needs the Kaggle competition data in data/raw/home-credit-default-risk.zip; not redistributed)
+PYTHONPATH=. python scripts/train_challenger.py              # train, evaluate, gate and pack challenger-v2.0.0
+
+# Promote the challenger to serve (and roll back by removing the setting)
+CHAMPION_BUNDLE_DIR=models/bundles/challenger-v2.0.0 PYTHONPATH=. python -m uvicorn backend.main:app
 
 # Model lifecycle
 PYTHONPATH=. python scripts/promote_model.py evaluate --bundle-path models/bundles/champion-v1.0.0

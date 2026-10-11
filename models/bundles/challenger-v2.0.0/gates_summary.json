@@ -1,0 +1,37 @@
+{
+  "bundle_id": "challenger-v2.0.0",
+  "evaluated_at": "2026-10-10T20:04:57.060967+00:00",
+  "all_passed": true,
+  "gates": {
+    "Data / Schema Quality Gate": {
+      "passed": true,
+      "reasons": [
+        "Input schema and all boundary assertions validated successfully."
+      ]
+    },
+    "Discrimination Performance Gate": {
+      "passed": true,
+      "reasons": [
+        "Performance meets thresholds: ROC-AUC=0.7311 >= 0.6800, PR-AUC=0.2068 >= 0.1550"
+      ]
+    },
+    "Calibration Quality Gate": {
+      "passed": true,
+      "reasons": [
+        "All calibration metrics within production bounds."
+      ]
+    },
+    "Robustness & Reliability Gate": {
+      "passed": true,
+      "reasons": [
+        "All 8 deterministic edge-case benchmarks executed cleanly without errors."
+      ]
+    },
+    "Fairness & Bias Screening Gate": {
+      "passed": true,
+      "reasons": [
+        "Fairness audit completed. 6 cohorts flagged for adverse-impact screening review."
+      ]
+    }
+  }
+}

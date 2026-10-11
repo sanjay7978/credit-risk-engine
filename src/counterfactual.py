@@ -25,7 +25,7 @@ import numpy as np
 import pandas as pd
 
 from src.decision import DecisionPolicy, evaluate_decision
-from src.features import build_features
+from src.features import build_features_for
 from src.predict import _ensure_unpickling_compatibility, load_engine_artifacts
 from src.validation import IDENTIFIER_COLUMN, validate_application_data
 
@@ -83,7 +83,7 @@ def batch_predict_pd_and_decision(
     df[IDENTIFIER_COLUMN] = np.arange(100000, 100000 + len(df))
     validate_application_data(df, require_target=False)
 
-    features = build_features(df).loc[:, artifacts.feature_columns]
+    features = build_features_for(artifacts.feature_pipeline_version, df).loc[:, artifacts.feature_columns]
     matrix = artifacts.preprocessor.transform(features)
     raw_probs = artifacts.model.predict_proba(matrix)[:, 1]
     calibrated_pds = artifacts.calibrator.predict_proba(raw_probs)

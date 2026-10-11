@@ -4,6 +4,7 @@
  */
 
 import { formatAmount } from './format';
+import { historySections } from './history';
 
 const SENTINEL_DAYS_EMPLOYED = 365243;
 const NOT_PROVIDED = 'Not provided';
@@ -68,7 +69,7 @@ function isMissing(v) {
 }
 
 export function applicantSections(applicant = {}) {
-  return SECTIONS.map((section) => ({
+  const sections = SECTIONS.map((section) => ({
     title: section.title,
     rows: section.rows.map(([label, key, format]) => {
       const raw = applicant[key];
@@ -80,6 +81,7 @@ export function applicantSections(applicant = {}) {
       };
     }),
   }));
+  return [...sections, ...historySections(applicant)];
 }
 
 /** Documents submitted (FLAG_DOCUMENT_n = 1), e.g. ["Document 3"]. */

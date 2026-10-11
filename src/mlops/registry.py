@@ -336,6 +336,13 @@ def resolve_active_champion_bundle(
     If database is available, queries ModelRegistry for the active champion.
     If database is unavailable or empty, falls back to default_bundle_dir or models/bundles/champion-v1.0.0.
     """
+    # An explicitly configured serving bundle wins, so readiness reports the model that actually serves.
+    from src.predict import configured_champion_dir
+
+    configured = configured_champion_dir()
+    if configured is not None:
+        return ModelBundle.load(configured)
+
     if default_bundle_dir is None:
         default_bundle_dir = Path(__file__).resolve().parent.parent.parent / "models" / "bundles" / "champion-v1.0.0"
 

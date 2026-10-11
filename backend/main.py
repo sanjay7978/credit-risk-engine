@@ -19,6 +19,7 @@ from sqlalchemy.orm import Session, selectinload
 from backend.database import check_database_health, get_db
 from backend.models import AssessmentAudit, CounterOffer, LoanOutcome, ModelLifecycleEvent, ModelRegistry, ReviewDecision
 from backend.reviews import classify_review_outcome, review_summary
+from backend.shadow import record_shadow, shadow_summary
 from backend.schemas import (
     ApplicantRequest,
     AssessmentDetailResponse,
@@ -248,7 +249,10 @@ def assess(
             detail=f"Database audit persistence failed. The assessment could not be committed to audit logs: {exc}",
         ) from exc
 
-    # Step 4: Return response with assessment_id
+    # Step 4: Shadow-score the challenger beside the committed record (never affects the decision)
+    record_shadow(db, assessment_id, applicant_dict)
+
+    # Step 5: Return response with assessment_id
     result["assessment_id"] = assessment_id
     return result
 
@@ -452,6 +456,7 @@ def assess_batch(
     decision_counts = {"APPROVE": 0, "MANUAL_REVIEW": 0, "REJECT": 0}
     risk_counts = {"LOW": 0, "MEDIUM": 0, "HIGH": 0}
     pd_sum = 0.0
+    recorded: list[tuple[str, dict[str, Any]]] = []
 
     for applicant in batch_request.applicants:
         applicant_dict = applicant.to_applicant_dict()
@@ -462,6 +467,7 @@ def assess_batch(
         db.add(audit_record)
         result["assessment_id"] = assessment_id
         assessments.append(result)
+        recorded.append((assessment_id, applicant_dict))
 
         dec = str(result["decision"])
         if dec in decision_counts:
@@ -479,6 +485,10 @@ def assess_batch(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail=f"Failed to persist batch assessments to database: {exc}",
         ) from exc
+
+    # Shadow-score the challenger beside each committed record (never affects the decisions).
+    for assessment_id, applicant_dict in recorded:
+        record_shadow(db, assessment_id, applicant_dict)
 
     mean_pd = round(pd_sum / total_requested, 4) if total_requested > 0 else 0.0
 
@@ -758,6 +768,20 @@ def get_monitoring_summary(
 
 
 # Phase 9: Model Lifecycle & MLOps Endpoints
+@app.get("/mlops/shadow/summary", status_code=status.HTTP_200_OK, summary="Champion vs challenger: offline evidence and live shadow agreement")
+def mlops_shadow_summary(window: int = Query(default=1000, ge=10, le=10000), db: Session = Depends(get_db)) -> dict[str, Any]:
+    """Compare the challenger (scored in shadow, never deciding) with the champion.
+
+    Offline: the test-split comparison and promotion-gate results packed with the challenger.
+    Live: decision agreement and PD differences on the most recent shadow-scored assessments,
+    and realized performance once loan outcomes mature.
+    """
+    try:
+        return shadow_summary(db, window=window)
+    except SQLAlchemyError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=f"Database error while summarizing shadow scores: {exc}") from exc
+
+
 @app.get("/mlops/champion", status_code=status.HTTP_200_OK, summary="Get current active champion model metadata")
 def get_mlops_champion(db: Session = Depends(get_db)) -> dict[str, Any]:
     """Retrieve metadata, gate evaluation results, and version provenance for the active champion."""

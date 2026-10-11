@@ -83,6 +83,25 @@ class ApplicantRequest(BaseModel):
             raise ValueError("DAYS_EMPLOYED must be non-positive or use the 365243 sentinel")
         return value
 
+    # Credit history summary (optional; src/history.py). What a lender's system would send from a
+    # bureau report and its own records. Used by the challenger model only; leave empty when
+    # no history is available.
+    bureau_loans: float | None = Field(default=None, ge=0, description="Number of loans the credit bureau reports")
+    bureau_active_loans: float | None = Field(default=None, ge=0, description="Number of bureau loans still active")
+    bureau_debt_to_credit: float | None = Field(default=None, ge=0, le=10, description="Outstanding debt on active bureau loans / their total credit")
+    bureau_max_days_overdue: float | None = Field(default=None, ge=0, description="Most days currently overdue on any bureau loan")
+    bureau_overdue_amount: float | None = Field(default=None, ge=0, description="Total amount currently overdue on bureau loans")
+    bureau_years_since_last_credit: float | None = Field(default=None, ge=0, le=30, description="Years since the most recent bureau loan was opened")
+    prev_applications: float | None = Field(default=None, ge=0, description="Number of earlier applications with this lender")
+    prev_refused_share: float | None = Field(default=None, ge=0, le=1, description="Share of earlier applications refused")
+    prev_years_since_last_decision: float | None = Field(default=None, ge=0, le=30, description="Years since the most recent earlier application was decided")
+    inst_late_share: float | None = Field(default=None, ge=0, le=1, description="Share of installment payments made late")
+    inst_mean_days_late: float | None = Field(default=None, ge=0, description="Average days late across installment payments")
+    inst_underpaid_share: float | None = Field(default=None, ge=0, le=1, description="Share of installment payments smaller than due")
+    pos_max_days_past_due: float | None = Field(default=None, ge=0, description="Most days past due on point-of-sale or cash loans")
+    cc_mean_utilisation: float | None = Field(default=None, ge=0, le=10, description="Average card balance / credit limit")
+    cc_max_days_past_due: float | None = Field(default=None, ge=0, description="Most days past due on a credit card")
+
     @field_validator("FLAG_OWN_CAR", "FLAG_OWN_REALTY")
     @classmethod
     def validate_binary_flags(cls, value: str) -> str:
@@ -92,8 +111,18 @@ class ApplicantRequest(BaseModel):
         return upper
 
     def to_applicant_dict(self) -> dict[str, Any]:
-        """Convert to dictionary with exact keys expected by assess_applicant()."""
-        return self.model_dump()
+        """Convert to dictionary with exact keys expected by assess_applicant().
+
+        Credit-history fields that were not provided are left out, so the audit snapshot holds
+        only what was sent.
+        """
+        from src.history import HISTORY_COLUMNS
+
+        data = self.model_dump()
+        for column in HISTORY_COLUMNS:
+            if data.get(column) is None:
+                data.pop(column, None)
+        return data
 
 
 class ReasonCodeItem(BaseModel):
@@ -363,6 +392,20 @@ class CounterofferIssueRequest(BaseModel):
         return value.strip() if isinstance(value, str) else value
 
 
+class ShadowScoreItem(BaseModel):
+    """The challenger's score of this assessment (shadow mode; never used for the decision)."""
+
+    assessment_id: str
+    created_at: str | None = None
+    bundle_id: str
+    bundle_hash: str
+    raw_probability: float
+    calibrated_pd: float
+    decision: str
+    history_provided: bool
+    latency_ms: float | None = None
+
+
 class CounterofferRecord(BaseModel):
     offer_id: str
     assessment_id: str
@@ -406,6 +449,7 @@ class AssessmentDetailResponse(BaseModel):
     principal_reasons: PrincipalReasons | None = None
     review: ReviewResponse | None = None
     counteroffer: CounterofferRecord | None = None
+    shadow: ShadowScoreItem | None = None
 
 
 class BatchAssessmentRequest(BaseModel):

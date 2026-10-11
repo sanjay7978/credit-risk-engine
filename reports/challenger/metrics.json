@@ -1,0 +1,141 @@
+{
+  "bundle_id": "challenger-v2.0.0",
+  "feature_pipeline_version": "features_v2.0.0",
+  "test_split": "same 46,127 held-out applications as v1 (src/train.make_splits, seed 42)",
+  "champion_v1": {
+    "roc_auc": 0.6813,
+    "pr_auc": 0.1607,
+    "ks": 0.2636,
+    "brier": 0.0716,
+    "ece": 0.0037,
+    "mean_pd": 0.0802,
+    "observed_rate": 0.0807,
+    "rows": 46127
+  },
+  "challenger_v2_with_history": {
+    "roc_auc": 0.7311,
+    "pr_auc": 0.2068,
+    "ks": 0.3374,
+    "brier": 0.0695,
+    "ece": 0.0032,
+    "mean_pd": 0.0801,
+    "observed_rate": 0.0807,
+    "rows": 46127
+  },
+  "challenger_v2_history_not_provided": {
+    "roc_auc": 0.6795,
+    "pr_auc": 0.161,
+    "ks": 0.2639,
+    "brier": 0.0716,
+    "ece": 0.0047,
+    "mean_pd": 0.0831,
+    "observed_rate": 0.0807,
+    "rows": 46127
+  },
+  "subgroup_with_bureau_history": {
+    "champion_v1": {
+      "roc_auc": 0.677,
+      "pr_auc": 0.1525,
+      "ks": 0.2554,
+      "brier": 0.0698,
+      "ece": 0.0047,
+      "mean_pd": 0.078,
+      "observed_rate": 0.0782,
+      "rows": 39554
+    },
+    "challenger_v2": {
+      "roc_auc": 0.7304,
+      "pr_auc": 0.2004,
+      "ks": 0.3361,
+      "brier": 0.0677,
+      "ece": 0.0032,
+      "mean_pd": 0.0764,
+      "observed_rate": 0.0782,
+      "rows": 39554
+    }
+  },
+  "training": {
+    "rows": 215257,
+    "history_masked_share": 0.2,
+    "features": 70,
+    "history_features": [
+      "bureau_loans",
+      "bureau_active_loans",
+      "bureau_debt_to_credit",
+      "bureau_max_days_overdue",
+      "bureau_overdue_amount",
+      "bureau_years_since_last_credit",
+      "prev_applications",
+      "prev_refused_share",
+      "prev_years_since_last_decision",
+      "inst_late_share",
+      "inst_mean_days_late",
+      "inst_underpaid_share",
+      "pos_max_days_past_due",
+      "cc_mean_utilisation",
+      "cc_max_days_past_due"
+    ],
+    "constrained": true,
+    "max_depth": 4,
+    "trees": 649,
+    "constraint_cost_validation_auc": 0.0014,
+    "monotone_constraints": {
+      "employment_years": -1,
+      "bureau_debt_to_credit": 1,
+      "bureau_max_days_overdue": 1,
+      "bureau_overdue_amount": 1,
+      "prev_refused_share": 1,
+      "inst_late_share": 1,
+      "inst_mean_days_late": 1,
+      "inst_underpaid_share": 1,
+      "pos_max_days_past_due": 1,
+      "cc_mean_utilisation": 1,
+      "cc_max_days_past_due": 1
+    },
+    "search": [
+      {
+        "constrained": true,
+        "max_depth": 4,
+        "best_iteration": 648,
+        "validation_roc_auc": 0.7359,
+        "seconds": 56.8
+      },
+      {
+        "constrained": true,
+        "max_depth": 5,
+        "best_iteration": 568,
+        "validation_roc_auc": 0.7358,
+        "seconds": 50.4
+      },
+      {
+        "constrained": true,
+        "max_depth": 6,
+        "best_iteration": 337,
+        "validation_roc_auc": 0.7332,
+        "seconds": 36.5
+      },
+      {
+        "constrained": false,
+        "max_depth": 4,
+        "best_iteration": 713,
+        "validation_roc_auc": 0.7373,
+        "seconds": 77.3
+      },
+      {
+        "constrained": false,
+        "max_depth": 5,
+        "best_iteration": 642,
+        "validation_roc_auc": 0.7358,
+        "seconds": 49.3
+      },
+      {
+        "constrained": false,
+        "max_depth": 6,
+        "best_iteration": 355,
+        "validation_roc_auc": 0.7333,
+        "seconds": 21.9
+      }
+    ],
+    "seconds": 297.6
+  }
+}
