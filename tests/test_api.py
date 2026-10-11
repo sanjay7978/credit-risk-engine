@@ -12,18 +12,8 @@ client = TestClient(app)
 
 @pytest.fixture
 def real_applicant_payload() -> dict:
-    """Load a valid applicant payload from backend presets."""
-    preset_file = Path("backend/presets.json")
-    if preset_file.exists():
-        presets = json.loads(preset_file.read_text())
-        return presets["medium_risk"]
-    import pandas as pd
-    benchmark_path = Path("data/evaluation/test_benchmark.csv.gz")
-    if benchmark_path.exists():
-        df = pd.read_csv(benchmark_path, nrows=1)
-    else:
-        df = pd.read_csv("data/raw/application_train.csv", nrows=1)
-    return df.iloc[0].to_dict()
+    """A valid applicant payload: the synthetic medium-risk preset."""
+    return json.loads(Path("backend/presets.json").read_text())["medium_risk"]
 
 
 def test_api_health_endpoint():
@@ -34,7 +24,7 @@ def test_api_health_endpoint():
 
 
 def test_api_presets_endpoint():
-    """GET /presets returns authentic dataset presets."""
+    """GET /presets returns the three synthetic sample profiles."""
     response = client.get("/presets")
     assert response.status_code == 200
     data = response.json()

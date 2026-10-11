@@ -40,13 +40,12 @@ const YES_NO = [
   { value: 'N', label: 'No' },
 ];
 
-// "Medium Risk (Row 0)" -> "row 0"; only states the source row, which the preset label records.
+// Says whether the form still holds the chosen synthetic sample or has been edited.
 function sampleSource(sampleKey, data) {
   const preset = DEFAULT_PRESETS[sampleKey];
-  const row = /\(Row (\d+)\)/.exec(preset?.label ?? '')?.[1];
-  const edited = preset && JSON.stringify(preset.data) !== JSON.stringify(data);
-  if (!row) return 'Live summary of the inputs.';
-  return `Started from training row ${row}${edited ? ', edited' : ''}.`;
+  if (!preset) return 'Live summary of the inputs.';
+  const edited = JSON.stringify(preset.data) !== JSON.stringify(data);
+  return `Started from synthetic ${SAMPLE_OPTIONS.find((o) => o.value === sampleKey)?.label ?? 'sample'}${edited ? ', edited' : ''}.`;
 }
 
 function ratio(numerator, denominator) {
@@ -231,13 +230,13 @@ export default function IntakePage() {
         actions={
           <div className="sample-picker">
             <span className="sample-picker__label" id="sample-label">Start from</span>
-            <SegmentedControl size="sm" label="Start from a dataset sample" value={sample} onChange={loadSample} options={SAMPLE_OPTIONS} />
+            <SegmentedControl size="sm" label="Start from a synthetic sample" value={sample} onChange={loadSample} options={SAMPLE_OPTIONS} />
           </div>
         }
       />
 
       <p className="page-note">
-        Samples are rows from the Home Credit training data ({DEFAULT_PRESETS[sample].description.toLowerCase()}). Edit any field before running the assessment.
+        Samples are synthetic applicants with invented values, not rows from the training data ({DEFAULT_PRESETS[sample].description.toLowerCase()}). Edit any field before running the assessment.
       </p>
 
       <div className="intake">

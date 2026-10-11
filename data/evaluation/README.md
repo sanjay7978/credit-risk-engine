@@ -1,59 +1,45 @@
-# Frozen Evaluation Benchmark Dataset
+# Held-out evaluation benchmark (not committed)
 
-## 1. Overview & Regulatory Purpose
+The promotion gates, the live-monitoring reference, the pricing backtest and the landing
+sculpture are all computed on the same held-out test split: 46,127 applications that were
+never used for training, tuning or fitting the calibrator.
 
-This directory contains the frozen, versioned held-out evaluation benchmark dataset (`test_benchmark.csv.gz`) used by the **Phase 9 Production MLOps and Model Promotion Lifecycle**.
+That split is **row-level Home Credit competition data**. The competition rules allow
+competition use only and forbid redistribution, so the file is gitignored and rebuilt locally
+by anyone who has accepted the rules and downloaded the data. Only results computed from it
+are committed:
 
-In accordance with Model Risk Management (MRM) standards (SR 11-7 / OCC 2011-12) and production MLOps best practices, candidate model promotion decisions must be evaluated against an immutable, reproducible, and fully isolated benchmark partition to verify:
-1. **Data Schema & Boundary Consistency** (Gate 1)
-2. **Discriminative Performance & Rank-Ordering** (Gate 2: ROC-AUC $\ge 0.6800$, PR-AUC $\ge 0.1550$)
-3. **Probability Calibration Fidelity** (Gate 3: Brier $\le 0.0730$, Ratio $\in [0.90, 1.10]$, ECE $\le 0.0060$)
-4. **Operational Robustness & Reliability** (Gate 4: 8 deterministic edge-case benchmarks, segment CR $< 1.35$)
-5. **Fair Lending & Adverse Impact Screening** (Gate 5: Four-Fifths / 80% Rule screening heuristics with minimum sample size guards)
+- metrics: `reports/`
+- decile cut points: `models/monitoring_reference.json`
+- binned sums: `frontend/src/pricing/backtest.json`, `frontend/src/studio/sculpture.json`
+- each bundle's gate results: `models/bundles/*/gates_summary.json`
 
----
+## Rebuild it
 
-## 2. Dataset Provenance & Integrity
+1. Accept the rules and download the data from
+   <https://www.kaggle.com/competitions/home-credit-default-risk/data>.
+2. Put `home-credit-default-risk.zip` (or `application_train.csv`) in `data/raw/`.
+3. Run:
 
-| Metadata Field | Value |
+   ```bash
+   PYTHONPATH=. python scripts/build_benchmark.py
+   ```
+
+The script takes the training split (`src.train.make_splits`, seed 42) and writes `data/evaluation/test_benchmark.csv.gz`. It then checks the content's SHA-256 against the one the committed results were built from (`c6de7fe3…`), and fails if they differ.
+
+## Contents
+
+| Field | Value |
 |---|---|
-| **Benchmark File** | `data/evaluation/test_benchmark.csv.gz` |
-| **File Format** | Gzip-compressed CSV (`.csv.gz`) |
-| **File Size** | ~1.81 MB (1,899,720 bytes) |
-| **SHA-256 Hash** | `bae2622e03e2be8a9d3c438a9b9c632f8e57cf8feed55e928da34f052e5e3dd9` |
-| **Source Dataset** | Home Credit Default Risk (`application_train.csv`, 307,511 total records) |
-| **Split Function** | `src.train.make_splits(full_df, train_size=0.70, val_size=0.15, test_size=0.15, random_seed=42)` |
-| **Stratification** | Target column `TARGET` |
-| **Partition** | Exact held-out Test split (15% split) |
-| **Total Applicants (N)** | **46,127** |
-| **Target Default Count** | **3,701** (Observed Default Rate: 8.0235%) |
-| **Total Column Count** | **57** |
+| Source | `application_train.csv` (307,511 applications) |
+| Split | Test partition of a stratified 70 / 15 / 15 split, seed 42 |
+| Rows | 46,127 (3,701 defaults, 8.02%) |
+| Columns | 57: `SK_ID_CURR`, `TARGET`, the 50 model inputs, and 5 fairness-audit columns |
 
----
+The fairness-audit columns are `CODE_GENDER`, `DAYS_BIRTH`, `NAME_EDUCATION_TYPE`, `NAME_FAMILY_STATUS` and `REGION_RATING_CLIENT`. The fairness gate groups by them; they are not model inputs.
 
-## 3. Schema & Column Specifications
+## Using it
 
-The benchmark dataset retains only the exact columns required for model evaluation, prediction pipelines, and fairness auditing:
-
-1. **Identifier & Ground Truth (2 columns)**:
-   - `SK_ID_CURR`: Unique applicant loan application identifier.
-   - `TARGET`: Realized default indicator (`0` = non-default, `1` = default).
-
-2. **Model Feature Inputs (50 columns)**:
-   - Full set of raw features required by the production preprocessing and XGBoost champion pipeline (`AMT_INCOME_TOTAL`, `AMT_CREDIT`, `AMT_ANNUITY`, `AMT_GOODS_PRICE`, `EXT_SOURCE_1`, `EXT_SOURCE_2`, `EXT_SOURCE_3`, `DAYS_EMPLOYED`, `NAME_CONTRACT_TYPE`, etc.).
-
-3. **Protected Demographic & Covariate Attributes (5 columns)**:
-   - Required by Gate 5 (`FairnessAuditEngine`) for non-causal adverse impact screening across demographic slices:
-     - `CODE_GENDER` (Gender cohorts)
-     - `DAYS_BIRTH` (Age cohorts / decade bins)
-     - `NAME_EDUCATION_TYPE` (Educational attainment cohorts)
-     - `NAME_FAMILY_STATUS` (Marital / family status cohorts)
-     - `REGION_RATING_CLIENT` (Regional credit ratings)
-
----
-
-## 4. Leakage Prevention & Reproducibility Guarantee
-
-- **Zero Data Contamination**: The 46,127 applicants in this benchmark were strictly sequestered prior to any feature transformer fitting, model training (`N=215,257`), or probability calibrator training (`N=46,127`).
-- **Deterministic Partitioning**: The population is identical to the test split utilized across all Phase 1–8 offline validation experiments. No re-sampling, re-shuffling, or row subsetting has been performed.
-- **Self-Contained CI/CD**: Storing the evaluation split in compressed format enables headless continuous integration (CI) runners to execute all 5 production promotion gates without requiring access to the uncommitted 166 MB raw source dataset.\n
+- **Gates:** run `PYTHONPATH=. python scripts/promote_model.py evaluate --bundle-path <bundle> --write-summary`. This records the result beside the bundle, and CI checks the recorded result against the bundle hash.
+- **Reference and backtest:** `scripts/build_monitoring_reference.py`, `scripts/build_pricing_backtest.py` and `scripts/build_landing_sculpture.py` rebuild the committed aggregates.
+- **Without the data:** the tests use synthetic applications (`tests/synthetic.py`).

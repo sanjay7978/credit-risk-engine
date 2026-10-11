@@ -52,7 +52,7 @@ describe('policy helpers (mirror src/decision.py band rule)', () => {
 
 describe('formatting', () => {
   it('is currency-neutral and sign-explicit', () => {
-    expect(formatAmount(450000.0)).toBe('450,000');
+    expect(formatAmount(123456.5)).toBe('123,457');
     expect(formatPct(0.1543)).toBe('15.43%');
     expect(formatThreshold(0.1)).toBe('10%');
     expect(formatThreshold(0.125)).toBe('12.5%');
@@ -189,14 +189,14 @@ describe('SegmentedControl', () => {
 
 describe('Slider', () => {
   it('keeps an off-grid value exact instead of letting the native range snap it', () => {
-    render(<Slider label="Credit amount" value={406598} min={100000} max={800000} step={5000} onChange={() => {}} format={formatAmount} />);
+    render(<Slider label="Credit amount" value={452250} min={100000} max={800000} step={5000} onChange={() => {}} format={formatAmount} />);
     const range = screen.getByRole('slider', { name: 'Credit amount' });
-    expect(range).toHaveValue('406598');
-    expect(range).toHaveAttribute('aria-valuetext', '450,000');
+    expect(range).toHaveValue('452250');
+    expect(range).toHaveAttribute('aria-valuetext', '452,250');
     expect(range).toHaveAttribute('step', '5000');
-    // jsdom does not snap range values, so assert the grid itself: 450,000 - 61 * 5,000.
+    // jsdom does not snap range values, so assert the grid itself: 452,250 - 70 * 5,000.
     // Browsers snap to min + k*step; with this min the value is on-grid and stays exact.
-    expect(range).toHaveAttribute('min', '101598');
+    expect(range).toHaveAttribute('min', '102250');
   });
 });
 
@@ -256,7 +256,7 @@ describe('ScenarioDelta', () => {
         baseline={{ pd: 0.1543, decision: 'MANUAL_REVIEW' }}
         scenario={{ pd: 0.0921, decision: 'APPROVE' }}
         thresholds={POLICY}
-        changes={[{ feature: 'AMT_ANNUITY', original_value: 24750.0, new_value: 12375.0, pct_change: -50 }]}
+        changes={[{ feature: 'AMT_ANNUITY', original_value: 24750, new_value: 12375, pct_change: -50 }]}
       />,
     );
     const note = screen.getByRole('note');

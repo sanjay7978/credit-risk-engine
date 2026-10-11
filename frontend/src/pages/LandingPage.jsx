@@ -24,7 +24,7 @@ import SculptureStage from '../studio/SculptureStage';
 import { useMediaQuery } from '../studio/hooks';
 import '../studio/studio.css';
 
-// Captured engine output for dataset Sample B (see src/lib/fixtures.js). Shown only as a
+// Captured engine output for synthetic Sample B (see src/lib/fixtures.js). Shown only as a
 // labelled example, never as live data.
 const EXAMPLE = ENGINE_FIXTURES.medium_risk;
 const EXAMPLE_APPLICANT = DEFAULT_PRESETS.medium_risk.data;
@@ -85,7 +85,7 @@ function StudioHero() {
 function OneApplication() {
   return (
     <LayeredCase
-      caption="Example output for a dataset sample (Sample B), captured from the engine."
+      caption="Example output for a synthetic sample (Sample B), captured from the engine."
       layers={[
         {
           key: 'decision',
@@ -180,7 +180,7 @@ function Capabilities() {
         id="capabilities-title"
         eyebrow="Capabilities"
         title="What an analyst sees for each application"
-        description="Illustrations use real engine output for a dataset sample."
+        description="Illustrations use real engine output for a synthetic sample application."
       />
       <div className="capabilities">
         <Capability
@@ -285,7 +285,7 @@ function Closing() {
   return (
     <Rise3D as="section" tilt={18} className="landing-closing ds-slab">
       <h2 className="landing-closing__title">Start with an application.</h2>
-      <p className="landing-closing__text">Load a dataset sample, adjust any field, and follow the case from score to audit record.</p>
+      <p className="landing-closing__text">Load a synthetic sample, adjust any field, and follow the case from score to audit record.</p>
       <div className="landing-hero__actions">
         <Link to="/assess" className="ds-button ds-button--primary ds-button--md">
           <span className="ds-button__content">Run an assessment</span>

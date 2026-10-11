@@ -1,7 +1,7 @@
 """Build the data behind the Pricing & profit page's cutoff backtest.
 
-Scores every held-out application in the committed frozen benchmark
-(data/evaluation/test_benchmark.csv.gz) with the champion bundle and writes per-PD-bin sums:
+Scores every held-out application in the local benchmark
+(data/evaluation/test_benchmark.csv.gz, built by scripts/build_benchmark.py and not committed) with the champion bundle and writes per-PD-bin sums:
 how many applications fall in each bin, how many had payment difficulties (the dataset's
 TARGET), their total loan amount, the amount of those with difficulties, and the PD-weighted
 amount. Profit is linear in the loan amount, so the page can backtest any approval cutoff and

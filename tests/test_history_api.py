@@ -26,7 +26,7 @@ def sample_applicant_payload() -> dict:
         "AMT_ANNUITY": 24750.0,
         "AMT_GOODS_PRICE": 405000.0,
         "NAME_CONTRACT_TYPE": "Cash loans",
-        "WEEKDAY_APPR_PROCESS_START": "WEDNESDAY",
+        "WEEKDAY_APPR_PROCESS_START": "TUESDAY",
         "HOUR_APPR_PROCESS_START": 10,
         "DAYS_EMPLOYED": -1460.0,
         "NAME_INCOME_TYPE": "Working",

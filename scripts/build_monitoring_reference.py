@@ -1,6 +1,7 @@
 """Build the reference profile that live monitoring compares recorded traffic against.
 
-The reference population is the frozen held-out benchmark (data/evaluation/test_benchmark.csv.gz,
+The reference population is the held-out benchmark (data/evaluation/test_benchmark.csv.gz, built locally by
+scripts/build_benchmark.py and not committed;
 committed, so this runs without the raw dataset), scored by the champion bundle. Only decile
 cut points and bin proportions are stored, never the rows themselves.
 

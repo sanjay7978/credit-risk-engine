@@ -47,7 +47,7 @@ export function useRecentCases(limit = 8, reloadKey = 0) {
   return state.key === key ? state : { status: 'loading' };
 }
 
-/** The served policy, read with a non-recorded scenario call on a dataset sample. */
+/** The served policy, read with a non-recorded scenario call on a synthetic sample. */
 export function useServedPolicy() {
   const [state, setState] = useState({ status: 'loading' });
   useEffect(() => {

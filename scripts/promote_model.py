@@ -21,6 +21,33 @@ from src.mlops.gates import PromotionQualityGateEngine
 from src.mlops.registry import ModelRegistryManager, RegistryError
 
 
+def write_gate_summary(bundle: ModelBundle, gate_results: dict, benchmark: str | None, test_df: pd.DataFrame | None) -> Path:
+    """Save the gate outcome beside the bundle: pass/fail and reasons only, never benchmark rows.
+
+    The benchmark is built locally from the competition data and is not committed, so CI checks
+    this summary (tied to the bundle hash) instead of re-running the gates.
+    """
+    import hashlib
+    from datetime import datetime, timezone
+
+    source = None
+    if benchmark:
+        digest = hashlib.sha256(Path(benchmark).read_bytes()).hexdigest()
+        source = {"path": benchmark, "sha256": digest, "rows": int(len(test_df)) if test_df is not None else None}
+    summary = {
+        "bundle_id": bundle.bundle_id,
+        "bundle_hash": bundle.bundle_hash,
+        "evaluated_at": datetime.now(timezone.utc).isoformat(),
+        "benchmark": source,
+        "all_passed": bool(gate_results["all_passed"]),
+        "gates": {name: {"passed": bool(g["passed"]), "reasons": list(g.get("reasons", []))} for name, g in gate_results["gates"].items()},
+    }
+    out = Path(bundle.bundle_dir) / "gates_summary.json"
+    out.write_text(json.dumps(summary, indent=2) + "\n")
+    print(f"Wrote {out}")
+    return out
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Production Model Lifecycle Promotion & Rollback CLI")
     subparsers = parser.add_subparsers(dest="command", help="Commands")
@@ -29,6 +56,8 @@ def main() -> None:
     eval_parser = subparsers.add_parser("evaluate", help="Evaluate bundle against 5 promotion quality gates")
     eval_parser.add_argument("--bundle-path", required=True, help="Path to model bundle directory")
     eval_parser.add_argument("--sample-size", type=int, default=None, help="Optional sample size for fast evaluation")
+    eval_parser.add_argument("--benchmark", default=None, help="Benchmark CSV to evaluate on (default: data/evaluation/test_benchmark.csv.gz, built locally)")
+    eval_parser.add_argument("--write-summary", action="store_true", help="Write <bundle>/gates_summary.json (aggregate results only) for CI to verify")
 
     # 2. Promote
     promote_parser = subparsers.add_parser("promote", help="Promote a bundle to active champion")
@@ -72,7 +101,11 @@ def main() -> None:
             engine = PromotionQualityGateEngine()
 
             test_df = None
-            if args.sample_size:
+            benchmark_arg = getattr(args, "benchmark", None)
+            if benchmark_arg:
+                test_df = pd.read_csv(benchmark_arg, nrows=args.sample_size)
+                print(f"Using benchmark {benchmark_arg} ({len(test_df):,} rows)...")
+            elif args.sample_size:
                 print(f"Using test sample of {args.sample_size} rows...")
                 benchmark_path = Path("data/evaluation/test_benchmark.csv.gz")
                 raw_path = Path("data/raw/application_train.csv")
@@ -88,8 +121,15 @@ def main() -> None:
                         f"Neither promotion benchmark '{benchmark_path}' nor raw dataset '{raw_path}' found."
                     )
 
+            if test_df is None:
+                default_benchmark = Path("data/evaluation/test_benchmark.csv.gz")
+                if default_benchmark.exists():
+                    test_df = pd.read_csv(default_benchmark)
+                    benchmark_arg = str(default_benchmark)
             gate_results = engine.evaluate_all_gates(bundle, test_df=test_df)
             print(json.dumps(gate_results, indent=2))
+            if getattr(args, "write_summary", False):
+                write_gate_summary(bundle, gate_results, benchmark_arg, test_df)
 
             if not gate_results["all_passed"]:
                 print("\nFAILURE: One or more promotion quality gates failed.", file=sys.stderr)

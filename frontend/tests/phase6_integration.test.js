@@ -86,7 +86,7 @@ describe('Phase 6 Frontend Contract & Integration Tests', () => {
         income: 220000,
         annuity: 20000,
         goodsPrice: 300000,
-        empYears: 4.0,
+        empYears: 6.0,
       };
 
       const payload = buildSimulatePayload(mockApplicant, inputs);
@@ -100,7 +100,7 @@ describe('Phase 6 Frontend Contract & Integration Tests', () => {
         AMT_INCOME_TOTAL: 220000,
         AMT_ANNUITY: 20000,
         AMT_GOODS_PRICE: 300000,
-        employment_years: 4.0,
+        employment_years: 6.0,
       });
     });
 
@@ -263,7 +263,7 @@ describe('Phase 6 Frontend Contract & Integration Tests', () => {
 
     it('converts active DAYS_EMPLOYED to positive years and back accurately', () => {
       assert.equal(daysEmployedToYears(-2922.0), 3.3);
-      assert.equal(daysEmployedToYears(-1460.0), 1.7);
+      assert.equal(daysEmployedToYears(-1460.0), 4.0);
 
       assert.equal(yearsToDaysEmployed(3.3), -1205);
       assert.equal(yearsToDaysEmployed(1.7), -621);
@@ -272,7 +272,7 @@ describe('Phase 6 Frontend Contract & Integration Tests', () => {
     });
 
     it('converts DAYS_LAST_PHONE_CHANGE to positive years and back accurately', () => {
-      assert.equal(daysPhoneToYears(-900.0), 3.1);
+      assert.equal(daysPhoneToYears(-900.0), 2.5);
       assert.equal(daysPhoneToYears(-828.0), 2.3);
       assert.equal(daysPhoneToYears(0), 0.0);
       assert.equal(daysPhoneToYears(null), 0.0);
@@ -323,7 +323,7 @@ describe('Phase 6 Frontend Contract & Integration Tests', () => {
     });
 
     it('formats currency values correctly', () => {
-      assert.equal(formatCurrency(450000.0), '$450,000');
+      assert.equal(formatCurrency(123456.5), '$123,457');
       assert.equal(formatCurrency(180000), '$180,000');
       assert.equal(formatCurrency(null), '$0');
     });

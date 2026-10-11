@@ -50,7 +50,7 @@ Verifies that the API service is alive and accessible.
 
 ### 2.2 Applicant Presets
 
-Returns authentic, un-fabricated loan applicant profiles extracted directly from the Home Credit Default Risk dataset (`application_train.csv`) representing distinct risk profiles.
+Returns three synthetic sample applicants (invented values, not rows from the Home Credit data) representing distinct risk profiles. They are kept identical to the workbench's samples in `frontend/src/presets.js`.
 
 * **Endpoint:** `GET /presets`
 * **Response Status:** `200 OK`
@@ -123,7 +123,7 @@ curl -X POST http://localhost:8000/assess \
     "FLAG_OWN_REALTY": "Y",
     "NAME_HOUSING_TYPE": "House / apartment",
     "NAME_TYPE_SUITE": "Unaccompanied",
-    "WEEKDAY_APPR_PROCESS_START": "WEDNESDAY",
+    "WEEKDAY_APPR_PROCESS_START": "TUESDAY",
     "HOUR_APPR_PROCESS_START": 10,
     "REGION_POPULATION_RELATIVE": 0.02,
     "FLAG_EMP_PHONE": 1,
@@ -140,46 +140,46 @@ curl -X POST http://localhost:8000/assess \
 ```json
 {
   "model_version": "xgboost_calibrated_v1",
-  "raw_probability": 0.653118908405304,
-  "pd": 0.15429095656953706,
+  "raw_probability": 0.6297232508659363,
+  "pd": 0.13995083913555276,
   "risk_category": "MEDIUM",
   "decision": "MANUAL_REVIEW",
   "reason_codes": [
     {
-      "feature": "employment_years",
-      "direction": "increases_risk",
-      "shap_value": 0.23986762762069702,
-      "reason": "Shorter employment tenure contributed to higher predicted risk."
-    },
-    {
       "feature": "AMT_GOODS_PRICE",
       "direction": "increases_risk",
-      "shap_value": 0.227944016456604,
+      "shap_value": 0.24317336082458496,
       "reason": "The goods price of the loan contributed to higher predicted risk."
     },
     {
-      "feature": "NAME_INCOME_TYPE_Working",
+      "feature": "employment_years",
       "direction": "increases_risk",
-      "shap_value": 0.07723952829837799,
-      "reason": "Income type categorization as working contributed to higher predicted risk."
+      "shap_value": 0.1303717941045761,
+      "reason": "Shorter employment tenure contributed to higher predicted risk."
+    },
+    {
+      "feature": "REGION_POPULATION_RELATIVE",
+      "direction": "increases_risk",
+      "shap_value": 0.1012781485915184,
+      "reason": "The applicant's region population density contributed to higher predicted risk."
     },
     {
       "feature": "goods_to_credit",
       "direction": "decreases_risk",
-      "shap_value": -0.07454019784927368,
+      "shap_value": -0.14260819554328918,
       "reason": "A higher goods-to-credit ratio contributed to lower predicted risk."
     },
     {
       "feature": "FLAG_PHONE",
       "direction": "decreases_risk",
-      "shap_value": -0.06742395460605621,
+      "shap_value": -0.0689300000667572,
       "reason": "The model associated this feature with lower predicted risk."
     },
     {
-      "feature": "FLAG_WORK_PHONE",
+      "feature": "AMT_REQ_CREDIT_BUREAU_YEAR",
       "direction": "decreases_risk",
-      "shap_value": -0.06343257427215576,
-      "reason": "Presence of a verified work phone contributed to lower predicted risk."
+      "shap_value": -0.06867361068725586,
+      "reason": "The model associated this feature with lower predicted risk."
     }
   ],
   "policy": {

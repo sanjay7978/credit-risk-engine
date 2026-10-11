@@ -8,7 +8,7 @@ export default function Slider({ label, value, min, max, step = 1, onChange, for
   const id = useId();
   const hintId = useId();
   // A native range snaps its value to min + k*step. Real inputs (e.g. a credit amount of
-  // 450,000) are rarely on that grid, so shift the grid to pass through the current value:
+  // 452,250) are rarely on that grid, so shift the grid to pass through the current value:
   // the shown value is exact and arrow keys move in clean steps from it.
   const alignedMin = value >= min && value <= max ? value - Math.floor((value - min) / step) * step : min;
   const fraction = max > alignedMin ? (Math.min(max, Math.max(alignedMin, value)) - alignedMin) / (max - alignedMin) : 0;

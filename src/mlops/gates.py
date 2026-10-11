@@ -301,7 +301,8 @@ class PromotionQualityGateEngine:
                 _, _, test_df = make_splits(full_df, random_seed=42)
             else:
                 raise FileNotFoundError(
-                    f"Neither promotion benchmark '{benchmark_path}' nor raw dataset '{raw_path}' found."
+                    f"Neither promotion benchmark '{benchmark_path}' nor raw dataset '{raw_path}' found. "
+                    "Build the benchmark from the competition download with scripts/build_benchmark.py."
                 )
 
         if sample_record is None and len(test_df) > 0:
