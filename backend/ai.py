@@ -1,4 +1,4 @@
-"""AI features built on Claude: the project guide and plain-language decision letters.
+"""AI features: the project guide and plain-language decision letters (Claude or Gemini).
 
 Neither feature sees or changes a PD or a decision. The guide answers from the project's own
 documents, with citations. The letter writer only words a letter around facts the server
@@ -7,11 +7,17 @@ inserts the official reason statements and every number itself, and falls back t
 template letter whenever the AI is unavailable or its draft fails validation.
 
 Configuration (environment):
-    ANTHROPIC_API_KEY        enables the AI features (without it the guide is off and letters
-                             use the template)
+    AI_PROVIDER              "anthropic" (Claude) or "gemini"; when unset, whichever key is set,
+                             Claude first
+    ANTHROPIC_API_KEY        enables the features on Claude (default model claude-opus-5-5)
+    GEMINI_API_KEY           enables them on Gemini (default model gemini-3.8-flash; the free
+                             tier costs nothing, and Google may use free-tier inputs to improve
+                             its products)
+                             Without a key for the chosen provider the guide is off and letters
+                             use the template.
     ENABLE_AI=0              turns them off even with a key
-    AI_MODEL                 default claude-opus-5-5
-    AI_DAILY_BUDGET_USD      estimated spend cap per UTC day, default 2.00
+    AI_MODEL                 overrides the provider's default model
+    AI_DAILY_BUDGET_USD      estimated spend cap per UTC day, default 2.00 (Gemini free tier: 0)
     AI_GUIDE_RATE / AI_LETTER_RATE   per-client limits as "<count>/<seconds>",
                              defaults 12/600 and 6/3600
 
@@ -38,6 +44,8 @@ logger = logging.getLogger(__name__)
 ROOT = Path(__file__).resolve().parent.parent
 
 DEFAULT_MODEL = "claude-opus-5-5"
+DEFAULT_MODELS = {"anthropic": DEFAULT_MODEL, "gemini": "gemini-3.8-flash"}
+KEY_ENV = {"anthropic": "ANTHROPIC_API_KEY", "gemini": "GEMINI_API_KEY"}
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 GUIDE_PROMPT_VERSION = "guide_v1"
 LETTER_PROMPT_VERSION = "letter_v1"
@@ -48,6 +56,13 @@ PRICES = {
     "claude-sonnet-5-5": (2.00, 10.00, 2.50, 0.20),
     "claude-haiku-5-5": (0.10, 0.50, 0.125, 0.01),
 }
+FREE = (0.0, 0.0, 0.0, 0.0)  # Gemini models are assumed to run on the free tier
+
+
+def _prices(model: str) -> tuple[float, float, float, float]:
+    if model in PRICES:
+        return PRICES[model]
+    return FREE if model.startswith("gemini") else PRICES[DEFAULT_MODEL]
 
 
 class AIUnavailable(Exception):
@@ -62,14 +77,25 @@ class AIRefused(Exception):
     """The model declined the request."""
 
 
+def ai_provider() -> str:
+    explicit = os.getenv("AI_PROVIDER", "").strip().lower()
+    if explicit in KEY_ENV:
+        return explicit
+    for provider in ("anthropic", "gemini"):
+        if os.getenv(KEY_ENV[provider], "").strip():
+            return provider
+    return "anthropic"
+
+
 def ai_model() -> str:
-    return os.getenv("AI_MODEL", DEFAULT_MODEL).strip() or DEFAULT_MODEL
+    default = DEFAULT_MODELS[ai_provider()]
+    return os.getenv("AI_MODEL", default).strip() or default
 
 
 def ai_enabled() -> bool:
     if os.getenv("ENABLE_AI", "1").strip().lower() in {"0", "false", "no", "off"}:
         return False
-    return bool(os.getenv("ANTHROPIC_API_KEY", "").strip())
+    return bool(os.getenv(KEY_ENV[ai_provider()], "").strip())
 
 
 @lru_cache(maxsize=1)
@@ -79,9 +105,17 @@ def _client():
     return anthropic.Anthropic(max_retries=2, timeout=90.0)
 
 
+@lru_cache(maxsize=1)
+def _gemini_client():
+    from google import genai
+
+    return genai.Client(api_key=os.getenv("GEMINI_API_KEY", "").strip())
+
+
 def ai_status() -> dict[str, Any]:
     return {
         "enabled": ai_enabled(),
+        "provider": ai_provider(),
         "model": ai_model(),
         "budget": BUDGET.snapshot(),
         "guide_prompt_version": GUIDE_PROMPT_VERSION,
@@ -155,13 +189,13 @@ class DailyBudget:
             if self._spent >= self.cap():
                 raise AILimitReached("Today's AI budget for this demo is used up. It resets at midnight UTC.")
 
-    def add(self, model: str, usage: Any) -> float:
-        p_in, p_out, p_write, p_read = PRICES.get(model, PRICES[DEFAULT_MODEL])
+    def add(self, model: str, usage: dict[str, int]) -> float:
+        p_in, p_out, p_write, p_read = _prices(model)
         cost = (
-            (getattr(usage, "input_tokens", 0) or 0) * p_in
-            + (getattr(usage, "output_tokens", 0) or 0) * p_out
-            + (getattr(usage, "cache_creation_input_tokens", 0) or 0) * p_write
-            + (getattr(usage, "cache_read_input_tokens", 0) or 0) * p_read
+            usage.get("input_tokens", 0) * p_in
+            + usage.get("output_tokens", 0) * p_out
+            + usage.get("cache_creation_input_tokens", 0) * p_write
+            + usage.get("cache_read_input_tokens", 0) * p_read
         ) / 1_000_000
         with self._lock:
             self._roll()
@@ -194,7 +228,7 @@ def _call(**params: Any):
         max_tokens=16000,
         **params,
     )
-    BUDGET.add(getattr(response, "model", model) or model, response.usage)
+    BUDGET.add(getattr(response, "model", model) or model, _usage(response))
     if response.stop_reason == "refusal":
         raise AIRefused("The model declined this request.")
     return response
@@ -203,6 +237,50 @@ def _call(**params: Any):
 def _usage(response) -> dict[str, int]:
     u = response.usage
     return {k: int(getattr(u, k, 0) or 0) for k in ("input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens")}
+
+
+def _gemini_usage(response) -> dict[str, int]:
+    u = getattr(response, "usage_metadata", None)
+    get = lambda k: int(getattr(u, k, 0) or 0) if u is not None else 0  # noqa: E731
+    cached = get("cached_content_token_count")
+    return {
+        "input_tokens": max(0, get("prompt_token_count") - cached),
+        "output_tokens": get("candidates_token_count") + get("thoughts_token_count"),
+        "cache_creation_input_tokens": 0,
+        "cache_read_input_tokens": cached,
+    }
+
+
+def _gemini_json(system: str, contents: list[dict[str, Any]], schema: dict[str, Any]) -> tuple[dict[str, Any], str, dict[str, int]]:
+    """One Gemini call constrained to a JSON schema; returns (parsed JSON, model, usage)."""
+    from google.genai import errors, types
+
+    BUDGET.check()
+    model = ai_model()
+    try:
+        response = _gemini_client().models.generate_content(
+            model=model,
+            contents=contents,
+            config=types.GenerateContentConfig(
+                system_instruction=system,
+                response_mime_type="application/json",
+                response_json_schema=schema,
+                max_output_tokens=16000,
+            ),
+        )
+    except errors.ClientError as exc:
+        if getattr(exc, "code", None) == 429:
+            raise AILimitReached("The free Gemini quota for this demo is used up for now. Try again later.") from exc
+        raise
+    usage = _gemini_usage(response)
+    BUDGET.add(model, usage)
+    feedback = getattr(response, "prompt_feedback", None)
+    if feedback is not None and getattr(feedback, "block_reason", None):
+        raise AIRefused("The model declined this request.")
+    text = response.text
+    if not text:
+        raise AIRefused("The model returned no answer.")
+    return json.loads(text), getattr(response, "model_version", None) or model, usage
 
 
 # ---------------------------------------------------------------------------------------
@@ -309,7 +387,12 @@ def ask_guide(messages: list[dict[str, str]], client_key: str) -> dict[str, Any]
         raise AIUnavailable("The AI guide isn't configured on this server.")
     history = validate_guide_messages(messages)
     GUIDE_LIMIT.check(client_key)
+    if ai_provider() == "gemini":
+        return _gemini_guide(history)
+    return _claude_guide(history)
 
+
+def _claude_guide(history: list[dict[str, str]]) -> dict[str, Any]:
     first = history[0]
     api_messages: list[dict[str, Any]] = [
         {"role": "user", "content": [*_document_blocks(), {"type": "text", "text": first["content"]}]},
@@ -339,6 +422,67 @@ def ask_guide(messages: list[dict[str, str]], client_key: str) -> dict[str, Any]
         "model": getattr(response, "model", ai_model()),
         "prompt_version": GUIDE_PROMPT_VERSION,
         "usage": _usage(response),
+    }
+
+
+GEMINI_GUIDE_FORMAT = """
+
+Reply as JSON: "answer" is your reply (plain text, following the rules above), and "sources" lists up to four passages you relied on, each with the exact document title and a quote copied word for word from that document (one sentence, at most 40 words). Leave sources empty if the documents don't cover the question."""
+
+
+def _normalise(text: str) -> str:
+    return re.sub(r"\s+", " ", re.sub(r"[*_`#>|]", "", text)).strip().lower()
+
+
+@lru_cache(maxsize=1)
+def _normalised_documents() -> dict[str, tuple[str, str]]:
+    return {title: (rel, _normalise(text)) for rel, title, text in guide_documents()}
+
+
+def _gemini_guide(history: list[dict[str, str]]) -> dict[str, Any]:
+    """Gemini has no document citations: it returns quotes, and only quotes found verbatim in the named document are shown."""
+    docs = guide_documents()
+    titles = [title for _, title, _ in docs]
+    system = GUIDE_SYSTEM + GEMINI_GUIDE_FORMAT + "\n\n# Project documents\n\n" + "\n\n".join(
+        f'<document title="{title}" path="{rel}">\n{text}\n</document>' for rel, title, text in docs
+    )
+    schema = {
+        "type": "object",
+        "properties": {
+            "answer": {"type": "string"},
+            "sources": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {"document": {"type": "string", "enum": titles}, "quote": {"type": "string"}},
+                    "required": ["document", "quote"],
+                },
+            },
+        },
+        "required": ["answer", "sources"],
+    }
+    contents = [{"role": "user" if m["role"] == "user" else "model", "parts": [{"text": m["content"]}]} for m in history]
+    data, model, usage = _gemini_json(system, contents, schema)
+    answer = (data.get("answer") or "").strip()
+    if not answer:
+        raise AIRefused("The guide returned no answer.")
+
+    normalised = _normalised_documents()
+    citations, sources = [], {}
+    for source in data.get("sources") or []:
+        title, quote = source.get("document"), (source.get("quote") or "").strip()
+        rel, text = normalised.get(title, (None, ""))
+        needle = _normalise(quote)
+        if rel and len(needle) >= 12 and needle in text:  # drop anything not actually in that document
+            citations.append({"document": title, "path": rel, "quote": quote[:400]})
+            sources[title] = rel
+    return {
+        "answer": answer,
+        "parts": [{"text": answer, "citations": citations}],
+        "sources": [{"document": t, "path": p} for t, p in sources.items()],
+        "model": model,
+        "prompt_version": GUIDE_PROMPT_VERSION,
+        "usage": usage,
     }
 
 
@@ -532,6 +676,19 @@ def render_letter_text(letter: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _letter_json(prompt: str, schema: dict[str, Any]) -> tuple[dict[str, Any], str, dict[str, int]]:
+    """The letter wording as JSON from the configured provider: (draft, model, usage)."""
+    if ai_provider() == "gemini":
+        return _gemini_json(LETTER_SYSTEM, [{"role": "user", "parts": [{"text": prompt}]}], schema)
+    response = _call(
+        system=LETTER_SYSTEM,
+        output_config={"effort": "medium", "format": {"type": "json_schema", "schema": schema}},
+        messages=[{"role": "user", "content": prompt}],
+    )
+    text = next(b.text for b in response.content if getattr(b, "type", None) == "text")
+    return json.loads(text), getattr(response, "model", ai_model()), _usage(response)
+
+
 def draft_letter(facts: LetterFacts, client_key: str, *, use_ai: bool = True) -> dict[str, Any]:
     """Draft the letter: AI wording when available and valid, otherwise the template."""
     meta: dict[str, Any] = {"generated_by": "template", "model": None, "prompt_version": LETTER_PROMPT_VERSION, "fallback_reason": None, "usage": None}
@@ -540,20 +697,14 @@ def draft_letter(facts: LetterFacts, client_key: str, *, use_ai: bool = True) ->
         codes = [r["code"] for r in facts.reasons]
         try:
             LETTER_LIMIT.check(client_key)
-            response = _call(
-                system=LETTER_SYSTEM,
-                output_config={"effort": "medium", "format": {"type": "json_schema", "schema": _letter_schema(codes)}},
-                messages=[{"role": "user", "content": _letter_prompt(facts)}],
-            )
-            text = next(b.text for b in response.content if getattr(b, "type", None) == "text")
-            candidate = json.loads(text)
+            candidate, model, usage = _letter_json(_letter_prompt(facts), _letter_schema(codes))
             problem = _validate_draft(candidate, facts)
-            meta["usage"] = _usage(response)
+            meta["usage"] = usage
             if problem:
                 meta["fallback_reason"] = problem
             else:
                 draft = candidate
-                meta.update(generated_by="ai", model=getattr(response, "model", ai_model()))
+                meta.update(generated_by="ai", model=model)
         except AILimitReached as exc:  # a limit never blocks the letter, only the AI wording
             meta["fallback_reason"] = str(exc)
         except AIRefused:

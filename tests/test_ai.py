@@ -50,6 +50,9 @@ def fresh_limits(monkeypatch):
     monkeypatch.delenv("AI_GUIDE_RATE", raising=False)
     monkeypatch.delenv("AI_DAILY_BUDGET_USD", raising=False)
     monkeypatch.delenv("ENABLE_AI", raising=False)
+    # A developer's real keys (e.g. loaded from .env) must never reach these tests.
+    for name in ("ANTHROPIC_API_KEY", "GEMINI_API_KEY", "AI_PROVIDER", "AI_MODEL"):
+        monkeypatch.delenv(name, raising=False)
     yield
 
 
@@ -227,3 +230,87 @@ def test_counteroffer_letter_carries_the_recorded_terms(claude):
     record_offer = issued.json()
     assert terms == {"amount": record_offer["offered_amount"], "months": record_offer["months"], "apr": record_offer["apr"], "monthly_payment": record_offer["monthly_payment"]}
     assert f"{record_offer['offered_amount']:,.0f}" in body["letter"]["text"]
+
+
+# ---- Gemini provider (free tier) ----
+
+class FakeGemini:
+    def __init__(self, *replies):
+        self.replies = list(replies)
+        self.calls = []
+        self.models = SimpleNamespace(generate_content=self.generate_content)
+
+    def generate_content(self, *, model, contents, config):
+        self.calls.append({"model": model, "contents": contents, "config": config})
+        reply = self.replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+
+def gemini_reply(payload, model="gemini-3.8-flash"):
+    meta = SimpleNamespace(prompt_token_count=40000, cached_content_token_count=30000, candidates_token_count=300, thoughts_token_count=100)
+    return SimpleNamespace(text=json.dumps(payload), usage_metadata=meta, prompt_feedback=None, model_version=model)
+
+
+@pytest.fixture
+def gemini(monkeypatch):
+    def install(*replies):
+        fake = FakeGemini(*replies)
+        monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+        monkeypatch.delenv("AI_PROVIDER", raising=False)
+        monkeypatch.delenv("AI_MODEL", raising=False)
+        monkeypatch.setenv("GEMINI_API_KEY", "test-key-not-real")
+        monkeypatch.setattr(ai, "_gemini_client", lambda: fake)
+        return fake
+    return install
+
+
+def test_gemini_is_picked_when_only_its_key_is_set(gemini):
+    gemini()
+    status = client.get("/ai/status").json()
+    assert status["enabled"] is True and status["provider"] == "gemini" and status["model"] == "gemini-3.8-flash"
+
+
+def test_gemini_guide_keeps_only_quotes_found_in_the_named_document(gemini):
+    real = "Calibration aligns predicted probabilities with observed cohort default frequencies."
+    fake = gemini(gemini_reply({
+        "answer": "Raw scores are turned into **probabilities** you can trust.",
+        "sources": [
+            {"document": "Calibration", "quote": real},
+            {"document": "Calibration", "quote": "The model is calibrated with isotonic regression on the training set."},
+            {"document": "Model card", "quote": real},
+        ],
+    }))
+    response = ask("Why calibrate?", "Answer one.", "And how?")
+    assert response.status_code == 200
+    body = response.json()
+    assert body["answer"].startswith("Raw scores") and body["model"] == "gemini-3.8-flash"
+    assert body["parts"][0]["citations"] == [{"document": "Calibration", "path": "docs/calibration.md", "quote": real}]
+    assert body["sources"] == [{"document": "Calibration", "path": "docs/calibration.md"}]
+
+    sent = fake.calls[0]
+    assert [c["role"] for c in sent["contents"]] == ["user", "model", "user"]
+    assert '<document title="Calibration" path="docs/calibration.md">' in sent["config"].system_instruction
+    assert sent["config"].response_mime_type == "application/json"
+    assert "Calibration" in sent["config"].response_json_schema["properties"]["sources"]["items"]["properties"]["document"]["enum"]
+    assert ai.BUDGET.snapshot()["spent_usd"] == 0, "the free tier costs nothing"
+
+
+def test_gemini_free_quota_is_a_friendly_limit(gemini):
+    from google.genai import errors
+
+    gemini(errors.ClientError(429, {"error": {"code": 429, "message": "Resource exhausted", "status": "RESOURCE_EXHAUSTED"}}))
+    response = ask("Anything?")
+    assert response.status_code == 429 and "free Gemini quota" in response.json()["detail"]
+
+
+def test_gemini_words_letters_under_the_same_checks(gemini):
+    case = record("high_risk")
+    codes = [r["code"] for r in case["principal_reasons"]["reasons"]]
+    fake = gemini(gemini_reply(good_draft(codes)), gemini_reply({**good_draft(codes), "closing": "Call 555 0100."}))
+    first = client.post(f"/history/{case['assessment_id']}/letter").json()
+    assert first["generated_by"] == "ai" and first["model"] == "gemini-3.8-flash"
+    assert fake.calls[0]["config"].response_json_schema["properties"]["reasons"]["items"]["properties"]["code"]["enum"] == codes
+    second = client.post(f"/history/{case['assessment_id']}/letter").json()
+    assert second["generated_by"] == "template" and "numbers" in second["fallback_reason"]

@@ -133,7 +133,7 @@ export default function GuidePage() {
 
       {status.status === 'ready' && !enabled && (
         <InlineAlert tone="info" title="The AI guide is switched off on this server">
-          It needs an Anthropic API key on the engine (<code className="mono">ANTHROPIC_API_KEY</code>). The same answers are in the project documents:{' '}
+          It needs an AI key on the engine: <code className="mono">GEMINI_API_KEY</code> (free tier) or <code className="mono">ANTHROPIC_API_KEY</code>. The same answers are in the project documents:{' '}
           {status.data.documents.slice(0, 6).join(', ')} and more.
         </InlineAlert>
       )}

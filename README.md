@@ -10,7 +10,7 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![XGBoost](https://img.shields.io/badge/XGBoost-3.4-EB5424)
-![Tests](https://img.shields.io/badge/tests-401%20passing-2EA043)
+![Tests](https://img.shields.io/badge/tests-405%20passing-2EA043)
 
 ### [**Live demo →**](https://credit-risk-web-23vi.onrender.com)
 
@@ -22,7 +22,7 @@
 
 <br />
 
-| **−67%** | **0.0037** | **8.02% vs 8.07%** | **0.681 → 0.731** | **401** |
+| **−67%** | **0.0037** | **8.02% vs 8.07%** | **0.681 → 0.731** | **405** |
 |:---:|:---:|:---:|:---:|:---:|
 | Brier score after calibration<br /><sub>0.219 → 0.072</sub> | Expected calibration error | Mean predicted PD vs observed default rate | ROC-AUC, champion → shadow challenger<br /><sub>with credit history</sub> | Tests passing |
 
@@ -167,7 +167,7 @@ The workbench also includes a **scenario lab** for what-if simulation and counte
 - **Versioned feature pipelines**: each bundle records its `feature_pipeline_version` (`features_v1.0.0` or `features_v2.0.0`), and scoring dispatches on it. The champion and its hash are unchanged.
 - **Promotion is a setting**: `CHAMPION_BUNDLE_DIR` chooses the serving bundle. Each case records the bundle that decided it, and removing the setting rolls back.
 
-**AI features (Claude)**
+**AI features (Gemini free tier or Claude)**
 - **Project guide** (`/guide`): visitors ask how the engine works and get short answers drawn only from the project's own documents (README, model card, policy, fairness and robustness reports, and more), with the cited passages shown under each answer.
   - The 20 documents are sent as citable documents and cached, so follow-up questions reuse the cached prefix.
   - Nothing a visitor asks is recorded.
@@ -175,7 +175,11 @@ The workbench also includes a **scenario lab** for what-if simulation and counte
   - The AI only writes the wording, through structured output. The server inserts the official reason statements and every amount itself.
   - The server rejects any draft that adds numbers or changes the reasons, and the AI never sees the PD or personal details.
   - If the AI is unavailable, a limit is reached or a draft fails validation, the standard template is used. Each letter is recorded with the case, marked AI-worded or template.
-- **Guard rails:** `claude-opus-5-5` with server-side refusal fallbacks, per-visitor rate limits, and a daily spending cap (`AI_DAILY_BUDGET_USD`). Without `ANTHROPIC_API_KEY` the guide says it is off and letters use the template. Neither feature can change a PD or a decision.
+- **Providers:** Gemini (`gemini-3.8-flash`, free tier, via `GEMINI_API_KEY`) or Claude (`claude-opus-5-5`, via `ANTHROPIC_API_KEY`), chosen by whichever key is set (`AI_PROVIDER` decides if both are).
+  - Claude answers with native document citations.
+  - Gemini returns quotes, and the server keeps only quotes found word for word in the named document.
+  - The letter checks are the same for both.
+- **Guard rails:** server-side refusal fallbacks on Claude, per-visitor rate limits, and a daily spending cap (`AI_DAILY_BUDGET_USD`; the Gemini free tier counts as zero). Without a key the guide says it is off and letters use the template. Neither feature can change a PD or a decision. Note that Google may use Gemini free-tier inputs to improve its products; here those inputs are the project documents and synthetic applicants.
 
 **Explainability**
 - Exact per-applicant TreeSHAP attributions.
@@ -239,7 +243,7 @@ flowchart LR
 - **Serving:** `src/predict.py` loads the hash-verified bundle in `models/bundles/champion-v1.0.0/`, or the bundle named by `CHAMPION_BUNDLE_DIR`. It falls back to the loose artifacts in `models/` only if no bundle is present, and never when a bundle is configured.
 - **Shadow:** `backend/shadow.py` scores the challenger (`CHALLENGER_BUNDLE_DIR`, default `models/bundles/challenger-v2.0.0`) after each recorded assessment. `ENABLE_SHADOW=0` turns it off.
 - **Persistence:** SQLAlchemy 2.0 with Alembic migrations. Eight tables: `assessment_audit`, `review_decisions`, `counteroffers`, `shadow_scores`, `decision_letters`, `model_registry`, `model_lifecycle_events`, `loan_outcomes`.
-- **AI:** `backend/ai.py` calls Claude through the Anthropic SDK for the project guide and letter wording. Configure it with `ANTHROPIC_API_KEY` (in `.env` locally, a secret in Render), plus optional `AI_MODEL`, `AI_DAILY_BUDGET_USD`, `AI_GUIDE_RATE` and `AI_LETTER_RATE`. The rate limits and budget are kept in memory and reset when the API restarts.
+- **AI:** `backend/ai.py` calls Gemini (Google GenAI SDK) or Claude (Anthropic SDK) for the project guide and letter wording. Configure it with `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` (in `.env` locally, a secret in Render), plus optional `AI_PROVIDER`, `AI_MODEL`, `AI_DAILY_BUDGET_USD`, `AI_GUIDE_RATE` and `AI_LETTER_RATE`. The rate limits and budget are kept in memory and reset when the API restarts.
 - **Isolation:** `/assess/simulate` and `/assess/counterfactual` run the same pipeline in memory and never write audit records.
 
 ### In production
@@ -519,13 +523,13 @@ Default rates rise steadily across the bands.
 
 | Suite | Command | Result |
 |---|---|---|
-| Backend (ML, API, database, MLOps, AI) | `PYTHONPATH=. python -m pytest` | **208 passed** |
+| Backend (ML, API, database, MLOps, AI) | `PYTHONPATH=. python -m pytest` | **212 passed** |
 | Frontend components, pages and logic (Vitest) | `cd frontend && npx vitest run` | **176 passed** |
 | Frontend contract tests (node:test) | `cd frontend && node --test tests/phase6_integration.test.js` | **17 passed** |
 
 `npm test` in `frontend/` runs both frontend suites. The API and database tests need Postgres running (step 2 of the quickstart) and `httpx` (`pip install httpx`). They run against a separate `<database>_test` database (created and migrated automatically; override with `TEST_DATABASE_URL`), so they never touch the workbench's audit ledger.
 
-[GitHub Actions](.github/workflows/ci.yml) runs every push and pull request to `main`. It verifies both bundles' hashes, dry-runs them, and checks their recorded gate results. It then runs the backend suite against a Postgres 16 service on Python 3.12, followed by oxlint, both frontend suites, and a production build on Node 20. No competition data or API key is needed: tests use synthetic applications (`tests/synthetic.py`) and a fake Claude client.
+[GitHub Actions](.github/workflows/ci.yml) runs every push and pull request to `main`. It verifies both bundles' hashes, dry-runs them, and checks their recorded gate results. It then runs the backend suite against a Postgres 16 service on Python 3.12, followed by oxlint, both frontend suites, and a production build on Node 20. No competition data or API key is needed: tests use synthetic applications (`tests/synthetic.py`) and fake Claude and Gemini clients.
 
 ---
 
