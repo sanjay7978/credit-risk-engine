@@ -262,7 +262,7 @@ describe('Phase 6 Frontend Contract & Integration Tests', () => {
     });
 
     it('converts active DAYS_EMPLOYED to positive years and back accurately', () => {
-      assert.equal(daysEmployedToYears(-2922.0), 3.3);
+      assert.equal(daysEmployedToYears(-1205.0), 3.3);
       assert.equal(daysEmployedToYears(-1460.0), 4.0);
 
       assert.equal(yearsToDaysEmployed(3.3), -1205);
