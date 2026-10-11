@@ -115,7 +115,14 @@ def save_shap_outputs(
     plt.close()
 
     serializable_global = {key: value for key, value in global_result.items() if key not in {"shap_values", "features"}}
-    output = {"global": serializable_global, "local": local_result}
+    # The committed report keeps the attributions only: the application's input values are
+    # row-level competition data, which is not redistributed.
+    local_report = {
+        "raw_probability": local_result["raw_probability"],
+        **{side: [{k: v for k, v in item.items() if k != "feature_value"} for item in local_result[side]] for side in ("increases_risk", "decreases_risk")},
+        "note": "Attributions for one held-out application. Its input values are omitted: row-level competition data is not redistributed.",
+    }
+    output = {"global": serializable_global, "local": local_report}
     (reports / "shap_explanations.json").write_text(json.dumps(output, indent=2) + "\n")
     return output
 

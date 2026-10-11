@@ -10,11 +10,10 @@ from src.predict import CreditRiskPredictor, assess_applicant
 
 @pytest.fixture
 def sample_applicant_row() -> pd.DataFrame:
-    """Load a real applicant row from the dataset."""
-    benchmark_path = Path("data/evaluation/test_benchmark.csv.gz")
-    if benchmark_path.exists():
-        return pd.read_csv(benchmark_path, nrows=1)
-    return pd.read_csv("data/raw/application_train.csv", nrows=1)
+    """One synthetic applicant (the real benchmark is not committed)."""
+    from tests.synthetic import synthetic_applications
+
+    return synthetic_applications(1)
 
 
 def test_criterion_16_assess_applicant_returns_expected_structure(sample_applicant_row):

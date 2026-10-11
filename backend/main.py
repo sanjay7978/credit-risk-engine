@@ -189,7 +189,7 @@ def readiness_check(response: Response, db: Session = Depends(get_db)) -> dict[s
 
 @app.get("/presets", status_code=status.HTTP_200_OK)
 def get_presets() -> dict[str, Any]:
-    """Return authentic applicant presets from the Home Credit dataset for demonstration."""
+    """Return the three synthetic sample applicants (invented values, not dataset rows)."""
     if PRESETS_PATH.exists():
         return json.loads(PRESETS_PATH.read_text())
     return {}

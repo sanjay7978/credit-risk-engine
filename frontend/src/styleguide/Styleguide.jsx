@@ -57,12 +57,12 @@ const TYPE_SCALE = [
   ['12 · Caption', 'var(--ds-text-12)', 500, 'Log-odds contribution (uncalibrated model)'],
 ];
 
-// What-if result observed from the running engine (/assess/simulate): medium preset with
-// AMT_CREDIT 450,000.5 -> 300,000. Decision unchanged.
+// What-if result observed from the running engine (/assess/simulate): synthetic medium preset
+// with AMT_CREDIT 450,000 -> 300,000. Decision unchanged.
 const WHATIF_NO_CROSSING = {
-  baseline: { pd: 0.1543, decision: 'MANUAL_REVIEW' },
-  scenario: { pd: 0.1458, decision: 'MANUAL_REVIEW' },
-  changes: [{ feature: 'AMT_CREDIT', original_value: 450000.0, new_value: 300000, pct_change: -26.2 }],
+  baseline: { pd: 0.1374, decision: 'MANUAL_REVIEW' },
+  scenario: { pd: 0.1283, decision: 'MANUAL_REVIEW' },
+  changes: [{ feature: 'AMT_CREDIT', original_value: 450000, new_value: 300000, pct_change: -33.3 }],
 };
 
 // Synthetic, clearly labelled edge cases for the never-fabricate driver rules.

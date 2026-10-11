@@ -331,7 +331,7 @@ Implemented in [backend/main.py](file:///Users/sanjay/Desktop/credit-risk-engine
 | Endpoint | Method | Purpose | Input | Output |
 |---|---|---|---|---|
 | `/health` | `GET` | Service liveness health check | None | `{"status": "ok"}` |
-| `/presets` | `GET` | Returns authentic dataset applicant presets | None | JSON object containing `low_risk`, `medium_risk`, `high_risk` applicant dictionaries |
+| `/presets` | `GET` | Returns three synthetic sample applicants | None | JSON object containing `low_risk`, `medium_risk`, `high_risk` applicant dictionaries |
 | `/assess` | `POST` | Executes end-to-end applicant credit risk assessment | JSON matching `ApplicantRequest` (50 raw features, optional fields accepted) | JSON matching `AssessmentResponse` (`model_version`, `raw_probability`, `pd`, `risk_category`, `decision`, `reason_codes`, `policy`) |
 
 ### Error Handling
@@ -349,10 +349,10 @@ Implemented in [frontend/](file:///Users/sanjay/Desktop/credit-risk-engine/front
 - **Styling:** Custom Vanilla CSS ([frontend/src/index.css](file:///Users/sanjay/Desktop/credit-risk-engine/frontend/src/index.css)) featuring responsive grid layouts, dark mode palette, and micro-interactions.
 
 ### UI Components & User Flow:
-1. **Authentic Profile Buttons:** One-click preloading of real Home Credit applications:
-   - *Row 1:* Low Risk $\to$ `APPROVE` (PD ~4.45%).
-   - *Row 0:* Medium Risk $\to$ `MANUAL_REVIEW` (PD ~15.43%).
-   - *Row 16:* High Risk $\to$ `REJECT` (PD ~24.22%).
+1. **Sample Profile Buttons:** One-click preloading of three synthetic applicants (invented values; dataset rows are not redistributed):
+   - *Sample A:* Low Risk $\to$ `APPROVE` (PD ~8.11%).
+   - *Sample B:* Medium Risk $\to$ `MANUAL_REVIEW` (PD ~13.74%).
+   - *Sample C:* High Risk $\to$ `REJECT` (PD ~23.26%).
 2. **Applicant Form:** Responsive input form organized into 3 logical panels:
    - Financial Information (Income, Credit, Annuity, Goods Price, Contract Type).
    - Employment & Occupation (Income Type, Occupation, Days Employed, Organization).
@@ -443,7 +443,7 @@ flowchart TD
     end
 
     UI -->|JSON Request| API
-    PRE -->|Preload Authentic Data| UI
+    PRE -->|Preload Synthetic Samples| UI
     API --> SCH --> VAL
     VAL --> FE --> PREP --> XGB
     XGB -->|Raw Score| CAL
@@ -464,12 +464,12 @@ credit-risk-engine/
 ├── backend/                      # FastAPI Application Layer
 │   ├── main.py                   # REST endpoints (/health, /presets, /assess)
 │   ├── schemas.py                # Pydantic v2 request/response validation
-│   ├── presets.json              # 3 authentic dataset profiles from application_train.csv
+│   ├── presets.json              # 3 synthetic sample profiles (not dataset rows)
 │   └── requirements.txt          # Backend dependencies (fastapi, uvicorn, httpx)
 ├── frontend/                     # Interactive React Dashboard
 │   ├── src/
 │   │   ├── App.jsx               # Main SPA assessment dashboard & results layout
-│   │   ├── presets.js            # Client-side authentic preset data
+│   │   ├── presets.js            # Client-side copy of the synthetic presets
 │   │   ├── index.css             # Vanilla CSS design system
 │   │   └── main.jsx              # React DOM entrypoint
 │   ├── index.html                # HTML entrypoint
@@ -580,7 +580,7 @@ credit-risk-engine/
 | **Phase 1: Core ML Engine** | **COMPLETE** | Problem definition, leakage audit, stratified 70/15/15 split, baseline Logistic Regression, candidate XGBoost training, full discrimination evaluation. |
 | **Phase 2A: Calibration & SHAP** | **COMPLETE** | Platt scaling on validation log-odds, TreeSHAP explainer, global summary plots, local explanations. |
 | **Phase 2B: Decision Engine** | **COMPLETE** | Non-causal reason code engine, configurable `DecisionPolicy`, separation of concerns, `assess_applicant()` unified pipeline. |
-| **Phase 3: Productization** | **COMPLETE** | FastAPI REST endpoints (`/health`, `/presets`, `/assess`), authentic presets from `application_train.csv`, React 19 dashboard, automated API tests. |
+| **Phase 3: Productization** | **COMPLETE** | FastAPI REST endpoints (`/health`, `/presets`, `/assess`), synthetic sample presets, React 19 dashboard, automated API tests. |
 | **Phase 4: Validation & Monitoring**| **COMPLETE** | Untouched test calibration evaluation (-67.2% Brier score), validation threshold analysis, error analysis (FN vs FP), PSI drift monitoring (`src/monitoring.py`), test suite expanded to 51 tests. |
 | **Phase 5: Governance & Persistence**| **COMPLETE** | PostgreSQL 16 audit ledger, SQLAlchemy 2.0 ORM, Alembic migrations, demographic fairness analysis across age cohorts under EEOC 80% rule, standardized Model Card, test suite expanded to 67 tests. |
 | **Phase 6: Counterfactual & What-If**| **COMPLETE** | What-if simulation pipeline, deterministic actionable counterfactual search, policy boundary visualizer, in-memory execution without DB audit pollution, non-causal scenario framing, benchmarked ~11-15ms warm search latency, test suite expanded to 85 tests. |
@@ -867,7 +867,7 @@ The following bullet points are empirically verified and ready for professional 
 - *Evaluated local prediction sensitivity distributions (median $\Delta$PD: 0.00000, P95 $\Delta$PD: 0.00714) and quantified decision boundary flips (2.78% near 10% cutoff, 4.17% near 20% cutoff) to verify model stability.*
 - *Engineered a production-grade fairness and bias audit engine (`src/fairness.py`) evaluating discrimination parity, probability calibration, decision distributions, and error-rate parity across 8 demographic and socioeconomic dimensions on 46,127 held-out test applications.*
 - *Enforced statistical sample ($N \ge 100$) and default event ($E \ge 20$) guardrails with 95% stratified bootstrap confidence intervals, evaluating the EEOC 80% rule as an exploratory screening heuristic and diagnosing observational contributing factors (tenure and debt-burden shifts).*
-- *Productized an asynchronous FastAPI REST service and interactive React 19 dashboard featuring authentic presets, dynamic policy boundary gauges, and interactive scenario simulators.*
+- *Productized an asynchronous FastAPI REST service and interactive React 19 dashboard featuring synthetic sample presets, dynamic policy boundary gauges, and interactive scenario simulators.*
 - *Engineered an immutable PostgreSQL audit ledger managed via Alembic and Docker Compose, recording applicant snapshots, decision outcomes, and model versioning with 503 fail-safe enforcement.*
 - *Authored a comprehensive test suite of **111 automated unit and integration tests** (128 total with frontend) covering preprocessing, calibration, SHAP, policy rules, database persistence, history APIs, demographic fairness, counterfactual intelligence, input boundaries, and OOD detection.*
 
@@ -889,7 +889,7 @@ The following bullet points are empirically verified and ready for professional 
 - **Governance:** Comprehensive Model Card published in `docs/model_card.md` covering MRM principles; Robustness report in `reports/phase7/ROBUSTNESS_REPORT.md` and `docs/robustness.md`; Fairness audit report in `reports/phase8/FAIRNESS_REPORT.md`.
 - **Robustness & OOD:** Input boundary validation (23/23 passed), local prediction sensitivity analysis (median $\Delta$PD = 0.00000), 8-profile edge-case benchmark suite (100% valid), guarded segment disparity analysis ($N \ge 100, E \ge 10$), and dual-layer OOD anomaly detection (`models/ood_detector.joblib`, 1.35% test FPR, 100% outlier recall).
 - **Backend:** FastAPI 0.115+ (`GET /health`, `GET /presets`, `POST /assess`, `GET /history`, `GET /history/{id}`, `POST /assess/batch`, `POST /assess/simulate`, `POST /assess/counterfactual`) with Pydantic v2 validation and optional `enable_ood` advisory assessment.
-- **Frontend:** React 19 + Vite 8 interactive single-page application with authentic applicant presets, TreeSHAP charts, Audit History Ledger, Policy Boundary Visualizer, What-If Simulator, and Counterfactual Panel.
+- **Frontend:** React 19 + Vite 8 interactive single-page application with synthetic sample presets, TreeSHAP charts, Audit History Ledger, Policy Boundary Visualizer, What-If Simulator, and Counterfactual Panel.
 - **Database:** PostgreSQL 16 Alpine via Docker Compose (host port 5433) with persistent volume; SQLAlchemy 2.0 ORM; Alembic migration tracking.
 - **Monitoring:** Implemented in `src/monitoring.py` via Population Stability Index (PSI); baseline validation vs test PSI: `0.0002` (stable); stressed batch PSI: `0.5904`.
 - **Test Suite:** **111/111 automated backend tests + 17 frontend contract tests passing** (100% pass rate, 128 total passing tests).

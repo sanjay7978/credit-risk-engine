@@ -1,7 +1,7 @@
 """Build the data behind the landing page's crystal sculpture.
 
-Scores every held-out application in the committed frozen benchmark
-(data/evaluation/test_benchmark.csv.gz) with the champion bundle and writes a small polar
+Scores every held-out application in the local benchmark
+(data/evaluation/test_benchmark.csv.gz, built by scripts/build_benchmark.py and not committed) with the champion bundle and writes a small polar
 2-D histogram: ring = calibrated-PD bin, sector = credit-to-income percentile, value = the
 number of applications in that cell. Each crystal on the landing page is one cell.
 

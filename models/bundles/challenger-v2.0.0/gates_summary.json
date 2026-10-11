@@ -1,6 +1,12 @@
 {
   "bundle_id": "challenger-v2.0.0",
-  "evaluated_at": "2026-10-10T20:04:57.060967+00:00",
+  "bundle_hash": "5d35146f5c538725c9118ed6fa5016a81c9a095ece80fe7d10fad3c10e2c8c97",
+  "evaluated_at": "2026-10-11T05:30:03.403297+00:00",
+  "benchmark": {
+    "path": "data/processed/benchmark_v2.csv.gz",
+    "sha256": "ba61637b00c5f70d3b28bcbea4d6cfbfa83e87557a8dfad2b84fd1f70a94c802",
+    "rows": 46127
+  },
   "all_passed": true,
   "gates": {
     "Data / Schema Quality Gate": {

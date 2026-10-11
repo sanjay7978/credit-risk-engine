@@ -72,8 +72,8 @@ describe('policy cache', () => {
 
 describe('applicant display', () => {
   it('labels missing values instead of inventing them', () => {
-    const rows = applicantSections({ AMT_INCOME_TOTAL: 180000, DAYS_EMPLOYED: 365243, OWN_CAR_AGE: null }).flatMap((s) => s.rows);
-    expect(rows.find((r) => r.key === 'AMT_INCOME_TOTAL').value).toBe('180,000');
+    const rows = applicantSections({ AMT_INCOME_TOTAL: 225000, DAYS_EMPLOYED: 365243, OWN_CAR_AGE: null }).flatMap((s) => s.rows);
+    expect(rows.find((r) => r.key === 'AMT_INCOME_TOTAL').value).toBe('225,000');
     expect(rows.find((r) => r.key === 'DAYS_EMPLOYED').value).toBe('Not employed / pensioner');
     expect(rows.find((r) => r.key === 'OWN_CAR_AGE')).toMatchObject({ value: 'Not provided', missing: true });
     expect(submittedDocuments({ FLAG_DOCUMENT_3: 1, FLAG_DOCUMENT_12: 1, FLAG_DOCUMENT_5: 0 })).toEqual(['Document 3', 'Document 12']);
@@ -227,5 +227,17 @@ describe('credit history summary', () => {
       .toMatchObject({ kind: 'raw', label: 'Share refused', value: '50%' });
     expect(formatHistoryValue('bureau_years_since_last_credit', 2.345)).toBe('2.3 yrs');
     expect(formatHistoryValue('bureau_overdue_amount', 12500)).toBe('12,500');
+  });
+});
+
+describe('sample presets', () => {
+  it('are the synthetic profiles the API serves, never dataset rows', async () => {
+    const { readFileSync } = await import('node:fs');
+    const backend = JSON.parse(readFileSync(`${process.cwd()}/../backend/presets.json`, 'utf8'));
+    for (const [key, preset] of Object.entries(DEFAULT_PRESETS)) {
+      expect(preset.data).toEqual(backend[key]);
+      expect(preset.label).toMatch(/synthetic/);
+      expect(preset.data.SK_ID_CURR).toBeGreaterThanOrEqual(900000);
+    }
   });
 });

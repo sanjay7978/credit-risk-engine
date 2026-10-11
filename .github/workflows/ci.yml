@@ -57,15 +57,24 @@ jobs:
         run: |
           python -c "from src.mlops.bundle import ModelBundle; assert ModelBundle.load('models/bundles/champion-v1.0.0').dry_run_self_test() is True; print('Dry-run self-test passed.')"
 
-      # The challenger's gates need its credit-history benchmark, which is built locally from the
-      # competition data and never committed; their results ship in the bundle (gates_summary.json).
       - name: Verify Challenger Bundle Hash and Dry-Run (shadow mode)
         run: |
           python -c "from src.mlops.bundle import ModelBundle; b = ModelBundle.load('models/bundles/challenger-v2.0.0'); assert b.dry_run_self_test() is True; print(f'Verified challenger {b.bundle_id} ({b.feature_pipeline_version}) with SHA-256: {b.bundle_hash}')"
 
-      - name: Evaluate 5 Production Quality Gates on Champion Bundle
+      # The gates need the held-out benchmark, which is row-level competition data and is not
+      # committed. They run locally (scripts/build_benchmark.py, then promote_model.py evaluate
+      # --write-summary); CI checks that each bundle's recorded result passed and matches its hash.
+      - name: Verify Recorded Promotion Gate Results
         run: |
-          python scripts/promote_model.py evaluate --bundle-path models/bundles/champion-v1.0.0
+          python -c "
+          import json
+          from src.mlops.bundle import ModelBundle
+          for d in ['models/bundles/champion-v1.0.0', 'models/bundles/challenger-v2.0.0']:
+              b = ModelBundle.load(d); s = json.load(open(f'{d}/gates_summary.json'))
+              assert s['bundle_hash'] == b.bundle_hash, f'{d}: gate results are for a different bundle'
+              assert s['all_passed'] and len(s['gates']) == 5, f'{d}: gates not passed'
+              print(f'{b.bundle_id}: 5/5 gates passed on {s[\"benchmark\"][\"rows\"]:,} held-out applications')
+          "
 
       - name: Run Pytest Suite (Unit, Fairness, Robustness, MLOps)
         env:
