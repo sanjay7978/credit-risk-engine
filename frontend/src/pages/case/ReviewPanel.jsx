@@ -1,6 +1,6 @@
 import { useState } from 'react';
 
-import { createReview } from '../../api/client';
+import { REVIEWS_EVENT, createReview } from '../../api/client';
 import Button from '../../design/components/Button';
 import Card from '../../design/components/Card';
 import DecisionPill from '../../design/components/DecisionPill';
@@ -69,6 +69,7 @@ function ReviewForm({ assessmentId, modelDecision, hasPrincipalReasons, onRecord
         reviewer: form.reviewer.trim(),
       });
       notify({ title: 'Reviewer decision recorded', message: `${outcomeMeta(review.outcome_type).label}: ${review.final_decision === 'APPROVE' ? 'approved' : 'rejected'}.`, tone: 'success' });
+      window.dispatchEvent(new CustomEvent(REVIEWS_EVENT));
       onRecorded(review);
     } catch (error) {
       setFailure(error);

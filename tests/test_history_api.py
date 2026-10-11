@@ -123,3 +123,14 @@ def test_get_assessment_detail_not_found():
     response = client.get("/history/non-existent-uuid-123456789")
     assert response.status_code == 404
     assert "not found" in response.json()["detail"].lower()
+
+
+def test_get_history_searches_by_case_id_prefix(sample_applicant_payload):
+    """GET /history?q= finds cases whose ID starts with the text, ignoring case."""
+    case_id = client.post("/assess", json=sample_applicant_payload).json()["assessment_id"]
+    found = client.get(f"/history?q={case_id[:8].upper()}&limit=5").json()
+    assert case_id in [item["assessment_id"] for item in found["items"]]
+    assert all(item["assessment_id"].startswith(case_id[:8]) for item in found["items"])
+
+    assert client.get("/history?q=ffffffff-ffff").json()["total_count"] == 0
+    assert client.get("/history?q=not-hex!").status_code == 422
