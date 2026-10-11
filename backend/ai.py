@@ -16,7 +16,9 @@ Configuration (environment):
                              Without a key for the chosen provider the guide is off and letters
                              use the template.
     ENABLE_AI=0              turns them off even with a key
-    AI_MODEL                 overrides the provider's default model
+    AI_MODEL                 overrides the provider's default model; for Gemini a comma-separated
+                             list is a fallback chain (default: several free-tier models, because
+                             each has a small daily request quota of its own)
     AI_DAILY_BUDGET_USD      estimated spend cap per UTC day, default 2.00 (Gemini free tier: 0)
     AI_GUIDE_RATE / AI_LETTER_RATE   per-client limits as "<count>/<seconds>",
                              defaults 12/600 and 6/3600
@@ -45,6 +47,9 @@ ROOT = Path(__file__).resolve().parent.parent
 
 DEFAULT_MODEL = "claude-opus-5-5"
 DEFAULT_MODELS = {"anthropic": DEFAULT_MODEL, "gemini": "gemini-3.8-flash"}
+# Free-tier Gemini models, best first. Each has its own daily request quota (gemini-3.8-flash allows
+# only 20 a day), so a request moves down the chain when a model is out of quota or overloaded.
+GEMINI_CHAIN = ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-2.5-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite"]
 KEY_ENV = {"anthropic": "ANTHROPIC_API_KEY", "gemini": "GEMINI_API_KEY"}
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 GUIDE_PROMPT_VERSION = "guide_v1"
@@ -88,8 +93,15 @@ def ai_provider() -> str:
 
 
 def ai_model() -> str:
+    if ai_provider() == "gemini":
+        return gemini_models()[0]
     default = DEFAULT_MODELS[ai_provider()]
     return os.getenv("AI_MODEL", default).strip() or default
+
+
+def gemini_models() -> list[str]:
+    configured = [m.strip() for m in os.getenv("AI_MODEL", "").split(",") if m.strip()]
+    return configured or list(GEMINI_CHAIN)
 
 
 def ai_enabled() -> bool:
@@ -110,9 +122,12 @@ def _gemini_client():
     from google import genai
     from google.genai import types
 
-    # Retry brief server-side overloads (the free tier returns 503 at busy times), never quota 429s.
-    retry = types.HttpRetryOptions(attempts=3, initial_delay=1.0, max_delay=8.0, http_status_codes=[500, 502, 503, 504])
-    return genai.Client(api_key=os.getenv("GEMINI_API_KEY", "").strip(), http_options=types.HttpOptions(retry_options=retry, timeout=90_000))
+    # No SDK retries: every retry spends a request of the small free quota. An overloaded or
+    # exhausted model is skipped for the next one in the chain instead (_gemini_json).
+    return genai.Client(
+        api_key=os.getenv("GEMINI_API_KEY", "").strip(),
+        http_options=types.HttpOptions(retry_options=types.HttpRetryOptions(attempts=1), timeout=45_000),
+    )
 
 
 def ai_status() -> dict[str, Any]:
@@ -120,6 +135,8 @@ def ai_status() -> dict[str, Any]:
         "enabled": ai_enabled(),
         "provider": ai_provider(),
         "model": ai_model(),
+        "models": gemini_models() if ai_provider() == "gemini" else [ai_model()],
+        "resting_models": COOLDOWN.snapshot() if ai_provider() == "gemini" else {},
         "budget": BUDGET.snapshot(),
         "guide_prompt_version": GUIDE_PROMPT_VERSION,
         "letter_prompt_version": LETTER_PROMPT_VERSION,
@@ -215,6 +232,33 @@ class DailyBudget:
             self._day, self._spent = "", 0.0
 
 
+class ModelCooldown:
+    """Gemini models skipped until a time: out of daily quota, or briefly overloaded."""
+
+    def __init__(self) -> None:
+        self._until: dict[str, float] = {}
+        self._lock = threading.Lock()
+
+    def rest(self, model: str, seconds: float) -> None:
+        with self._lock:
+            self._until[model] = time.monotonic() + max(1.0, seconds)
+
+    def available(self, models: list[str]) -> list[str]:
+        now = time.monotonic()
+        with self._lock:
+            return [m for m in models if self._until.get(m, 0) <= now]
+
+    def snapshot(self) -> dict[str, int]:
+        now = time.monotonic()
+        with self._lock:
+            return {m: int(t - now) for m, t in self._until.items() if t > now}
+
+    def reset(self) -> None:
+        with self._lock:
+            self._until.clear()
+
+
+COOLDOWN = ModelCooldown()
 GUIDE_LIMIT = RateLimiter("AI_GUIDE_RATE", "12/600")
 LETTER_LIMIT = RateLimiter("AI_LETTER_RATE", "6/3600")
 BUDGET = DailyBudget()
@@ -254,40 +298,77 @@ def _gemini_usage(response) -> dict[str, int]:
     }
 
 
-def _gemini_json(system: str, contents: list[dict[str, Any]], schema: dict[str, Any], thinking: str = "LOW") -> tuple[dict[str, Any], str, dict[str, int]]:
-    """One Gemini call constrained to a JSON schema; returns (parsed JSON, model, usage).
+def _retry_seconds(exc) -> float:
+    """The retryDelay Google attaches to a quota error ("23265s"), else an hour."""
+    body = getattr(exc, "details", None) or {}
+    for item in (body.get("error") or {}).get("details") or []:
+        delay = str(item.get("retryDelay") or "")
+        if delay.endswith("s"):
+            try:
+                return float(delay[:-1])
+            except ValueError:
+                pass
+    return 3600.0
 
-    `thinking` is the Gemini thinking level: LOW keeps guide answers quick; letters use MEDIUM.
+
+def _thinking(types, model: str, level: str):
+    # Gemini 2.5 models take a thinking budget in tokens; later models take a thinking level.
+    if model.startswith("gemini-2.5"):
+        return types.ThinkingConfig(thinking_budget={"LOW": 512, "MEDIUM": 2048}.get(level, 1024))
+    return types.ThinkingConfig(thinking_level=getattr(types.ThinkingLevel, level))
+
+
+def _gemini_json(system: str, contents: list[dict[str, Any]], schema: dict[str, Any], thinking: str = "LOW") -> tuple[dict[str, Any], str, dict[str, int]]:
+    """A Gemini call constrained to a JSON schema; returns (parsed JSON, model, usage).
+
+    Tries the models in the chain in order, skipping any that are resting. A model that is out
+    of quota (429) rests until its quota resets; one that is overloaded (5xx) rests a minute.
+    `thinking` is LOW for guide answers and MEDIUM for letters.
     """
     from google.genai import errors, types
 
     BUDGET.check()
-    model = ai_model()
-    try:
-        response = _gemini_client().models.generate_content(
-            model=model,
-            contents=contents,
-            config=types.GenerateContentConfig(
-                system_instruction=system,
-                response_mime_type="application/json",
-                response_json_schema=schema,
-                thinking_config=types.ThinkingConfig(thinking_level=getattr(types.ThinkingLevel, thinking)),
-                max_output_tokens=16000,
-            ),
-        )
-    except errors.ClientError as exc:
-        if getattr(exc, "code", None) == 429:
-            raise AILimitReached("The free Gemini quota for this demo is used up for now. Try again later.") from exc
-        raise
-    usage = _gemini_usage(response)
-    BUDGET.add(model, usage)
-    feedback = getattr(response, "prompt_feedback", None)
-    if feedback is not None and getattr(feedback, "block_reason", None):
-        raise AIRefused("The model declined this request.")
-    text = response.text
-    if not text:
-        raise AIRefused("The model returned no answer.")
-    return json.loads(text), getattr(response, "model_version", None) or model, usage
+    candidates = COOLDOWN.available(gemini_models())
+    if not candidates:
+        raise AILimitReached("The free AI quota for this demo is used up for now. Try again later.")
+    busy = False
+    for model in candidates:
+        try:
+            response = _gemini_client().models.generate_content(
+                model=model,
+                contents=contents,
+                config=types.GenerateContentConfig(
+                    system_instruction=system,
+                    response_mime_type="application/json",
+                    response_json_schema=schema,
+                    thinking_config=_thinking(types, model, thinking),
+                    max_output_tokens=16000,
+                ),
+            )
+        except errors.APIError as exc:
+            code = getattr(exc, "code", None)
+            if code == 429:
+                COOLDOWN.rest(model, _retry_seconds(exc))
+                logger.info("Gemini %s is out of free quota; trying the next model", model)
+                continue
+            if code in (500, 502, 503, 504):
+                COOLDOWN.rest(model, 60)
+                busy = True
+                logger.info("Gemini %s is overloaded (%s); trying the next model", model, code)
+                continue
+            raise
+        usage = _gemini_usage(response)
+        BUDGET.add(model, usage)
+        feedback = getattr(response, "prompt_feedback", None)
+        if feedback is not None and getattr(feedback, "block_reason", None):
+            raise AIRefused("The model declined this request.")
+        text = response.text
+        if not text:
+            raise AIRefused("The model returned no answer.")
+        return json.loads(text), getattr(response, "model_version", None) or model, usage
+    if busy:
+        raise AILimitReached("The AI models are busy right now. Try again in a minute.")
+    raise AILimitReached("The free AI quota for this demo is used up for now. Try again later.")
 
 
 # ---------------------------------------------------------------------------------------
@@ -336,6 +417,34 @@ SUGGESTED_QUESTIONS = [
     "What are the main limitations?",
 ]
 
+class AnswerCache:
+    """Answers to opening questions, reused for a day (the documents only change on deploy)."""
+
+    def __init__(self, ttl: float = 86_400, size: int = 200):
+        self.ttl, self.size = ttl, size
+        self._items: dict[str, tuple[float, dict[str, Any]]] = {}
+        self._lock = threading.Lock()
+
+    def get(self, key: str) -> dict[str, Any] | None:
+        with self._lock:
+            hit = self._items.get(key)
+            if hit and hit[0] > time.monotonic():
+                return hit[1]
+            self._items.pop(key, None)
+            return None
+
+    def put(self, key: str, value: dict[str, Any]) -> None:
+        with self._lock:
+            if len(self._items) >= self.size:
+                self._items.pop(next(iter(self._items)))
+            self._items[key] = (time.monotonic() + self.ttl, value)
+
+    def reset(self) -> None:
+        with self._lock:
+            self._items.clear()
+
+
+GUIDE_CACHE = AnswerCache()
 MAX_GUIDE_TURNS = 12
 MAX_QUESTION_CHARS = 1000
 MAX_ANSWER_CHARS = 8000
@@ -393,10 +502,15 @@ def ask_guide(messages: list[dict[str, str]], client_key: str) -> dict[str, Any]
     if not ai_enabled():
         raise AIUnavailable("The AI guide isn't configured on this server.")
     history = validate_guide_messages(messages)
+    key = _normalise(history[0]["content"]) if len(history) == 1 else None
+    cached = GUIDE_CACHE.get(key) if key else None
+    if cached is not None:
+        return cached  # an opening question answered recently: no request, no quota spent
     GUIDE_LIMIT.check(client_key)
-    if ai_provider() == "gemini":
-        return _gemini_guide(history)
-    return _claude_guide(history)
+    answer = _gemini_guide(history) if ai_provider() == "gemini" else _claude_guide(history)
+    if key:
+        GUIDE_CACHE.put(key, answer)
+    return answer
 
 
 def _claude_guide(history: list[dict[str, str]]) -> dict[str, Any]:

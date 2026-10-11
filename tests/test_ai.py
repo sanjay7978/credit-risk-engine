@@ -47,6 +47,8 @@ def fresh_limits(monkeypatch):
     ai.GUIDE_LIMIT.reset()
     ai.LETTER_LIMIT.reset()
     ai.BUDGET.reset()
+    ai.COOLDOWN.reset()
+    ai.GUIDE_CACHE.reset()
     monkeypatch.delenv("AI_GUIDE_RATE", raising=False)
     monkeypatch.delenv("AI_DAILY_BUDGET_USD", raising=False)
     monkeypatch.delenv("ENABLE_AI", raising=False)
@@ -297,12 +299,49 @@ def test_gemini_guide_keeps_only_quotes_found_in_the_named_document(gemini):
     assert ai.BUDGET.snapshot()["spent_usd"] == 0, "the free tier costs nothing"
 
 
-def test_gemini_free_quota_is_a_friendly_limit(gemini):
+def quota_error(seconds="3600s"):
     from google.genai import errors
 
-    gemini(errors.ClientError(429, {"error": {"code": 429, "message": "Resource exhausted", "status": "RESOURCE_EXHAUSTED"}}))
+    return errors.ClientError(429, {"error": {"code": 429, "message": "Resource exhausted", "status": "RESOURCE_EXHAUSTED",
+                                              "details": [{"retryDelay": seconds}]}})
+
+
+def test_gemini_moves_down_the_chain_when_a_model_is_out_of_quota_or_busy(gemini):
+    from google.genai import errors
+
+    fake = gemini(
+        quota_error("23265s"),
+        errors.ServerError(503, {"error": {"code": 503, "message": "high demand", "status": "UNAVAILABLE"}}),
+        gemini_reply({"answer": "Answered by the third model.", "sources": []}, model="gemini-2.5-flash"),
+    )
+    response = ask("Which model answers?")
+    assert response.status_code == 200 and response.json()["model"] == "gemini-2.5-flash"
+    assert [c["model"] for c in fake.calls] == ["gemini-3.8-flash", "gemini-3.6-flash", "gemini-2.5-flash"]
+    assert fake.calls[2]["config"].thinking_config.thinking_budget == 512, "2.5 models take a thinking budget"
+    assert fake.calls[0]["config"].thinking_config.thinking_level is not None
+
+    resting = client.get("/ai/status").json()["resting_models"]
+    assert resting["gemini-3.8-flash"] > 20000 and 0 < resting["gemini-3.6-flash"] <= 60
+
+    fake.replies.append(gemini_reply({"answer": "Next question.", "sources": []}, model="gemini-2.5-flash"))
+    ask("Another question?")
+    assert fake.calls[-1]["model"] == "gemini-2.5-flash", "resting models are skipped"
+
+
+def test_gemini_quota_used_up_everywhere_is_a_friendly_limit(gemini, monkeypatch):
+    gemini(quota_error(), quota_error())
+    monkeypatch.setenv("AI_MODEL", "gemini-3.8-flash, gemini-3.6-flash")
     response = ask("Anything?")
-    assert response.status_code == 429 and "free Gemini quota" in response.json()["detail"]
+    assert response.status_code == 429 and "free AI quota" in response.json()["detail"]
+    assert ask("Anything else?").status_code == 429, "no request is sent while every model rests"
+
+
+def test_opening_questions_are_answered_from_the_cache(gemini):
+    fake = gemini(gemini_reply({"answer": "Cached answer.", "sources": []}))
+    first = ask("What does this project do?")
+    again = ask("  what does this   project do? ")
+    assert first.json()["answer"] == again.json()["answer"] == "Cached answer."
+    assert len(fake.calls) == 1, "the repeat used no request"
 
 
 def test_gemini_words_letters_under_the_same_checks(gemini):

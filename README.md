@@ -10,7 +10,7 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![XGBoost](https://img.shields.io/badge/XGBoost-3.4-EB5424)
-![Tests](https://img.shields.io/badge/tests-405%20passing-2EA043)
+![Tests](https://img.shields.io/badge/tests-408%20passing-2EA043)
 
 ### [**Live demo →**](https://credit-risk-web-23vi.onrender.com)
 
@@ -22,7 +22,7 @@
 
 <br />
 
-| **−67%** | **0.0037** | **8.02% vs 8.07%** | **0.681 → 0.731** | **405** |
+| **−67%** | **0.0037** | **8.02% vs 8.07%** | **0.681 → 0.731** | **408** |
 |:---:|:---:|:---:|:---:|:---:|
 | Brier score after calibration<br /><sub>0.219 → 0.072</sub> | Expected calibration error | Mean predicted PD vs observed default rate | ROC-AUC, champion → shadow challenger<br /><sub>with credit history</sub> | Tests passing |
 
@@ -175,7 +175,7 @@ The workbench also includes a **scenario lab** for what-if simulation and counte
   - The AI only writes the wording, through structured output. The server inserts the official reason statements and every amount itself.
   - The server rejects any draft that adds numbers or changes the reasons, and the AI never sees the PD or personal details.
   - If the AI is unavailable, a limit is reached or a draft fails validation, the standard template is used. Each letter is recorded with the case, marked AI-worded or template.
-- **Providers:** Gemini (`gemini-3.8-flash`, free tier, via `GEMINI_API_KEY`) or Claude (`claude-opus-5-5`, via `ANTHROPIC_API_KEY`), chosen by whichever key is set (`AI_PROVIDER` decides if both are).
+- **Providers:** Gemini (free tier, via `GEMINI_API_KEY`). Each free model allows only a small number of requests a day (`gemini-3.8-flash`: 20), so requests move down a chain of five free models when one is out of quota or busy, and answers to opening questions are cached for a day. or Claude (`claude-opus-5-5`, via `ANTHROPIC_API_KEY`), chosen by whichever key is set (`AI_PROVIDER` decides if both are).
   - Claude answers with native document citations.
   - Gemini returns quotes, and the server keeps only quotes found word for word in the named document.
   - The letter checks are the same for both.
@@ -523,7 +523,7 @@ Default rates rise steadily across the bands.
 
 | Suite | Command | Result |
 |---|---|---|
-| Backend (ML, API, database, MLOps, AI) | `PYTHONPATH=. python -m pytest` | **212 passed** |
+| Backend (ML, API, database, MLOps, AI) | `PYTHONPATH=. python -m pytest` | **215 passed** |
 | Frontend components, pages and logic (Vitest) | `cd frontend && npx vitest run` | **176 passed** |
 | Frontend contract tests (node:test) | `cd frontend && node --test tests/phase6_integration.test.js` | **17 passed** |
 
