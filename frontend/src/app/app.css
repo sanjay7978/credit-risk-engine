@@ -1367,7 +1367,7 @@ a:hover { text-decoration-color: currentColor; }
     background: var(--ds-surface-1); border-right: 1px solid var(--ds-border);
     transition: width 220ms var(--ds-ease-out), box-shadow 220ms var(--ds-ease-out);
   }
-  .app-rail.is-expanded { width: 264px; box-shadow: 18px 0 48px -24px rgba(0, 0, 0, 0.65); }
+  .app-rail.is-expanded { width: 232px; box-shadow: 18px 0 48px -24px rgba(0, 0, 0, 0.65); }
   .app-rail__text, .rail-search__input, .rail-search__kbd, .rail-status__facts, .app-rail__extras {
     opacity: 0; white-space: nowrap; transition: opacity 120ms var(--ds-ease-out);
   }
@@ -1381,8 +1381,8 @@ a:hover { text-decoration-color: currentColor; }
   .app-brand { padding: 4px 8px; gap: 12px; }
   .app-nav { gap: var(--ds-space-3); }
   .app-nav__label { height: 16px; padding: 0 12px 2px; }
-  .app-nav__link { height: 38px; padding: 0; gap: 4px; }
-  .app-nav__icon { flex: none; width: 40px; height: 38px; }
+  .app-nav__link { height: 36px; padding: 0; gap: 2px; }
+  .app-nav__icon { flex: none; width: 40px; height: 36px; }
   .app-nav__count { margin-right: 8px; }
   .app-rail.is-expanded .app-nav__dot { opacity: 0; }
   .app-sidebar__footer { padding: var(--ds-space-3) 0 0; gap: var(--ds-space-3); }
