@@ -20,15 +20,15 @@ def sample_applicant_payload() -> dict:
         presets = json.loads(preset_file.read_text())
         return presets["low_risk"]
     return {
-        "SK_ID_CURR": 100002,
-        "AMT_INCOME_TOTAL": 202500.0,
-        "AMT_CREDIT": 406597.5,
-        "AMT_ANNUITY": 24700.5,
-        "AMT_GOODS_PRICE": 351000.0,
+        "SK_ID_CURR": 900002,
+        "AMT_INCOME_TOTAL": 180000.0,
+        "AMT_CREDIT": 450000.0,
+        "AMT_ANNUITY": 24750.0,
+        "AMT_GOODS_PRICE": 405000.0,
         "NAME_CONTRACT_TYPE": "Cash loans",
-        "WEEKDAY_APPR_PROCESS_START": "WEDNESDAY",
+        "WEEKDAY_APPR_PROCESS_START": "TUESDAY",
         "HOUR_APPR_PROCESS_START": 10,
-        "DAYS_EMPLOYED": -637.0,
+        "DAYS_EMPLOYED": -1460.0,
         "NAME_INCOME_TYPE": "Working",
         "OCCUPATION_TYPE": "Laborers",
         "ORGANIZATION_TYPE": "Business Entity Type 3",
@@ -37,8 +37,8 @@ def sample_applicant_payload() -> dict:
         "FLAG_OWN_CAR": "N",
         "FLAG_OWN_REALTY": "Y",
         "NAME_HOUSING_TYPE": "House / apartment",
-        "REGION_POPULATION_RELATIVE": 0.018801,
-        "DAYS_LAST_PHONE_CHANGE": -1134.0,
+        "REGION_POPULATION_RELATIVE": 0.02,
+        "DAYS_LAST_PHONE_CHANGE": -900.0,
     }
 
 

@@ -86,111 +86,91 @@
     ]
   },
   "local": {
-    "row_position": 0,
     "raw_probability": 0.37602609395980835,
     "increases_risk": [
       {
         "feature": "AMT_ANNUITY",
-        "feature_value": 0.9247714212119227,
         "shap_value": 0.20193305611610413
       },
       {
         "feature": "goods_to_credit",
-        "feature_value": -0.38668029747785804,
         "shap_value": 0.17715352773666382
       },
       {
         "feature": "NAME_HOUSING_TYPE_House / apartment",
-        "feature_value": 0.0,
         "shap_value": 0.10496574640274048
       },
       {
         "feature": "REGION_POPULATION_RELATIVE",
-        "feature_value": 0.7569853472987764,
         "shap_value": 0.0396471843123436
       },
       {
         "feature": "FLAG_DOCUMENT_3",
-        "feature_value": 0.6390111435527644,
         "shap_value": 0.03658316284418106
       },
       {
         "feature": "NAME_INCOME_TYPE_Working",
-        "feature_value": 1.0,
         "shap_value": 0.03287002444267273
       },
       {
         "feature": "AMT_REQ_CREDIT_BUREAU_QRT",
-        "feature_value": -0.3957856507703828,
         "shap_value": 0.030624622479081154
       },
       {
         "feature": "AMT_CREDIT",
-        "feature_value": 1.1005764914744753,
         "shap_value": 0.022989043965935707
       },
       {
         "feature": "AMT_INCOME_TOTAL",
-        "feature_value": 0.12184649176041935,
         "shap_value": 0.02259782887995243
       },
       {
         "feature": "NAME_CONTRACT_TYPE_Cash loans",
-        "feature_value": 1.0,
         "shap_value": 0.01449616625905037
       }
     ],
     "decreases_risk": [
       {
         "feature": "employment_years",
-        "feature_value": 2.21044484138259,
         "shap_value": -0.4760649502277374
       },
       {
         "feature": "OWN_CAR_AGE",
-        "feature_value": -0.9948271381541778,
         "shap_value": -0.2577908933162689
       },
       {
         "feature": "AMT_GOODS_PRICE",
-        "feature_value": 0.9777239521993364,
         "shap_value": -0.24789610505104065
       },
       {
         "feature": "OCCUPATION_TYPE_Core staff",
-        "feature_value": 1.0,
         "shap_value": -0.11411650478839874
       },
       {
         "feature": "DAYS_LAST_PHONE_CHANGE",
-        "feature_value": -0.7529677125289864,
         "shap_value": -0.09018220007419586
       },
       {
         "feature": "FLAG_WORK_PHONE",
-        "feature_value": -0.498544917059588,
         "shap_value": -0.0374365970492363
       },
       {
         "feature": "FLAG_OWN_CAR_N",
-        "feature_value": 0.0,
         "shap_value": -0.03514345735311508
       },
       {
         "feature": "OCCUPATION_TYPE_Laborers",
-        "feature_value": 0.0,
         "shap_value": -0.021680040284991264
       },
       {
         "feature": "OCCUPATION_TYPE_Drivers",
-        "feature_value": 0.0,
         "shap_value": -0.015468494966626167
       },
       {
         "feature": "CNT_FAM_MEMBERS",
-        "feature_value": 0.9324069588285129,
         "shap_value": -0.013805415481328964
       }
-    ]
+    ],
+    "note": "Attributions for one held-out application. Its input values are omitted: row-level competition data is not redistributed."
   }
 }

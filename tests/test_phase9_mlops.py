@@ -67,14 +67,10 @@ def sqlite_session():
 
 @pytest.fixture
 def sample_test_data():
-    """Small stratified test sample for fast quality gate validation."""
-    benchmark_path = Path("data/evaluation/test_benchmark.csv.gz")
-    if benchmark_path.exists():
-        return pd.read_csv(benchmark_path, nrows=200)
-    df = pd.read_csv("data/raw/application_train.csv", nrows=1000)
-    from src.train import make_splits
-    _, _, test_df = make_splits(df, random_seed=42)
-    return test_df
+    """Synthetic applications for fast gate checks (the real benchmark is not committed)."""
+    from tests.synthetic import synthetic_applications
+
+    return synthetic_applications(200)
 
 
 # ==============================================================================

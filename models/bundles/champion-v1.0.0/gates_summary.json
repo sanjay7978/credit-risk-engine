@@ -1,0 +1,43 @@
+{
+  "bundle_id": "champion-v1.0.0",
+  "bundle_hash": "6638420e4c0522d5807f22eaddbbbce1f69295065ea8f363f077533e98e19270",
+  "evaluated_at": "2026-10-11T05:29:48.359006+00:00",
+  "benchmark": {
+    "path": "data/evaluation/test_benchmark.csv.gz",
+    "sha256": "bae2622e03e2be8a9d3c438a9b9c632f8e57cf8feed55e928da34f052e5e3dd9",
+    "rows": 46127
+  },
+  "all_passed": true,
+  "gates": {
+    "Data / Schema Quality Gate": {
+      "passed": true,
+      "reasons": [
+        "Input schema and all boundary assertions validated successfully."
+      ]
+    },
+    "Discrimination Performance Gate": {
+      "passed": true,
+      "reasons": [
+        "Performance meets thresholds: ROC-AUC=0.6813 >= 0.6800, PR-AUC=0.1607 >= 0.1550"
+      ]
+    },
+    "Calibration Quality Gate": {
+      "passed": true,
+      "reasons": [
+        "All calibration metrics within production bounds."
+      ]
+    },
+    "Robustness & Reliability Gate": {
+      "passed": true,
+      "reasons": [
+        "All 8 deterministic edge-case benchmarks executed cleanly without errors."
+      ]
+    },
+    "Fairness & Bias Screening Gate": {
+      "passed": true,
+      "reasons": [
+        "Fairness audit completed. 7 cohorts flagged for adverse-impact screening review."
+      ]
+    }
+  }
+}

@@ -40,12 +40,12 @@ const SIMULATE_SAME = { original: SUMMARY(0.2422, 'REJECT'), scenario: SUMMARY(0
 
 const OFFER = (amount, share, apr, payment, pd) => ({
   amount, months: 48, apr, payment, pd, decision: 'APPROVE', risk_category: 'LOW', expected_profit: 36078, expected_loss: 1000,
-  return_on_balance: 0.04, amount_to_payment: 33.7, within_training_range: true, amount_change: amount - 509602.5, amount_share: share, ood: { is_ood: false, severity: 'NORMAL' },
+  return_on_balance: 0.04, amount_to_payment: 33.7, within_training_range: true, amount_change: amount - 675000, amount_share: share, ood: { is_ood: false, severity: 'NORMAL' },
 });
 const SEARCH = {
   status: 'offers_found',
-  request: { amount: 509602.5, payment: 26149.5, months_inferred: 24, pd: 0.2422, decision: 'REJECT', risk_category: 'HIGH', thresholds: POLICY.thresholds, policy_version: POLICY.policy_version },
-  offers: [OFFER(433162, 0.85, 0.185, 12838, 0.0922), OFFER(407682, 0.8, 0.18, 11976, 0.0755)],
+  request: { amount: 675000, payment: 40500, months_inferred: 24, pd: 0.2422, decision: 'REJECT', risk_category: 'HIGH', thresholds: POLICY.thresholds, policy_version: POLICY.policy_version },
+  offers: [OFFER(573750, 0.85, 0.185, 12838, 0.0922), OFFER(540000, 0.8, 0.18, 11976, 0.0755)],
   requested_pricing: null,
   pricing: PRICING,
   policy: POLICY,
@@ -97,7 +97,7 @@ describe('loan economics', () => {
 describe('Counteroffers on the case page', () => {
   it('offers priced terms on a declined case and records the chosen one', async () => {
     const user = userEvent.setup();
-    const issued = { offer_id: 'o-1', assessment_id: CASE_ID, created_at: '2026-10-08T08:05:00+00:00', issued_by: 'a.underwriter', note: '', model_decision: 'REJECT', requested_amount: 509602.5, offered_amount: 433162, months: 48, apr: 0.185, monthly_payment: 12838, offered_pd: 0.0922, offered_decision: 'APPROVE', expected_profit: 36078, policy_version: 'illustrative_policy_v1', pricing_version: 'illustrative_pricing_v1', pricing_assumptions: PRICING };
+    const issued = { offer_id: 'o-1', assessment_id: CASE_ID, created_at: '2026-10-08T08:05:00+00:00', issued_by: 'a.underwriter', note: '', model_decision: 'REJECT', requested_amount: 675000, offered_amount: 573750, months: 48, apr: 0.185, monthly_payment: 12838, offered_pd: 0.0922, offered_decision: 'APPROVE', expected_profit: 36078, policy_version: 'illustrative_policy_v1', pricing_version: 'illustrative_pricing_v1', pricing_assumptions: PRICING };
     const api = mockApi({
       [`GET /history/${CASE_ID}`]: () => json(RECORD),
       'POST /assess/simulate': () => json(SIMULATE_SAME),
@@ -122,16 +122,16 @@ describe('Counteroffers on the case page', () => {
 
     expect(await screen.findByRole('region', { name: 'Counteroffer' })).toHaveTextContent('Counteroffer issued');
     const post = api.mock.calls.find(([url, init]) => url.endsWith(`/history/${CASE_ID}/counteroffer`) && init?.method === 'POST');
-    expect(JSON.parse(post[1].body)).toEqual({ amount: 433162, months: 48, issued_by: 'a.underwriter', note: '' });
+    expect(JSON.parse(post[1].body)).toEqual({ amount: 573750, months: 48, issued_by: 'a.underwriter', note: '' });
   });
 
   it('shows the risk-based price on an approved case', async () => {
     const approved = { ...RECORD, decision: 'APPROVE', calibrated_pd: 0.0445, risk_category: 'LOW' };
-    const quote = { amount: 509602.5, months: 24, apr: 0.165, payment: 25000, pd: 0.0449, decision: 'APPROVE', risk_category: 'LOW', expected_profit: 108634, expected_loss: 900, return_on_balance: 0.041, amount_to_payment: 20.4, within_training_range: true };
+    const quote = { amount: 675000, months: 24, apr: 0.165, payment: 25000, pd: 0.0449, decision: 'APPROVE', risk_category: 'LOW', expected_profit: 108634, expected_loss: 900, return_on_balance: 0.041, amount_to_payment: 20.4, within_training_range: true };
     mockApi({
       [`GET /history/${CASE_ID}`]: () => json(approved),
       'POST /assess/simulate': () => json({ ...SIMULATE_SAME, original: SUMMARY(0.0445, 'APPROVE') }),
-      'POST /assess/price': () => json({ amount: 509602.5, months: 24, break_even: { ...quote, apr: 0.13 }, suggested: quote, break_even_within_max_apr: true, suggested_within_max_apr: true, pricing: PRICING, notes: [] }),
+      'POST /assess/price': () => json({ amount: 675000, months: 24, break_even: { ...quote, apr: 0.13 }, suggested: quote, break_even_within_max_apr: true, suggested_within_max_apr: true, pricing: PRICING, notes: [] }),
     });
     renderAt(`/cases/${CASE_ID}`);
     const card = await screen.findByRole('region', { name: 'Risk-based price' });

@@ -52,7 +52,7 @@ describe('policy helpers (mirror src/decision.py band rule)', () => {
 
 describe('formatting', () => {
   it('is currency-neutral and sign-explicit', () => {
-    expect(formatAmount(406597.5)).toBe('406,598');
+    expect(formatAmount(123456.5)).toBe('123,457');
     expect(formatPct(0.1543)).toBe('15.43%');
     expect(formatThreshold(0.1)).toBe('10%');
     expect(formatThreshold(0.125)).toBe('12.5%');
@@ -63,7 +63,7 @@ describe('formatting', () => {
 
 describe('describeDriver: never fabricate an applicant value', () => {
   const applicant = {
-    AMT_GOODS_PRICE: 351000,
+    AMT_GOODS_PRICE: 405000,
     OWN_CAR_AGE: null,
     NAME_INCOME_TYPE: 'Pensioner',
     FLAG_OWN_CAR: 'Y',
@@ -73,7 +73,7 @@ describe('describeDriver: never fabricate an applicant value', () => {
   const code = (feature, shap_value = 0.1) => ({ feature, shap_value, direction: shap_value > 0 ? 'increases_risk' : 'decreases_risk' });
 
   it('shows the submitted value for a direct applicant input', () => {
-    expect(describeDriver(code('AMT_GOODS_PRICE'), applicant)).toMatchObject({ kind: 'raw', label: 'Goods price', value: '351,000' });
+    expect(describeDriver(code('AMT_GOODS_PRICE'), applicant)).toMatchObject({ kind: 'raw', label: 'Goods price', value: '405,000' });
     expect(describeDriver(code('FLAG_PHONE'), applicant)).toMatchObject({ kind: 'raw', value: 'Yes' });
   });
 
@@ -126,14 +126,14 @@ describe('DriverChart', () => {
   ];
 
   it('orders by magnitude and applies the value rules', () => {
-    render(<DriverChart codes={codes} applicant={{ AMT_GOODS_PRICE: 351000, NAME_INCOME_TYPE: 'Pensioner' }} />);
+    render(<DriverChart codes={codes} applicant={{ AMT_GOODS_PRICE: 405000, NAME_INCOME_TYPE: 'Pensioner' }} />);
     const items = within(screen.getByRole('list')).getAllByRole('listitem');
     expect(items.map((li) => li.querySelector('.ds-driver__name').textContent)).toEqual([
       'Employment length', 'Goods price', 'Income type', 'Goods-to-credit ratio',
     ]);
     expect(within(items[0]).getByText('Derived')).toBeInTheDocument();
     expect(within(items[0]).queryByText(/Applicant value/)).toBeNull();
-    expect(within(items[1]).getByText('351,000')).toBeInTheDocument();
+    expect(within(items[1]).getByText('405,000')).toBeInTheDocument();
     expect(within(items[2]).getByText('Category: Working')).toBeInTheDocument();
     expect(within(items[2]).getByText('Applicant: Pensioner')).toBeInTheDocument();
     expect(screen.queryByText('+0.240')).toBeNull();
@@ -189,14 +189,14 @@ describe('SegmentedControl', () => {
 
 describe('Slider', () => {
   it('keeps an off-grid value exact instead of letting the native range snap it', () => {
-    render(<Slider label="Credit amount" value={406598} min={100000} max={800000} step={5000} onChange={() => {}} format={formatAmount} />);
+    render(<Slider label="Credit amount" value={452250} min={100000} max={800000} step={5000} onChange={() => {}} format={formatAmount} />);
     const range = screen.getByRole('slider', { name: 'Credit amount' });
-    expect(range).toHaveValue('406598');
-    expect(range).toHaveAttribute('aria-valuetext', '406,598');
+    expect(range).toHaveValue('452250');
+    expect(range).toHaveAttribute('aria-valuetext', '452,250');
     expect(range).toHaveAttribute('step', '5000');
-    // jsdom does not snap range values, so assert the grid itself: 406,598 - 61 * 5,000.
+    // jsdom does not snap range values, so assert the grid itself: 452,250 - 70 * 5,000.
     // Browsers snap to min + k*step; with this min the value is on-grid and stays exact.
-    expect(range).toHaveAttribute('min', '101598');
+    expect(range).toHaveAttribute('min', '102250');
   });
 });
 
@@ -256,7 +256,7 @@ describe('ScenarioDelta', () => {
         baseline={{ pd: 0.1543, decision: 'MANUAL_REVIEW' }}
         scenario={{ pd: 0.0921, decision: 'APPROVE' }}
         thresholds={POLICY}
-        changes={[{ feature: 'AMT_ANNUITY', original_value: 24700.5, new_value: 12350.25, pct_change: -50 }]}
+        changes={[{ feature: 'AMT_ANNUITY', original_value: 24750, new_value: 12375, pct_change: -50 }]}
       />,
     );
     const note = screen.getByRole('note');

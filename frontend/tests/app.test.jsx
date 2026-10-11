@@ -91,7 +91,7 @@ describe('New assessment', () => {
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     expect(income).toHaveAttribute('aria-invalid', 'true');
     expect(screen.getByText('Annual income must be greater than zero.')).toBeInTheDocument();
-    await user.type(income, '202500');
+    await user.type(income, '225000');
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     // Step 4 (credit history) is optional and off by default.
@@ -104,7 +104,7 @@ describe('New assessment', () => {
     expect(await screen.findByText('Recorded in the audit ledger')).toBeInTheDocument();
     expect(screen.getByTestId('location')).toHaveTextContent(`/cases/${CASE_ID}`);
     const sent = api.mock.calls.find(([url, init]) => url.endsWith('/assess') && init?.method === 'POST');
-    expect(JSON.parse(sent[1].body).AMT_INCOME_TOTAL).toBe(202500);
+    expect(JSON.parse(sent[1].body).AMT_INCOME_TOTAL).toBe(225000);
   });
 
   it('sends a credit-history summary only when one is entered', async () => {
@@ -378,7 +378,7 @@ describe('Landing page', () => {
     const main = screen.getByRole('main');
     expect(within(main).getAllByRole('link', { name: /Open workbench/ })[0]).toHaveAttribute('href', '/overview');
     expect(within(main).getAllByRole('link', { name: 'Run an assessment' })[0]).toHaveAttribute('href', '/assess');
-    expect(screen.getByText(/Example output for a dataset sample \(Sample B\)/)).toBeInTheDocument();
+    expect(screen.getByText(/Example output for a synthetic sample \(Sample B\)/)).toBeInTheDocument();
     // The real pipeline, in order.
     const steps = within(screen.getByRole('list', { name: 'Assessment workflow steps' })).getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
     expect(steps).toEqual(['Application', 'Validation', 'Feature pipeline', 'Model score', 'Calibration', 'Explanation', 'Decision policy', 'Audit record']);
@@ -422,7 +422,7 @@ describe('Landing page', () => {
     renderAt('/');
     const section = screen.getByRole('region', { name: 'Score, policy and explanation, layer by layer' });
     expect([...section.querySelectorAll('.layered__tag')].map((tag) => tag.textContent)).toEqual(['Decision', 'Policy bands', 'Explanation']);
-    expect(within(section).getByText(/Example output for a dataset sample \(Sample B\)/)).toBeInTheDocument();
+    expect(within(section).getByText(/Example output for a synthetic sample \(Sample B\)/)).toBeInTheDocument();
     // Under reduced motion (the test default) the layers simply stack.
     expect(section.querySelector('.layered__stage')).not.toHaveClass('is-3d');
   });

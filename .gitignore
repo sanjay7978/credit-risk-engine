@@ -23,3 +23,7 @@ data/processed/
 .env.*
 !.env.example
 .matplotlib-cache/
+
+# Row-level competition data: rebuilt locally (scripts/build_benchmark.py), never committed.
+data/evaluation/*.csv
+data/evaluation/*.csv.gz

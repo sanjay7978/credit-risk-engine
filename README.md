@@ -10,7 +10,7 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![XGBoost](https://img.shields.io/badge/XGBoost-3.4-EB5424)
-![Tests](https://img.shields.io/badge/tests-381%20passing-2EA043)
+![Tests](https://img.shields.io/badge/tests-383%20passing-2EA043)
 
 ### [**Live demo →**](https://credit-risk-web-23vi.onrender.com)
 
@@ -22,7 +22,7 @@
 
 <br />
 
-| **−67%** | **0.0037** | **8.02% vs 8.07%** | **0.681 → 0.731** | **381** |
+| **−67%** | **0.0037** | **8.02% vs 8.07%** | **0.681 → 0.731** | **383** |
 |:---:|:---:|:---:|:---:|:---:|
 | Brier score after calibration<br /><sub>0.219 → 0.072</sub> | Expected calibration error | Mean predicted PD vs observed default rate | ROC-AUC, champion → shadow challenger<br /><sub>with credit history</sub> | Tests passing |
 
@@ -192,7 +192,7 @@ The workbench also includes a **scenario lab** for what-if simulation and counte
 **MLOps**
 - Self-contained model bundles with non-circular SHA-256 manifests. Tampering raises `ModelIntegrityError`.
 - A PostgreSQL model registry with a single-active-champion rule, promotion, rollback, and lifecycle events.
-- Five promotion gates (schema, discrimination, calibration, robustness, fairness) run against a frozen benchmark.
+- Five promotion gates (schema, discrimination, calibration, robustness, fairness) run against the held-out benchmark. The benchmark is rebuilt locally from the competition data (`scripts/build_benchmark.py`), and each bundle carries its recorded gate results, which CI checks against the bundle hash.
 - Delayed-outcome tracking for realized calibration drift once loans mature.
 
 ---
@@ -295,7 +295,24 @@ cd frontend && npm ci && npm run dev
 
 Open <http://localhost:5173>.
 
-The trained artifacts and the champion bundle are committed, so you don't need the raw dataset to run the app. To retrain, download `application_train.csv` from the [Home Credit Default Risk competition](https://www.kaggle.com/competitions/home-credit-default-risk/data) into `data/raw/`, then run `PYTHONPATH=. python -m src.train`.
+The trained models, both bundles and aggregate reports are committed, so you don't need the dataset to run the app or the tests.
+
+**Data and the competition rules.** The models are trained on the [Home Credit Default Risk](https://www.kaggle.com/competitions/home-credit-default-risk/data) competition data. The rules allow competition use only and forbid redistribution, so this repository contains **no rows of it**:
+- The three samples on the intake form and `/presets` are synthetic applicants with invented values.
+- Tests use synthetic applications (`tests/synthetic.py`).
+- Only models and aggregates are committed: metrics, decile cut points, binned backtests and gate results.
+
+To retrain or re-run the gates, accept the rules on Kaggle and put the download (`home-credit-default-risk.zip`) in `data/raw/`, which is gitignored. Then:
+
+```bash
+PYTHONPATH=. python scripts/build_benchmark.py      # rebuild the held-out benchmark (verified against the committed results)
+```
+
+```bash
+PYTHONPATH=. python scripts/promote_model.py evaluate --bundle-path models/bundles/champion-v1.0.0 --write-summary
+```
+
+`PYTHONPATH=. python -m src.train` retrains the champion, and `scripts/train_challenger.py` retrains the challenger.
 
 ---
 
@@ -334,7 +351,7 @@ The API image installs only the runtime packages: the notebook and test tools in
 | `GET` | `/liveness` | Process is alive | — |
 | `GET` | `/readiness` | Database connected and champion bundle passes hash verification | — |
 | `GET` | `/health` | Backward-compatible health alias | — |
-| `GET` | `/presets` | Three real applicant rows from the dataset | — |
+| `GET` | `/presets` | Three synthetic sample applicants (invented values, not dataset rows) | — |
 | `POST` | `/assess` | Score, explain, decide, and record one application; optional credit-history fields are scored by the shadow challenger | ✅ |
 | `POST` | `/assess/batch` | Score up to 100 applications in one transaction | ✅ |
 | `POST` | `/assess/simulate` | What-if: score modified inputs against the original | — |
@@ -362,13 +379,13 @@ The API image installs only the runtime packages: the notebook and test tools in
 ```bash
 curl -s -X POST http://127.0.0.1:8000/assess \
   -H 'Content-Type: application/json' \
-  -d '{"AMT_INCOME_TOTAL":202500,"AMT_CREDIT":406597.5,"AMT_ANNUITY":24700.5,
-       "AMT_GOODS_PRICE":351000,"NAME_CONTRACT_TYPE":"Cash loans",
+  -d '{"AMT_INCOME_TOTAL":180000,"AMT_CREDIT":450000,"AMT_ANNUITY":24750,
+       "AMT_GOODS_PRICE":405000,"NAME_CONTRACT_TYPE":"Cash loans",
        "NAME_INCOME_TYPE":"Working","OCCUPATION_TYPE":"Laborers",
-       "ORGANIZATION_TYPE":"Business Entity Type 3","DAYS_EMPLOYED":-637,
+       "ORGANIZATION_TYPE":"Business Entity Type 3","DAYS_EMPLOYED":-1460,
        "CNT_CHILDREN":0,"CNT_FAM_MEMBERS":1,"FLAG_OWN_CAR":"N",
        "FLAG_OWN_REALTY":"Y","NAME_HOUSING_TYPE":"House / apartment",
-       "DAYS_LAST_PHONE_CHANGE":-1134}'
+       "DAYS_LAST_PHONE_CHANGE":-900}'
 ```
 
 Response (trimmed to two of six reason codes):
@@ -377,21 +394,21 @@ Response (trimmed to two of six reason codes):
 {
   "assessment_id": "b98aa100-bc52-4858-b5fa-e86dc972fe39",
   "model_version": "xgboost_calibrated_v1",
-  "raw_probability": 0.6619,
-  "pd": 0.1601,
+  "raw_probability": 0.6471,
+  "pd": 0.1505,
   "risk_category": "MEDIUM",
   "decision": "MANUAL_REVIEW",
   "reason_codes": [
     {
-      "feature": "employment_years",
+      "feature": "AMT_GOODS_PRICE",
       "direction": "increases_risk",
-      "shap_value": 0.2426,
-      "reason": "Shorter employment tenure contributed to higher predicted risk."
+      "shap_value": 0.243,
+      "reason": "The goods price of the loan contributed to higher predicted risk."
     },
     {
       "feature": "goods_to_credit",
       "direction": "decreases_risk",
-      "shap_value": -0.0747,
+      "shap_value": -0.1437,
       "reason": "A higher goods-to-credit ratio contributed to lower predicted risk."
     }
   ],
@@ -480,13 +497,13 @@ Default rates rise steadily across the bands.
 
 | Suite | Command | Result |
 |---|---|---|
-| Backend (ML, API, database, MLOps) | `PYTHONPATH=. python -m pytest` | **195 passed** |
-| Frontend components, pages and logic (Vitest) | `cd frontend && npx vitest run` | **169 passed** |
+| Backend (ML, API, database, MLOps) | `PYTHONPATH=. python -m pytest` | **196 passed** |
+| Frontend components, pages and logic (Vitest) | `cd frontend && npx vitest run` | **170 passed** |
 | Frontend contract tests (node:test) | `cd frontend && node --test tests/phase6_integration.test.js` | **17 passed** |
 
 `npm test` in `frontend/` runs both frontend suites. The API and database tests need Postgres running (step 2 of the quickstart) and `httpx` (`pip install httpx`). They run against a separate `<database>_test` database (created and migrated automatically; override with `TEST_DATABASE_URL`), so they never touch the workbench's audit ledger.
 
-[GitHub Actions](.github/workflows/ci.yml) runs every push and pull request to `main`. It verifies both bundles' hashes and dry-runs them, runs the champion's promotion gates and the backend suite against a Postgres 16 service on Python 3.12, then oxlint, both frontend suites, and a production build on Node 20.
+[GitHub Actions](.github/workflows/ci.yml) runs every push and pull request to `main`. It verifies both bundles' hashes, dry-runs them, and checks their recorded gate results. It then runs the backend suite against a Postgres 16 service on Python 3.12, followed by oxlint, both frontend suites, and a production build on Node 20. No competition data is needed: tests use synthetic applications (`tests/synthetic.py`).
 
 ---
 
@@ -516,7 +533,7 @@ credit-risk-engine/
 ├── scripts/            evaluation, fairness, robustness and promotion CLIs
 ├── reports/            generated metrics, plots and governance reports
 ├── notebooks/          exploration, training, calibration, SHAP
-├── data/evaluation/    frozen benchmark for promotion gates
+├── data/evaluation/    held-out benchmark, rebuilt locally and not committed (see its README)
 ├── tests/              backend test suite
 └── docs/               technical and governance documentation
 ```

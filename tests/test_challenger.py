@@ -182,3 +182,12 @@ def test_champion_bundle_dir_switches_the_serving_model(monkeypatch):
         load_engine_artifacts.cache_clear()
     assert load_engine_artifacts().bundle_id == "champion-v1.0.0"
     assert load_engine_artifacts().model_version == "xgboost_calibrated_v1"
+
+
+def test_recorded_gate_results_belong_to_each_bundle():
+    # The benchmark is not committed, so CI trusts these summaries only if they match the bundle.
+    for path in (CHAMPION, CHALLENGER):
+        summary = json.loads((path / "gates_summary.json").read_text())
+        assert summary["bundle_hash"] == ModelBundle.load(path).bundle_hash
+        assert summary["all_passed"] is True and len(summary["gates"]) == 5
+        assert summary["benchmark"]["rows"] == 46127
