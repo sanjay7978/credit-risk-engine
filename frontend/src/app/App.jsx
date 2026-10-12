@@ -14,6 +14,7 @@ import MonitoringPage from '../pages/MonitoringPage';
 import OverviewPage from '../pages/OverviewPage';
 import PricingPage from '../pages/PricingPage';
 import ReviewQueuePage from '../pages/ReviewQueuePage';
+import TourPage from '../pages/TourPage';
 import PublicLayout from './PublicLayout';
 import Shell from './Shell';
 
@@ -31,6 +32,7 @@ const TITLES = [
   [/^\/pricing/, 'Pricing & profit'],
   [/^\/challenger/, 'Champion vs challenger'],
   [/^\/guide/, 'Project guide'],
+  [/^\/tour/, 'Guided tour'],
 ];
 
 /** Per-route document title, and focus moved to main content on navigation. */
@@ -74,6 +76,7 @@ export default function App() {
               <Route path="pricing" element={<PricingPage />} />
               <Route path="challenger" element={<ChallengerPage />} />
               <Route path="guide" element={<GuidePage />} />
+              <Route path="tour" element={<TourPage />} />
               <Route path="*" element={<NotFound />} />
             </Route>
           </Routes>

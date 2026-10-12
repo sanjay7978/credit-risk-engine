@@ -168,6 +168,7 @@ export default function OverviewPage() {
           <ReviewCard summary={reviews} />
           <PolicyCard served={served} />
           <nav className="overview-actions" aria-label="Quick actions">
+            <ActionCard to="/tour" icon="info" title="Take the tour" text="Two minutes through one declined case, from decision to letter." />
             <ActionCard to="/assess" icon="plus" title="New assessment" text="Score an application and record the decision." />
             <ActionCard to="/cases" icon="list" title="Browse cases" text="Filter the ledger and open any recorded case." />
             <ActionCard to="/model" icon="layers" title="Model & system" text="Champion bundle, artifact hashes and a readiness check." />

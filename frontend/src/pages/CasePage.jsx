@@ -1,11 +1,12 @@
-import { useEffect, useState } from 'react';
-import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { getAssessment, simulate } from '../api/client';
 import PageHeader from '../app/PageHeader';
 import Button from '../design/components/Button';
 import Card from '../design/components/Card';
 import CopyButton from '../design/components/CopyButton';
+import { useToast } from '../design/components/toastContext';
 import InlineAlert from '../design/components/InlineAlert';
 import SegmentedControl from '../design/components/SegmentedControl';
 import Skeleton from '../design/components/Skeleton';
@@ -22,6 +23,8 @@ import ReviewPanel from './case/ReviewPanel';
 import { ApplicantRecord, RecordDetails } from './case/RecordPanels';
 import CaseBar from './case/CaseBar';
 import CounterofferPanel from './case/CounterofferPanel';
+import DemoTour from './case/DemoTour';
+import { letterKind } from '../lib/letters';
 import LetterPanel from './case/LetterPanel';
 import ScenarioLab from './case/ScenarioLab';
 import ShadowPanel from './case/ShadowPanel';
@@ -67,6 +70,17 @@ function useRecompute(record) {
   return state.recordId === recordId ? state : { status: 'loading' };
 }
 
+/** Copies the case's address (never the tour switch) and says so. */
+async function copyCaseLink(caseId, notify) {
+  const url = `${window.location.origin}/cases/${caseId}`;
+  try {
+    await navigator.clipboard.writeText(url);
+    notify({ title: 'Link copied', message: 'Anyone with the link can view this case.', tone: 'success' });
+  } catch {
+    window.prompt('Copy this link', url);
+  }
+}
+
 function CaseSkeleton() {
   return (
     <div className="case" aria-busy="true">
@@ -84,6 +98,16 @@ export default function CasePage() {
   const { id } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
+  const notify = useToast();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const touring = searchParams.has('tour');
+  const closeTour = useCallback(() => {
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      next.delete('tour');
+      return next;
+    }, { replace: true });
+  }, [setSearchParams]);
   const record = useCaseRecord(id);
   const data = record.status === 'ready' ? record.data : null;
   const recompute = useRecompute(data);
@@ -93,6 +117,10 @@ export default function CasePage() {
   const [issuedOffer, setIssuedOffer] = useState(null);
   const counteroffer = issuedOffer?.assessment_id === id ? issuedOffer : data?.counteroffer ?? null;
   const declined = review ? review.final_decision === 'REJECT' : data?.decision !== 'APPROVE';
+
+  // The sections this page is showing, for the guided tour (reasons and the letter depend on the case).
+  const tourSections = ['decision', 'policy', 'counteroffer', 'drivers', ...(declined ? ['reasons'] : []), 'scenario-lab',
+    ...(data && letterKind({ decision: data.decision, review, counteroffer, principal: data.principal_reasons }) ? ['letter'] : [])];
 
   const justAssessed = location.state?.result?.assessment_id === id;
 
@@ -147,7 +175,12 @@ export default function CasePage() {
             <span className="inline-copy"><code className="mono">{data.assessment_id}</code><CopyButton value={data.assessment_id} label="Copy assessment ID" /></span>
           </>
         }
-        actions={<Button variant="secondary" icon="plus" onClick={() => navigate('/assess')}>New assessment</Button>}
+        actions={(
+          <div className="case-actions">
+            <Button variant="ghost" icon="copy" title="Anyone with the link can view this case" onClick={() => copyCaseLink(data.assessment_id, notify)}>Copy link</Button>
+            <Button variant="secondary" icon="plus" onClick={() => navigate('/assess')}>New assessment</Button>
+          </div>
+        )}
       />
 
       {justAssessed && (
@@ -256,6 +289,8 @@ export default function CasePage() {
       <section id="record" className="case-record" aria-label="Submitted application">
         <ApplicantRecord applicant={data.applicant_data} />
       </section>
+
+      {touring && <DemoTour sections={tourSections} onClose={closeTour} />}
     </div>
   );
 }

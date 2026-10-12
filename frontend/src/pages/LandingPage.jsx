@@ -75,6 +75,9 @@ function StudioHero() {
             <Link to="/assess" className="ds-button ds-button--secondary ds-button--md">
               <span className="ds-button__content">Run an assessment</span>
             </Link>
+            <Link to="/tour" className="ds-button ds-button--ghost ds-button--md">
+              <span className="ds-button__content"><Icon name="arrowRight" size={16} /> Take the 2-minute tour</span>
+            </Link>
             <Link to="/guide" className="ds-button ds-button--ghost ds-button--md">
               <span className="ds-button__content"><Icon name="chat" size={16} /> Ask the project guide</span>
             </Link>
