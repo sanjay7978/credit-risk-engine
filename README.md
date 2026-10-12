@@ -10,7 +10,7 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![XGBoost](https://img.shields.io/badge/XGBoost-3.4-EB5424)
-![Tests](https://img.shields.io/badge/tests-413%20passing-2EA043)
+![Tests](https://img.shields.io/badge/tests-423%20passing-2EA043)
 
 ### [**Live demo →**](https://credit-risk-web-23vi.onrender.com)
 
@@ -22,7 +22,7 @@
 
 <br />
 
-| **−67%** | **0.0037** | **8.02% vs 8.07%** | **0.681 → 0.731** | **413** |
+| **−67%** | **0.0037** | **8.02% vs 8.07%** | **0.681 → 0.731** | **423** |
 |:---:|:---:|:---:|:---:|:---:|
 | Brier score after calibration<br /><sub>0.219 → 0.072</sub> | Expected calibration error | Mean predicted PD vs observed default rate | ROC-AUC, champion → shadow challenger<br /><sub>with credit history</sub> | Tests passing |
 
@@ -139,7 +139,7 @@ The shadow challenger's held-out test metrics beside the champion's, its promoti
   <img alt="Champion vs challenger page: test ROC-AUC 0.681 to 0.731, metrics table with and without credit history, five passed promotion gates" src="docs/images/challenger-light.png" width="100%" />
 </picture>
 
-The workbench also has a **Review queue** (manual-review cases oldest first, with each case's data check and recent reviewer decisions), a **Monitoring** page (drift of recent assessments against the reference population), and a **Champion vs challenger** page (the shadow model's offline evidence, live agreement and disagreements). Each case shows its out-of-distribution check, the challenger's shadow score, the principal reasons a decline would state, and the reviewer's decision.
+The workbench also has a **Review queue** (manual-review cases oldest first, with each case's data check and recent reviewer decisions), a **Monitoring** page (drift of recent assessments against the reference population), a **Guided tour** (`/tour`, two minutes through one declined case), and a **Champion vs challenger** page (the shadow model's offline evidence, live agreement and disagreements). Each case shows its out-of-distribution check, the challenger's shadow score, the principal reasons a decline would state, and the reviewer's decision.
 
 The workbench also includes a **scenario lab** for what-if simulation and counterfactual search. Scenarios are never written to the audit ledger. Frontend design rules and screen details are in [`frontend/README.md`](frontend/README.md).
 
@@ -525,7 +525,7 @@ Default rates rise steadily across the bands.
 | Suite | Command | Result |
 |---|---|---|
 | Backend (ML, API, database, MLOps, AI) | `PYTHONPATH=. python -m pytest` | **217 passed** |
-| Frontend components, pages and logic (Vitest) | `cd frontend && npx vitest run` | **179 passed** |
+| Frontend components, pages and logic (Vitest) | `cd frontend && npx vitest run` | **189 passed** |
 | Frontend contract tests (node:test) | `cd frontend && node --test tests/phase6_integration.test.js` | **17 passed** |
 
 `npm test` in `frontend/` runs both frontend suites. The API and database tests need Postgres running (step 2 of the quickstart) and `httpx` (`pip install httpx`). They run against a separate `<database>_test` database (created and migrated automatically; override with `TEST_DATABASE_URL`), so they never touch the workbench's audit ledger.
