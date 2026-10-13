@@ -261,7 +261,7 @@ describe('Tour upgrades', () => {
     await user.click(within(tour).getByRole('button', { name: 'Step 6: Try a what-if' }));
     await user.click(within(tour).getByRole('button', { name: 'Ask the guide about this' }));
     expect(await screen.findByText('It searches for the smallest change.')).toBeInTheDocument();
-    expect(screen.getByTestId('location')).toHaveTextContent(/^\/guide$/);
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/guide$/));
     const body = JSON.parse(calls(api, 'POST', '/ai/guide')[0][1].body);
     expect(body.messages).toEqual([{ role: 'user', content: 'How does the what-if simulator work?' }]);
   });

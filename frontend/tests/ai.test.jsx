@@ -1,7 +1,7 @@
 /**
  * AI features: the project guide page and the applicant letter on the case page.
  */
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
@@ -177,6 +177,6 @@ describe('Guide deep link', () => {
     expect(await screen.findByText('It searches for the smallest change.')).toBeInTheDocument();
     expect(posted(api, '/ai/guide')).toHaveLength(1);
     expect(posted(api, '/ai/guide')[0].messages).toEqual([{ role: 'user', content: 'How does the what-if simulator work?' }]);
-    expect(screen.getByTestId('location')).toHaveTextContent(/^\/guide$/);
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/guide$/));
   });
 });
