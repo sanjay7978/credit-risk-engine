@@ -1,5 +1,7 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
+import { useSearchParams } from 'react-router-dom';
+
 import { askGuide, getAiStatus } from '../api/client';
 import Button from '../design/components/Button';
 import Icon from '../design/components/Icon';
@@ -164,6 +166,17 @@ export default function GuidePage() {
   };
 
   const reset = () => { setTurns([]); setFailure(null); setQuestion(''); };
+
+  // A link like /guide?ask=... (the tour's "Ask the guide about this") asks that question once.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const linkedQuestion = searchParams.get('ask');
+  const linkedAsked = useRef(false);
+  useEffect(() => {
+    if (!linkedQuestion || linkedAsked.current || status.status === 'loading') return;
+    linkedAsked.current = true;
+    setSearchParams({}, { replace: true });
+    if (enabled) Promise.resolve().then(() => ask(linkedQuestion.slice(0, MAX_QUESTION)));
+  });
 
   return (
     <div className="page guide-page">

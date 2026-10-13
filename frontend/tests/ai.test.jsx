@@ -3,7 +3,7 @@
  */
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
 
 import App from '../src/app/App';
@@ -69,7 +69,11 @@ function mockApi(routes) {
   return fetchMock;
 }
 
-const renderAt = (path) => render(<MemoryRouter initialEntries={[path]}><App /></MemoryRouter>);
+function LocationProbe() {
+  const location = useLocation();
+  return <div data-testid="location">{`${location.pathname}${location.search}`}</div>;
+}
+const renderAt = (path) => render(<MemoryRouter initialEntries={[path]}><App /><LocationProbe /></MemoryRouter>);
 const posted = (api, path) => api.mock.calls.filter(([url, init]) => new URL(url).pathname === path && init?.method === 'POST').map(([, init]) => JSON.parse(init.body));
 
 describe('Project guide', () => {
@@ -160,5 +164,19 @@ describe('Applicant letter', () => {
     expect(letterKind({ decision: 'MANUAL_REVIEW', review: { final_decision: 'REJECT' }, principal: PRINCIPAL })).toBe('decline');
     expect(letterKind({ decision: 'REJECT', counteroffer: { offer_id: 'o' }, principal: PRINCIPAL })).toBe('counteroffer');
     expect(letterKind({ decision: 'REJECT', principal: { reasons: [] } })).toBeNull();
+  });
+});
+
+describe('Guide deep link', () => {
+  it('asks the question in ?ask= once and removes it from the address', async () => {
+    const api = mockApi({
+      'GET /ai/status': () => json(STATUS(true)),
+      'POST /ai/guide': () => json({ answer: 'It searches for the smallest change.', parts: [], sources: [], model: 'gemini-3.5-flash-lite', prompt_version: 'guide_v2', usage: {}, saved: false }),
+    });
+    renderAt('/guide?ask=How%20does%20the%20what-if%20simulator%20work%3F');
+    expect(await screen.findByText('It searches for the smallest change.')).toBeInTheDocument();
+    expect(posted(api, '/ai/guide')).toHaveLength(1);
+    expect(posted(api, '/ai/guide')[0].messages).toEqual([{ role: 'user', content: 'How does the what-if simulator work?' }]);
+    expect(screen.getByTestId('location')).toHaveTextContent(/^\/guide$/);
   });
 });
