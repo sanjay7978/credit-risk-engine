@@ -1415,11 +1415,26 @@ a:hover { text-decoration-color: currentColor; }
 .tour__text { margin: 6px 0 0; font-size: var(--ds-text-14); line-height: 1.55; color: var(--ds-text-2); }
 .tour__actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-space-2); }
 .tour__actions > :last-child { margin-left: auto; }
-[data-tour-active] {
-  outline: 2px solid var(--ds-text-1); outline-offset: 6px; border-radius: var(--ds-radius-lg);
-  transition: outline-color var(--ds-duration-base) var(--ds-ease-out);
+/* Spotlight: dims the page except the current section, and glides between sections. */
+.tour-spot, .tour-sub { position: fixed; top: 0; left: 0; z-index: 55; pointer-events: none; opacity: 0; border-radius: var(--ds-radius-lg); }
+.tour-spot { box-shadow: 0 0 0 9999px rgba(3, 4, 6, 0.62), 0 0 0 2px color-mix(in srgb, var(--ds-text-1) 70%, transparent); }
+.tour-sub { z-index: 56; border-radius: var(--ds-radius-md); box-shadow: 0 0 0 2px var(--ds-text-1), 0 0 0 6px color-mix(in srgb, var(--ds-text-1) 18%, transparent); }
+.tour-spot.is-ready, .tour-sub.is-ready { transition: transform 300ms var(--ds-ease-out), width 300ms var(--ds-ease-out), height 300ms var(--ds-ease-out), opacity 200ms var(--ds-ease-out); }
+.tour__progress { height: 3px; margin: calc(var(--ds-space-4) * -1) calc(var(--ds-space-6) * -1) 0; border-radius: var(--ds-radius-lg) var(--ds-radius-lg) 0 0; background: var(--ds-border); overflow: hidden; }
+.tour__progress span { display: block; height: 100%; background: var(--ds-text-1); transition: width 300ms var(--ds-ease-out); }
+.tour__dots { list-style: none; margin: 0; padding: 0; display: flex; gap: 8px; }
+.tour__dot { width: 10px; height: 10px; padding: 0; border-radius: 50%; border: 1.5px solid var(--ds-border-strong); background: transparent; cursor: pointer; transition: background var(--ds-duration-fast) var(--ds-ease-out), transform var(--ds-duration-fast) var(--ds-ease-out); }
+.tour__dot.is-done { background: var(--ds-text-3); border-color: var(--ds-text-3); }
+.tour__dot.is-current { background: var(--ds-text-1); border-color: var(--ds-text-1); transform: scale(1.35); }
+.tour__dot:hover { border-color: var(--ds-text-1); }
+.tour__dot:focus-visible { outline: 2px solid var(--ds-focus-ring); outline-offset: 3px; }
+.tour__hint { margin: 0; font-size: 11px; color: var(--ds-text-3); }
+@media (prefers-reduced-motion: reduce) {
+  .tour-spot.is-ready, .tour-sub.is-ready, .tour__progress span { transition: none; }
 }
 @media (max-width: 640px) {
   .tour { padding: var(--ds-space-4); }
   .tour__text { font-size: var(--ds-text-13); }
+  .tour__hint { display: none; }
+  .tour__progress { margin: calc(var(--ds-space-4) * -1) calc(var(--ds-space-4) * -1) 0; }
 }

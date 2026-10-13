@@ -170,6 +170,103 @@ describe('Tour on the case page', () => {
   });
 });
 
+const OFFER = {
+  amount: 540000, months: 48, apr: 0.19, payment: 16146, pd: 0.0997, decision: 'APPROVE', risk_category: 'LOW', expected_profit: 46978, expected_loss: 1000,
+  return_on_balance: 0.04, amount_to_payment: 33.4, within_training_range: true, amount_change: -135000, amount_share: 0.8, ood: { is_ood: false, severity: 'NORMAL' },
+};
+const WITH_OFFER = { ...NO_OFFERS, status: 'offers_found', offers: [OFFER] };
+const FOUND = {
+  status: 'scenario_found', current: { pd: 0.2326, raw_probability: 0.7, risk_category: 'HIGH', decision: 'REJECT' },
+  counterfactual: { pd: 0.1723, raw_probability: 0.6, risk_category: 'MEDIUM', decision: 'MANUAL_REVIEW' },
+  changes: [{ feature: 'AMT_CREDIT', original_value: 675000, new_value: 607500, pct_change: -10, description: 'Credit lowered' }],
+  distance: 0.1, policy: POLICY, disclaimer: '',
+};
+
+describe('Tour upgrades', () => {
+  const open = async (extra = {}) => {
+    const api = mockApi({ ...caseRoutes(), 'POST /assess/counteroffers': () => json(WITH_OFFER), 'POST /assess/counterfactual': () => json(FOUND), ...extra });
+    const user = userEvent.setup();
+    renderAt(`/cases/${CASE_ID}?tour=1`);
+    const tour = await screen.findByRole('region', { name: 'Guided tour' });
+    return { api, user, tour };
+  };
+
+  it('dims the page around the current section with a spotlight', async () => {
+    const { user, tour } = await open();
+    const spot = document.querySelector('.tour-spot');
+    expect(spot).toBeInTheDocument();
+    expect(spot.style.opacity).toBe('1');
+    expect(spot.style.width).not.toBe('');
+    await user.click(within(tour).getByRole('button', { name: 'Next' }));
+    expect(document.getElementById('policy')).toHaveAttribute('data-tour-active');
+    // The closing step has no section, so the spotlight hides.
+    for (let i = 0; i < 6; i += 1) await user.click(within(tour).getByRole('button', { name: 'Next' }));
+    await waitFor(() => expect(document.querySelector('.tour-spot').style.opacity).toBe('0'));
+  });
+
+  it('has a dot per step that jumps to it, and arrow keys that move', async () => {
+    const { user, tour } = await open();
+    const dots = within(tour).getAllByRole('button', { name: /^Step \d/ });
+    expect(dots).toHaveLength(8);
+    expect(dots[0]).toHaveAttribute('aria-current', 'step');
+    await user.click(dots[3]);
+    expect(within(tour).getByText('What moved the score')).toBeInTheDocument();
+    expect(dots[3]).toHaveAttribute('aria-current', 'step');
+    await user.keyboard('{ArrowRight}');
+    expect(within(tour).getByText('Reasons the applicant can be told')).toBeInTheDocument();
+    await user.keyboard('{ArrowLeft}{ArrowLeft}');
+    expect(within(tour).getByText('A counteroffer, not a flat no')).toBeInTheDocument();
+  });
+
+  it('leaves arrow keys alone while a slider or field has focus', async () => {
+    const { user, tour } = await open();
+    const field = document.createElement('input');
+    field.type = 'range';
+    document.body.appendChild(field);
+    field.focus();
+    await user.keyboard('{ArrowRight}');
+    expect(within(tour).getByText('The decision')).toBeInTheDocument();
+    field.remove();
+  });
+
+  it('outlines the first offer on the counteroffer step', async () => {
+    const { user, tour } = await open();
+    await user.click(within(tour).getByRole('button', { name: 'Next' }));
+    await user.click(within(tour).getByRole('button', { name: 'Next' }));
+    await screen.findByLabelText('Counteroffer options');
+    await waitFor(() => expect(document.querySelector('.tour-sub').style.opacity).toBe('1'));
+  });
+
+  it('moves the what-if sliders by itself on the lab step', async () => {
+    const { api, user, tour } = await open();
+    await user.click(within(tour).getByRole('button', { name: 'Step 6: Try a what-if' }));
+    await waitFor(() => expect(calls(api, 'POST', '/assess/counterfactual')).toHaveLength(1));
+    expect(JSON.parse(calls(api, 'POST', '/assess/counterfactual')[0][1].body).target_decision).toBe('MANUAL_REVIEW');
+    expect(await screen.findByRole('button', { name: 'Loaded' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Credit amount')).toHaveValue('607500');
+  });
+
+  it('leaves the sliders alone when no scenario is found', async () => {
+    const { user, tour } = await open({ 'POST /assess/counterfactual': () => json({ ...FOUND, status: 'no_feasible_scenario', changes: [] }) });
+    await user.click(within(tour).getByRole('button', { name: 'Step 6: Try a what-if' }));
+    expect(await screen.findByText('No scenario found')).toBeInTheDocument();
+    expect(screen.getByLabelText('Credit amount')).toHaveValue('675000');
+  });
+
+  it('opens the guide with a question about the current step', async () => {
+    const { api, user, tour } = await open({
+      'GET /ai/status': () => json({ enabled: true, model: 'gemini-3.5-flash-lite', suggested_questions: [], documents: [] }),
+      'POST /ai/guide': () => json({ answer: 'It searches for the smallest change.', parts: [], sources: [], model: 'm', prompt_version: 'guide_v2', usage: {}, saved: false }),
+    });
+    await user.click(within(tour).getByRole('button', { name: 'Step 6: Try a what-if' }));
+    await user.click(within(tour).getByRole('button', { name: 'Ask the guide about this' }));
+    expect(await screen.findByText('It searches for the smallest change.')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent(/^\/guide$/));
+    const body = JSON.parse(calls(api, 'POST', '/ai/guide')[0][1].body);
+    expect(body.messages).toEqual([{ role: 'user', content: 'How does the what-if simulator work?' }]);
+  });
+});
+
 describe('Copy link', () => {
   it('copies the case address without the tour switch and says so', async () => {
     mockApi(caseRoutes());

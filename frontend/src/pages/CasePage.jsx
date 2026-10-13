@@ -99,6 +99,10 @@ export default function CasePage() {
   const location = useLocation();
   const navigate = useNavigate();
   const notify = useToast();
+  const [labDemo, setLabDemo] = useState(0);
+  const runTourDemo = useCallback((kind) => {
+    if (kind === 'scenario') setLabDemo((n) => n + 1);
+  }, []);
   const [searchParams, setSearchParams] = useSearchParams();
   const touring = searchParams.has('tour');
   const closeTour = useCallback(() => {
@@ -252,6 +256,7 @@ export default function CasePage() {
                 baseline={{ pd: recompute.data.original.pd, decision: recompute.data.original.decision }}
                 thresholds={thresholds}
                 policyVersion={data.policy_version}
+                demoSignal={labDemo}
               />
             ) : recompute.status === 'error' ? (
               <Card as="section" id="scenario-lab" eyebrow="Scenario lab" title="Scenarios unavailable">
@@ -290,7 +295,7 @@ export default function CasePage() {
         <ApplicantRecord applicant={data.applicant_data} />
       </section>
 
-      {touring && <DemoTour sections={tourSections} onClose={closeTour} />}
+      {touring && <DemoTour sections={tourSections} onClose={closeTour} onDemo={runTourDemo} />}
     </div>
   );
 }

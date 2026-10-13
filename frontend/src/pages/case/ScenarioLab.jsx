@@ -17,7 +17,7 @@ import { buildSimulatePayload, getSliderBounds } from '../../phase6Helpers';
 
 const DEBOUNCE_MS = 350;
 
-export default function ScenarioLab({ applicant, baseline, thresholds, policyVersion }) {
+export default function ScenarioLab({ applicant, baseline, thresholds, policyVersion, demoSignal = 0 }) {
   const base = useMemo(() => baselineInputs(applicant), [applicant]);
   const bounds = useMemo(() => getSliderBounds(applicant), [applicant]);
   const notEmployed = isNotEmployed(applicant);
@@ -57,6 +57,25 @@ export default function ScenarioLab({ applicant, baseline, thresholds, policyVer
   }, [dirty, key, payload]);
 
   useEffect(() => () => abortRef.current?.abort(), []);
+
+  // Guided tour: search for the smallest change that improves the decision and load it, so the
+  // sliders move on their own. Runs each time the tour reaches this section (demoSignal).
+  useEffect(() => {
+    if (!demoSignal) return undefined;
+    let cancelled = false;
+    counterfactual({ applicant, target_decision: baseline.decision === 'REJECT' ? 'MANUAL_REVIEW' : 'APPROVE' })
+      .then((data) => {
+        if (cancelled) return;
+        rememberPolicy(data.policy);
+        setCf({ status: 'done', data });
+        if (data.status === 'scenario_found') {
+          setInputs(inputsFromCounterfactual(base, data.changes));
+          setCfApplied(true);
+        }
+      })
+      .catch(() => {}); // the demo is optional: the sliders stay where they are
+    return () => { cancelled = true; };
+  }, [demoSignal, applicant, base, baseline.decision]);
 
   const current = dirty && result?.key === key ? result.data : null;
   const pending = dirty && (pendingKey !== null || result?.key !== key);
