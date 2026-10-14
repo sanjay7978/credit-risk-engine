@@ -164,7 +164,8 @@ describe('Review queue', () => {
     const user = userEvent.setup();
     renderAt('/review');
     const table = await screen.findByRole('table', { name: 'Cases waiting for review, oldest first' });
-    expect(await within(table).findAllByRole('row')).toHaveLength(3);
+    // Wait for the loaded rows: while the queue loads, skeleton rows are in the table too.
+    await vi.waitFor(() => expect(within(table).getAllByRole('row')).toHaveLength(3));
     expect(within(table).getAllByText('Near a threshold')).toHaveLength(1);
 
     await user.click(screen.getByRole('button', { name: 'Near a policy threshold only' }));
