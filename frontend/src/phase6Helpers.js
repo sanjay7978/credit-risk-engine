@@ -276,6 +276,12 @@ export function validateStep(step, formData) {
     if (!formData.AMT_INCOME_TOTAL || Number(formData.AMT_INCOME_TOTAL) <= 0) {
       errors.AMT_INCOME_TOTAL = 'Annual income must be greater than zero.';
     }
+    if (formData.NAME_INCOME_TYPE === null) {
+      errors.NAME_INCOME_TYPE = 'Choose the income type.';
+    }
+    if (formData.DAYS_EMPLOYED === null) {
+      errors.DAYS_EMPLOYED = 'Enter the employment length, or mark not employed.';
+    }
     if (
       formData.DAYS_EMPLOYED != null &&
       Number(formData.DAYS_EMPLOYED) > 0 &&
@@ -284,6 +290,9 @@ export function validateStep(step, formData) {
       errors.DAYS_EMPLOYED = 'Employment tenure must be valid (or marked as Pensioner / Not employed).';
     }
   } else if (step === 3) {
+    if (formData.NAME_CONTRACT_TYPE === null) {
+      errors.NAME_CONTRACT_TYPE = 'Choose the contract type.';
+    }
     if (!formData.AMT_CREDIT || Number(formData.AMT_CREDIT) <= 0) {
       errors.AMT_CREDIT = 'Requested loan amount must be greater than zero.';
     }

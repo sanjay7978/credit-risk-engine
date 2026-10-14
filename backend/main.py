@@ -36,6 +36,8 @@ from backend.schemas import (
     CounterofferSearchRequest,
     CounterofferSearchResponse,
     DecisionLetterRecord,
+    FillFormRequest,
+    FillFormResponse,
     GuideRequest,
     GuideResponse,
     LetterRequest,
@@ -780,6 +782,28 @@ def ask_project_guide(payload: GuideRequest, request: Request, db: Session = Dep
         raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
     except ai.AIRefused as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="The guide can't answer that. Try asking about how the project works.") from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
+    except Exception as exc:  # the AI service failing must not look like an engine failure
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="The AI service could not be reached. Try again shortly.") from exc
+
+
+@app.post("/ai/fill-form", response_model=FillFormResponse, status_code=status.HTTP_200_OK, summary="Read a plain-text description of an applicant into form fields")
+def fill_form_from_text(payload: FillFormRequest, request: Request) -> dict[str, Any]:
+    """Extract application fields from a description. Nothing is recorded or stored.
+
+    The AI only reads the text; the server keeps a value only if the quoted words are in the
+    text, the number can be read from them, the category is one the model knows and the value
+    passes the same limits as /assess. The person still reviews the form and submits it.
+    """
+    try:
+        return ai.fill_form(payload.text, _client_key(request))
+    except ai.AIUnavailable as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
+    except ai.AILimitReached as exc:
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail=str(exc)) from exc
+    except ai.AIRefused as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="The AI can't read that description. Try describing the applicant and the loan they want.") from exc
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc)) from exc
     except Exception as exc:  # the AI service failing must not look like an engine failure

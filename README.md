@@ -175,6 +175,10 @@ The workbench also includes a **scenario lab** for what-if simulation and counte
   - The AI only writes the wording, through structured output. The server inserts the official reason statements and every amount itself.
   - The server rejects any draft that adds numbers or changes the reasons, and the AI never sees the PD or personal details.
   - If the AI is unavailable, a limit is reached or a draft fails validation, the standard template is used. Each letter is recorded with the case, marked AI-worded or template.
+- **Describe the applicant** (New assessment): type a few sentences instead of filling every field, and the form is filled from what the text states.
+  - The AI only extracts. For each fact it must quote the exact words from the text; the server keeps a value only if those words are in the text, the number can be read from them, the category is one the serving model knows, and the value passes the same limits as `/assess`. Unit conversions (monthly to annual income, years to days) happen on the server, not in the model.
+  - Anything the text doesn't state is left empty (income, loan amount and the other required fields are flagged) or shown as the API's standard default, and the result says which. Age, gender, marital status and similar are reported as "mentioned but not used", never filled.
+  - It records nothing and the text isn't stored. The person reviews the form and submits it exactly as before. It has its own rate limit (`AI_FILL_RATE`, default 10 per 10 minutes per visitor).
 - **Providers:** Gemini (free tier, via `GEMINI_API_KEY`). Each free model allows only a small number of requests a day (`gemini-3.8-flash`: 20), so requests move down a chain of five free models when one is out of quota or busy. Answers to opening questions are cached for a day.
   - The alternative is Claude (`claude-opus-5-5`, via `ANTHROPIC_API_KEY`). The provider is chosen by whichever key is set; `AI_PROVIDER` decides if both are.
   - Claude answers with native document citations.
@@ -244,7 +248,7 @@ flowchart LR
 - **Serving:** `src/predict.py` loads the hash-verified bundle in `models/bundles/champion-v1.0.0/`, or the bundle named by `CHAMPION_BUNDLE_DIR`. It falls back to the loose artifacts in `models/` only if no bundle is present, and never when a bundle is configured.
 - **Shadow:** `backend/shadow.py` scores the challenger (`CHALLENGER_BUNDLE_DIR`, default `models/bundles/challenger-v2.0.0`) after each recorded assessment. `ENABLE_SHADOW=0` turns it off.
 - **Persistence:** SQLAlchemy 2.0 with Alembic migrations. Nine tables: `assessment_audit`, `review_decisions`, `counteroffers`, `shadow_scores`, `decision_letters`, `guide_answers`, `model_registry`, `model_lifecycle_events`, `loan_outcomes`.
-- **AI:** `backend/ai.py` calls Gemini (Google GenAI SDK) or Claude (Anthropic SDK) for the project guide and letter wording. Configure it with `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` (in `.env` locally, a secret in Render), plus optional `AI_PROVIDER`, `AI_MODEL`, `AI_DAILY_BUDGET_USD`, `AI_GUIDE_RATE` and `AI_LETTER_RATE`. The rate limits and budget are kept in memory and reset when the API restarts.
+- **AI:** `backend/ai.py` calls Gemini (Google GenAI SDK) or Claude (Anthropic SDK) for the project guide, letter wording and the describe-the-applicant form fill. Configure it with `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` (in `.env` locally, a secret in Render), plus optional `AI_PROVIDER`, `AI_MODEL`, `AI_DAILY_BUDGET_USD`, `AI_GUIDE_RATE`, `AI_LETTER_RATE` and `AI_FILL_RATE`. The rate limits and budget are kept in memory and reset when the API restarts.
 - **Isolation:** `/assess/simulate` and `/assess/counterfactual` run the same pipeline in memory and never write audit records.
 
 ### In production
@@ -391,6 +395,7 @@ The API image installs only the runtime packages: the notebook and test tools in
 | `GET` | `/reviews` | Most recent reviewer decisions | — |
 | `GET` | `/monitoring/summary` | Input and prediction drift of recent assessments, OOD rate, realized performance | — |
 | `GET` | `/ai/status` | Whether the AI features are on, the model, today's estimated spend, and the guide's suggested questions | — |
+| `POST` | `/ai/fill-form` | Read a plain-text description of an applicant into New-assessment form fields (verified server-side; nothing recorded or stored; rate-limited) | — |
 | `POST` | `/ai/guide` | Ask the project guide; answers come from the project documents (rate-limited). Answers to opening questions are saved and reused for repeats (`saved: true`). | guide answer |
 | `POST` | `/history/{id}/letter` | Draft the applicant letter for a declined or counteroffered case (AI wording, validated, or the template) | letter |
 | `GET` | `/mlops/champion` | Active champion metadata | — |

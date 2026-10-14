@@ -4,7 +4,7 @@
  */
 import { useEffect, useState } from 'react';
 
-import { REVIEWS_EVENT, getHistory, getReviewSummary, simulate } from '../api/client';
+import { REVIEWS_EVENT, getAiStatus, getHistory, getReviewSummary, simulate } from '../api/client';
 import { DECISIONS } from './policy';
 import { rememberPolicy } from './policyCache';
 import { DEFAULT_PRESETS } from '../presets';
@@ -103,4 +103,19 @@ export function useReviewSummary(reloadKey = 0) {
     return () => controller.abort();
   }, [reloadKey]);
   return state.reloadKey === reloadKey ? state : { status: 'loading' };
+}
+
+/** Whether the AI features are on: { status: 'loading' | 'ready' | 'error', data, error }. */
+export function useAiStatus() {
+  const [state, setState] = useState({ status: 'loading' });
+  useEffect(() => {
+    const controller = new AbortController();
+    getAiStatus({ signal: controller.signal })
+      .then((data) => setState({ status: 'ready', data }))
+      .catch((error) => {
+        if (error?.name !== 'AbortError') setState({ status: 'error', error });
+      });
+    return () => controller.abort();
+  }, []);
+  return state;
 }

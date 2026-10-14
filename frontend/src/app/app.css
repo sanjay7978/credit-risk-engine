@@ -1438,3 +1438,17 @@ a:hover { text-decoration-color: currentColor; }
   .tour__hint { display: none; }
   .tour__progress { margin: calc(var(--ds-space-4) * -1) calc(var(--ds-space-4) * -1) 0; }
 }
+
+/* Describe the applicant */
+.describe { display: grid; gap: var(--ds-space-3); }
+.describe__examples { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-space-2); margin-top: var(--ds-space-2); font-size: var(--ds-text-13); color: var(--ds-text-2); }
+.describe__chip { padding: 4px 10px; border: 1px solid var(--ds-border); border-radius: 999px; background: none; font: inherit; color: var(--ds-text-1); cursor: pointer; }
+.describe__chip:hover { background: var(--ds-surface-2, var(--ds-surface-1)); }
+.describe__alert { margin-top: var(--ds-space-3); }
+.describe__actions { display: flex; align-items: center; justify-content: space-between; gap: var(--ds-space-3); margin-top: var(--ds-space-3); }
+.describe__count { font-size: var(--ds-text-12); }
+.describe__result { display: grid; gap: var(--ds-space-3); margin-top: var(--ds-space-4); padding-top: var(--ds-space-4); border-top: 1px solid var(--ds-border); }
+.describe__quote { color: var(--ds-text-3); font-size: var(--ds-text-12); }
+.describe__notes { margin: 0; padding-left: 1.1em; font-size: var(--ds-text-13); color: var(--ds-text-2); }
+.describe__link { padding: 0; border: 0; background: none; font: inherit; color: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ds-field__badge { margin-left: 8px; padding: 1px 6px; border-radius: 999px; background: var(--ds-approve-tint, var(--ds-surface-2)); color: var(--ds-approve-ink, var(--ds-text-2)); font-size: var(--ds-text-12); font-weight: var(--ds-weight-regular, 400); }

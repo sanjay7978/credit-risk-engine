@@ -14,6 +14,7 @@ import { describeAssessError } from '../lib/errors';
 import { formatAmount } from '../lib/format';
 import { HISTORY_FIELDS, HISTORY_GROUPS, fromFormValue, noRecordsHistory, providedHistory, toFormValue, validateHistory } from '../lib/history';
 import { rememberPolicy } from '../lib/policyCache';
+import DescribeBox from './intake/DescribeBox';
 import { MODEL_CATEGORIES } from '../lib/vocab';
 import {
   SENTINEL_DAYS_EMPLOYED,
@@ -41,7 +42,8 @@ const YES_NO = [
 ];
 
 // Says whether the form still holds the chosen synthetic sample or has been edited.
-function sampleSource(sampleKey, data) {
+function sampleSource(sampleKey, data, described) {
+  if (described) return 'Filled from your description, then edited as you like. Anything not in the text is empty or a standard default.';
   const preset = DEFAULT_PRESETS[sampleKey];
   if (!preset) return 'Live summary of the inputs.';
   const edited = JSON.stringify(preset.data) !== JSON.stringify(data);
@@ -165,11 +167,19 @@ export default function IntakePage() {
   const [failure, setFailure] = useState(null);
   const [historyOn, setHistoryOn] = useState(false);
   const [history, setHistory] = useState({});
+  const [described, setDescribed] = useState(false);
+  const [fromText, setFromText] = useState(() => new Set());
   const payload = historyOn ? { ...data, ...providedHistory(history) } : data;
 
   const notEmployed = Number(data.DAYS_EMPLOYED) === SENTINEL_DAYS_EMPLOYED;
   const set = (key) => (value) => {
     setData((current) => ({ ...current, [key]: value }));
+    setFromText((current) => {
+      if (!current.has(key)) return current;
+      const next = new Set(current);
+      next.delete(key);
+      return next;
+    });
     setErrors((current) => {
       if (!current[key]) return current;
       const next = { ...current };
@@ -190,6 +200,8 @@ export default function IntakePage() {
 
   // Samples carry no credit history: it is not derived from the dataset rows.
   const loadSample = (key) => {
+    setDescribed(false);
+    setFromText(new Set());
     setSample(key);
     setData(DEFAULT_PRESETS[key].data);
     setHistoryOn(false);
@@ -197,6 +209,25 @@ export default function IntakePage() {
     setErrors({});
     setFailure(null);
   };
+
+  // A verified description replaces the form (never mixed into a sample); the person reviews it.
+  const handleFilled = (summary) => {
+    setData(summary.data);
+    setFromText(new Set(summary.filled));
+    setDescribed(true);
+    setHistoryOn(false);
+    setHistory({});
+    setErrors({});
+    setFailure(null);
+    setStep(1);
+  };
+
+  const goToStep = (target) => {
+    setErrors(validateStep(target, data));
+    setStep(target);
+  };
+
+  const fromTextBadge = (key) => (fromText.has(key) ? 'From your text' : undefined);
 
   const next = () => {
     const found = step === HISTORY_STEP ? (historyOn ? validateHistory(history) : {}) : validateStep(step, data);
@@ -206,6 +237,15 @@ export default function IntakePage() {
 
   const submit = async (event) => {
     event.preventDefault();
+    // The stepper lets you jump to Review, so check the required steps here too.
+    for (const required of [1, 2, 3]) {
+      const found = validateStep(required, data);
+      if (Object.keys(found).length) {
+        setErrors(found);
+        setStep(required);
+        return;
+      }
+    }
     setSubmitting(true);
     setFailure(null);
     try {
@@ -230,14 +270,18 @@ export default function IntakePage() {
         actions={
           <div className="sample-picker">
             <span className="sample-picker__label" id="sample-label">Start from</span>
-            <SegmentedControl size="sm" label="Start from a synthetic sample" value={sample} onChange={loadSample} options={SAMPLE_OPTIONS} />
+            <SegmentedControl size="sm" label="Start from a synthetic sample" value={described ? '' : sample} onChange={loadSample} options={SAMPLE_OPTIONS} />
           </div>
         }
       />
 
       <p className="page-note">
-        Samples are synthetic applicants with invented values, not rows from the training data ({DEFAULT_PRESETS[sample].description.toLowerCase()}). Edit any field before running the assessment.
+        {described
+          ? 'The form was filled from your description. Edit any field before running the assessment, or pick a synthetic sample to start over.'
+          : `Samples are synthetic applicants with invented values, not rows from the training data (${DEFAULT_PRESETS[sample].description.toLowerCase()}). Edit any field before running the assessment.`}
       </p>
+
+      <DescribeBox onFilled={handleFilled} onGoToStep={goToStep} />
 
       <div className="intake">
         <form className="intake__form" onSubmit={submit} noValidate>
@@ -248,19 +292,20 @@ export default function IntakePage() {
               <fieldset className="form-section">
                 <legend className="form-section__title ds-visually-hidden">Applicant</legend>
                 <div className="form-grid">
-                  <NumberField label="Household size" value={data.CNT_FAM_MEMBERS} onChange={set('CNT_FAM_MEMBERS')} min={1} step={1} error={errors.CNT_FAM_MEMBERS} hint="People living in the home, including the applicant." />
-                  <NumberField label="Children" value={data.CNT_CHILDREN} onChange={set('CNT_CHILDREN')} min={0} step={1} error={errors.CNT_CHILDREN} />
-                  <SelectField label="Housing" value={data.NAME_HOUSING_TYPE} onChange={set('NAME_HOUSING_TYPE')} options={MODEL_CATEGORIES.NAME_HOUSING_TYPE} />
+                  <NumberField label="Household size" badge={fromTextBadge('CNT_FAM_MEMBERS')} value={data.CNT_FAM_MEMBERS} onChange={set('CNT_FAM_MEMBERS')} min={1} step={1} error={errors.CNT_FAM_MEMBERS} hint="People living in the home, including the applicant." />
+                  <NumberField label="Children" badge={fromTextBadge('CNT_CHILDREN')} value={data.CNT_CHILDREN} onChange={set('CNT_CHILDREN')} min={0} step={1} error={errors.CNT_CHILDREN} />
+                  <SelectField label="Housing" badge={fromTextBadge('NAME_HOUSING_TYPE')} value={data.NAME_HOUSING_TYPE} onChange={set('NAME_HOUSING_TYPE')} options={MODEL_CATEGORIES.NAME_HOUSING_TYPE} />
                   <SelectField label="Accompanied by" value={data.NAME_TYPE_SUITE} onChange={set('NAME_TYPE_SUITE')} options={MODEL_CATEGORIES.NAME_TYPE_SUITE} placeholder="Not recorded" />
-                  <SelectField label="Owns real estate" value={data.FLAG_OWN_REALTY} onChange={set('FLAG_OWN_REALTY')} options={YES_NO} />
+                  <SelectField label="Owns real estate" badge={fromTextBadge('FLAG_OWN_REALTY')} value={data.FLAG_OWN_REALTY} onChange={set('FLAG_OWN_REALTY')} options={YES_NO} />
                   <SelectField
                     label="Owns a car"
+                    badge={fromTextBadge('FLAG_OWN_CAR')}
                     value={data.FLAG_OWN_CAR}
                     onChange={(value) => setData((current) => ({ ...current, FLAG_OWN_CAR: value, OWN_CAR_AGE: value === 'Y' ? current.OWN_CAR_AGE : null }))}
                     options={YES_NO}
                   />
                   {data.FLAG_OWN_CAR === 'Y' && (
-                    <NumberField label="Car age" value={data.OWN_CAR_AGE} onChange={set('OWN_CAR_AGE')} min={0} step={1} unit="yrs" hint="Leave empty if unknown; the model imputes it." />
+                    <NumberField label="Car age" badge={fromTextBadge('OWN_CAR_AGE')} value={data.OWN_CAR_AGE} onChange={set('OWN_CAR_AGE')} min={0} step={1} unit="yrs" hint="Leave empty if unknown; the model imputes it." />
                   )}
                   <NumberField
                     label="Time since last phone change"
@@ -279,10 +324,10 @@ export default function IntakePage() {
               <fieldset className="form-section">
                 <legend className="form-section__title ds-visually-hidden">Income & employment</legend>
                 <div className="form-grid">
-                  <NumberField label="Annual income" value={data.AMT_INCOME_TOTAL} onChange={set('AMT_INCOME_TOTAL')} min={1} step={1000} error={errors.AMT_INCOME_TOTAL} hint="Amounts are in the dataset's currency units." />
-                  <SelectField label="Income type" value={data.NAME_INCOME_TYPE} onChange={set('NAME_INCOME_TYPE')} options={MODEL_CATEGORIES.NAME_INCOME_TYPE} />
-                  <SelectField label="Occupation" value={data.OCCUPATION_TYPE} onChange={set('OCCUPATION_TYPE')} options={MODEL_CATEGORIES.OCCUPATION_TYPE} placeholder="Not recorded" />
-                  <SelectField label="Employer type" value={data.ORGANIZATION_TYPE} onChange={set('ORGANIZATION_TYPE')} options={MODEL_CATEGORIES.ORGANIZATION_TYPE} />
+                  <NumberField label="Annual income" badge={fromTextBadge('AMT_INCOME_TOTAL')} value={data.AMT_INCOME_TOTAL} onChange={set('AMT_INCOME_TOTAL')} min={1} step={1000} error={errors.AMT_INCOME_TOTAL} hint="Amounts are in the dataset's currency units." />
+                  <SelectField label="Income type" badge={fromTextBadge('NAME_INCOME_TYPE')} value={data.NAME_INCOME_TYPE} onChange={set('NAME_INCOME_TYPE')} options={MODEL_CATEGORIES.NAME_INCOME_TYPE} placeholder={data.NAME_INCOME_TYPE == null ? 'Choose the income type' : undefined} error={errors.NAME_INCOME_TYPE} />
+                  <SelectField label="Occupation" badge={fromTextBadge('OCCUPATION_TYPE')} value={data.OCCUPATION_TYPE} onChange={set('OCCUPATION_TYPE')} options={MODEL_CATEGORIES.OCCUPATION_TYPE} placeholder="Not recorded" />
+                  <SelectField label="Employer type" badge={fromTextBadge('ORGANIZATION_TYPE')} value={data.ORGANIZATION_TYPE} onChange={set('ORGANIZATION_TYPE')} options={MODEL_CATEGORIES.ORGANIZATION_TYPE} />
                   <div className="ds-field--wide form-employment">
                     <CheckboxField
                       label="Not employed or pensioner"
@@ -293,6 +338,7 @@ export default function IntakePage() {
                     {!notEmployed && (
                       <NumberField
                         label="Employment length"
+                        badge={fromTextBadge('DAYS_EMPLOYED')}
                         value={daysEmployedToYears(data.DAYS_EMPLOYED)}
                         onChange={(v) => set('DAYS_EMPLOYED')(yearsToDaysEmployed(v))}
                         min={0}
@@ -310,10 +356,10 @@ export default function IntakePage() {
               <fieldset className="form-section">
                 <legend className="form-section__title ds-visually-hidden">Loan request</legend>
                 <div className="form-grid">
-                  <SelectField label="Contract type" value={data.NAME_CONTRACT_TYPE} onChange={set('NAME_CONTRACT_TYPE')} options={MODEL_CATEGORIES.NAME_CONTRACT_TYPE} />
-                  <NumberField label="Credit amount" value={data.AMT_CREDIT} onChange={set('AMT_CREDIT')} min={1} step={1000} error={errors.AMT_CREDIT} />
-                  <NumberField label="Annuity" value={data.AMT_ANNUITY} onChange={set('AMT_ANNUITY')} min={0} step={100} error={errors.AMT_ANNUITY} hint="Annual repayment amount." />
-                  <NumberField label="Goods price" value={data.AMT_GOODS_PRICE} onChange={set('AMT_GOODS_PRICE')} min={0} step={1000} error={errors.AMT_GOODS_PRICE} hint="Price of goods financed, if any." />
+                  <SelectField label="Contract type" badge={fromTextBadge('NAME_CONTRACT_TYPE')} value={data.NAME_CONTRACT_TYPE} onChange={set('NAME_CONTRACT_TYPE')} options={MODEL_CATEGORIES.NAME_CONTRACT_TYPE} placeholder={data.NAME_CONTRACT_TYPE == null ? 'Choose the contract type' : undefined} error={errors.NAME_CONTRACT_TYPE} />
+                  <NumberField label="Credit amount" badge={fromTextBadge('AMT_CREDIT')} value={data.AMT_CREDIT} onChange={set('AMT_CREDIT')} min={1} step={1000} error={errors.AMT_CREDIT} />
+                  <NumberField label="Annuity" badge={fromTextBadge('AMT_ANNUITY')} value={data.AMT_ANNUITY} onChange={set('AMT_ANNUITY')} min={0} step={100} error={errors.AMT_ANNUITY} hint="Annual repayment amount." />
+                  <NumberField label="Goods price" badge={fromTextBadge('AMT_GOODS_PRICE')} value={data.AMT_GOODS_PRICE} onChange={set('AMT_GOODS_PRICE')} min={0} step={1000} error={errors.AMT_GOODS_PRICE} hint="Price of goods financed, if any." />
                 </div>
               </fieldset>
             )}
@@ -407,7 +453,7 @@ export default function IntakePage() {
         </form>
 
         <aside className="intake__summary" aria-label="Application summary">
-          <Card title="Application summary" subtitle={sampleSource(sample, data)}>
+          <Card title="Application summary" subtitle={sampleSource(sample, data, described)}>
             <dl className="kv kv--compact">
               <div className="kv__row"><dt>Income</dt><dd className="ds-num">{formatAmount(data.AMT_INCOME_TOTAL) ?? '—'}</dd></div>
               <div className="kv__row"><dt>Credit</dt><dd className="ds-num">{formatAmount(data.AMT_CREDIT) ?? '—'}</dd></div>

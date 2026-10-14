@@ -624,3 +624,38 @@ class LoanOutcomeCreateRequest(BaseModel):
     days_past_due: int = 0
     loss_given_default: float | None = None
     metadata_info: dict[str, Any] | None = None
+
+
+class FillFormRequest(BaseModel):
+    """A plain-text description of an applicant, to be read into the assessment form."""
+
+    text: str = Field(..., min_length=10, max_length=1500)
+
+    @field_validator("text", mode="before")
+    @classmethod
+    def strip_text(cls, value: Any) -> Any:
+        return value.strip() if isinstance(value, str) else value
+
+
+class FillIgnored(BaseModel):
+    topic: str
+    reason: str
+    evidence: str
+
+
+class FillDropped(BaseModel):
+    field: str
+    reason: str
+
+
+class FillFormResponse(BaseModel):
+    """Values the text states and the server verified, plus what was left out and why."""
+
+    fields: dict[str, Any]
+    evidence: dict[str, str]
+    missing_required: list[str]
+    ignored: list[FillIgnored]
+    dropped: list[FillDropped]
+    notes: list[str]
+    model: str
+    prompt_version: str
