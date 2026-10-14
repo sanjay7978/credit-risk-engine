@@ -43,6 +43,8 @@ from pathlib import Path
 from typing import Any
 
 logger = logging.getLogger(__name__)
+from backend import formfill
+
 ROOT = Path(__file__).resolve().parent.parent
 
 DEFAULT_MODEL = "claude-opus-5-5"
@@ -141,6 +143,7 @@ def ai_status() -> dict[str, Any]:
         "budget": BUDGET.snapshot(),
         "guide_prompt_version": GUIDE_PROMPT_VERSION,
         "letter_prompt_version": LETTER_PROMPT_VERSION,
+        "fill_prompt_version": formfill.FILL_PROMPT_VERSION,
     }
 
 
@@ -262,6 +265,7 @@ class ModelCooldown:
 COOLDOWN = ModelCooldown()
 GUIDE_LIMIT = RateLimiter("AI_GUIDE_RATE", "12/600")
 LETTER_LIMIT = RateLimiter("AI_LETTER_RATE", "6/3600")
+FILL_LIMIT = RateLimiter("AI_FILL_RATE", "10/600")
 BUDGET = DailyBudget()
 
 
@@ -879,3 +883,46 @@ def draft_letter(facts: LetterFacts, client_key: str, *, use_ai: bool = True) ->
     elif use_ai:
         meta["fallback_reason"] = "AI is not configured on this server"
     return {**_assemble(draft or _template_draft(facts), facts), **{"meta": meta}}
+
+
+# ---------------------------------------------------------------------------------------
+# 3. Describe the applicant: plain text into form fields
+# ---------------------------------------------------------------------------------------
+
+
+def _fill_json(text: str) -> tuple[dict[str, Any], str, dict[str, int]]:
+    """The model's extraction of `text` as JSON from the configured provider: (reply, model, usage)."""
+    system, prompt, schema = formfill.fill_system(), formfill.fill_prompt(text), formfill.fill_schema()
+    if ai_provider() == "gemini":
+        reply, model, usage = _gemini_generate(system, [{"role": "user", "parts": [{"text": prompt}]}], schema=schema, thinking="LOW")
+        return json.loads(reply), model, usage
+    response = _call(
+        system=system,
+        output_config={"effort": "low", "format": {"type": "json_schema", "schema": schema}},
+        messages=[{"role": "user", "content": prompt}],
+    )
+    reply = next(b.text for b in response.content if getattr(b, "type", None) == "text")
+    return json.loads(reply), getattr(response, "model", ai_model()), _usage(response)
+
+
+def fill_form(text: str, client_key: str) -> dict[str, Any]:
+    """Read a description into form fields. Every value is checked before it is returned.
+
+    Raises AIUnavailable (no key), AILimitReached, AIRefused, or ValueError (empty or too long).
+    Nothing is stored: the text is used for this one request and then dropped.
+    """
+    text = (text or "").strip()
+    if not 10 <= len(text) <= formfill.MAX_TEXT_CHARS:
+        raise ValueError(f"Describe the applicant in 10 to {formfill.MAX_TEXT_CHARS} characters.")
+    if not ai_enabled():
+        raise AIUnavailable("Filling the form from text isn't configured on this server.")
+    FILL_LIMIT.check(client_key)
+    try:
+        raw, model, usage = _fill_json(text)
+    except (json.JSONDecodeError, StopIteration, TypeError) as exc:
+        # An unreadable reply is the service failing (a 502), not the visitor's text being wrong.
+        raise RuntimeError("The AI returned a reply that could not be read.") from exc
+    if not isinstance(raw, dict):
+        raise RuntimeError("The AI returned a reply that could not be read.")
+    result = formfill.sanitize_fill(raw, text).to_dict()
+    return {**result, "model": model, "prompt_version": formfill.FILL_PROMPT_VERSION, "usage": usage}

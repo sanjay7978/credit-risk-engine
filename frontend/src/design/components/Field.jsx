@@ -4,10 +4,10 @@ import { useId } from 'react';
  * Form fields with a visible label, optional hint and unit, and an error message that is
  * programmatically associated with the control (aria-invalid + aria-describedby).
  */
-function FieldShell({ id, label, hint, error, unit, children, wide = false }) {
+function FieldShell({ id, label, hint, error, unit, children, wide = false, badge }) {
   return (
     <div className={`ds-field ${wide ? 'ds-field--wide' : ''} ${error ? 'has-error' : ''}`}>
-      <label className="ds-field__label" htmlFor={id}>{label}</label>
+      <label className="ds-field__label" htmlFor={id}>{label}{badge && <span className="ds-field__badge">{badge}</span>}</label>
       <div className="ds-field__control">
         {children}
         {unit && <span className="ds-field__unit" aria-hidden="true">{unit}</span>}
@@ -23,10 +23,10 @@ function describedBy(id, hint, error) {
   return hint ? `${id}-hint` : undefined;
 }
 
-export function NumberField({ label, value, onChange, hint, error, unit, min, max, step = 'any', wide, name, disabled }) {
+export function NumberField({ label, value, onChange, hint, error, unit, min, max, step = 'any', wide, name, disabled, badge }) {
   const id = useId();
   return (
-    <FieldShell id={id} label={label} hint={hint} error={error} unit={unit} wide={wide}>
+    <FieldShell id={id} label={label} hint={hint} error={error} unit={unit} wide={wide} badge={badge}>
       <input
         id={id}
         name={name}
@@ -46,10 +46,10 @@ export function NumberField({ label, value, onChange, hint, error, unit, min, ma
   );
 }
 
-export function SelectField({ label, value, onChange, options, hint, error, wide, name, placeholder }) {
+export function SelectField({ label, value, onChange, options, hint, error, wide, name, placeholder, badge }) {
   const id = useId();
   return (
-    <FieldShell id={id} label={label} hint={hint} error={error} wide={wide}>
+    <FieldShell id={id} label={label} hint={hint} error={error} wide={wide} badge={badge}>
       <select
         id={id}
         name={name}

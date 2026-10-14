@@ -248,3 +248,26 @@ These are illustrative assumptions, not an approved pricing policy. The dataset'
 1. **Prediction != Explanation != Decision:** The API computes risk, calibration, and explainability in distinct layers. Decisions are determined exclusively by calibrated PD evaluated against policy thresholds.
 2. **Strictly Non-Causal Explanations:** Reason codes articulate directional feature attributions (*"contributed to higher/lower predicted risk"*), avoiding invalid causal statements.
 3. **Illustrative Governance:** Decision thresholds (`0.10` and `0.20`) are illustrative demonstration settings and not regulatory lending rules.
+
+
+## Describe the applicant (`POST /ai/fill-form`)
+
+Reads a plain-text description into the fields of the New-assessment form. It scores nothing, writes nothing and stores nothing.
+
+Request: `{"text": "..."}` (10 to 1,500 characters).
+
+Response:
+
+| Field | Meaning |
+|---|---|
+| `fields` | Verified values keyed by `ApplicantRequest` field, ready for the form (income already annual, employment already in days) |
+| `evidence` | For each field, the exact words in the text it came from |
+| `missing_required` | Required fields the text did not state (`NAME_CONTRACT_TYPE`, `AMT_INCOME_TOTAL`, `AMT_CREDIT`, `NAME_INCOME_TYPE`, `DAYS_EMPLOYED`) |
+| `ignored` | Topics the text mentions that the model does not use (age, gender, marital status, religion, ethnicity, nationality, disability, education, region, credit history), with the words and a reason |
+| `dropped` | Values the AI proposed that failed a check, with the reason |
+| `notes` | Conversions made, in plain words |
+| `model`, `prompt_version` | What produced the extraction |
+
+A value is kept only when the AI also quotes the words it came from and those words appear in the text; a number must be readable from the quote; a category must be one the serving model's encoder knows; and the value must pass the `ApplicantRequest` limits. Credit-history fields are not filled.
+
+Errors: 422 (text too short or long, or the AI declined), 429 (rate limit, `AI_FILL_RATE`), 502 (the AI service failed or replied unreadably), 503 (no AI key is set).

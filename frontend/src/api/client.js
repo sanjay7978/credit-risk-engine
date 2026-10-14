@@ -207,3 +207,8 @@ export function draftLetter(assessmentId, { useAi = true } = {}, options = {}) {
     fallbackMessage: 'Failed to draft the letter',
   });
 }
+
+/** Read a plain-text description of an applicant into form fields. Nothing is recorded. */
+export function fillApplication(text, options = {}) {
+  return request('/ai/fill-form', { method: 'POST', payload: { text }, ...options, fallbackMessage: 'Could not read that description' });
+}

@@ -2,10 +2,11 @@ import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 import { useSearchParams } from 'react-router-dom';
 
-import { askGuide, getAiStatus } from '../api/client';
+import { askGuide } from '../api/client';
 import Button from '../design/components/Button';
 import Icon from '../design/components/Icon';
 import InlineAlert from '../design/components/InlineAlert';
+import { useAiStatus } from '../lib/hooks';
 
 const MAX_QUESTION = 1000;
 const MAX_MESSAGES = 12;
@@ -47,20 +48,6 @@ export function AnswerText({ text }) {
     }
     return <p key={i}>{lines.map((l, j) => <Fragment key={j}>{j > 0 && <br />}{inline(l.replace(/^#{1,6}\s+/, ''))}</Fragment>)}</p>;
   });
-}
-
-function useAiStatus() {
-  const [state, setState] = useState({ status: 'loading' });
-  useEffect(() => {
-    const controller = new AbortController();
-    getAiStatus({ signal: controller.signal })
-      .then((data) => setState({ status: 'ready', data }))
-      .catch((error) => {
-        if (error?.name !== 'AbortError') setState({ status: 'error', error });
-      });
-    return () => controller.abort();
-  }, []);
-  return state;
 }
 
 function CopyAnswer({ text }) {
