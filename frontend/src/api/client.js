@@ -99,13 +99,14 @@ export function counterfactual(payload, options = {}) {
   return request('/assess/counterfactual', { method: 'POST', payload, ...options });
 }
 
-export function getHistory({ decision = '', limit = 30, offset = 0, reviewStatus = '', sort = '', q = '' } = {}, options = {}) {
+export function getHistory({ decision = '', limit = 30, offset = 0, reviewStatus = '', sort = '', q = '', ambiguous = false } = {}, options = {}) {
   const params = new URLSearchParams({ limit: String(limit) });
   if (q) params.set('q', q);
   if (offset) params.set('offset', String(offset));
   if (decision) params.set('decision', decision);
   if (reviewStatus) params.set('review_status', reviewStatus);
   if (sort) params.set('sort', sort);
+  if (ambiguous) params.set('ambiguous', 'true');
   return request(`/history?${params}`, { ...options, fallbackMessage: 'Failed to load history' });
 }
 

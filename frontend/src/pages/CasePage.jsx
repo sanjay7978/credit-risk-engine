@@ -18,6 +18,7 @@ import { onSectionLinkClick } from '../lib/scroll';
 import { formatDateTime, shortId } from '../lib/time';
 import NextSteps from './case/NextSteps';
 import OodPanel from './case/OodPanel';
+import UncertaintyPanel from './case/UncertaintyPanel';
 import PrincipalReasons from './case/PrincipalReasons';
 import ReviewPanel from './case/ReviewPanel';
 import { ApplicantRecord, RecordDetails } from './case/RecordPanels';
@@ -210,7 +211,7 @@ export default function CasePage() {
 
           <Card as="section" id="policy" className="case-area case-area--policy" eyebrow="Calibrated PD" title="Where the estimate sits in the policy" subtitle="Bands and labels come from the policy thresholds returned by the API.">
             {thresholds ? (
-              <PdBandBar pd={data.calibrated_pd} thresholds={thresholds} policyVersion={data.policy_version} />
+              <PdBandBar pd={data.calibrated_pd} thresholds={thresholds} policyVersion={data.policy_version} range={data.uncertainty?.status === 'ok' ? data.uncertainty.range : null} />
             ) : policyRetired ? (
               <InlineAlert tone="info" title="Policy thresholds unavailable">
                 This case was decided under <code>{data.policy_version}</code>, but the API now serves <code>{served.policy_version}</code>. Thresholds are not stored with audit records, so the bands are not drawn.
@@ -273,11 +274,14 @@ export default function CasePage() {
         <aside className="case-layout__rail" aria-label="Next step and provenance">
           {!review && (
             <div className="case-area case-area--next">
-              <NextSteps decision={data.decision} reasonCodes={data.reason_codes} applicant={data.applicant_data} thresholds={thresholds} />
+              <NextSteps decision={data.decision} reasonCodes={data.reason_codes} applicant={data.applicant_data} thresholds={thresholds} uncertainty={data.uncertainty} />
             </div>
           )}
           <div className="case-area case-area--review">
             <ReviewPanel record={data} review={review} onRecorded={setRecordedReview} />
+          </div>
+          <div className="case-area case-area--range">
+            <UncertaintyPanel uncertainty={data.uncertainty} />
           </div>
           <div className="case-area case-area--ood">
             <OodPanel ood={data.ood_assessment} />

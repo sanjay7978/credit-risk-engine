@@ -163,6 +163,44 @@ class OODAssessment(BaseModel):
     disclaimer: str
 
 
+class UncertaintyBounds(BaseModel):
+    low: float
+    high: float
+
+
+class UncertaintyRange(UncertaintyBounds):
+    width: float
+
+
+class UncertaintyFlip(BaseModel):
+    input: str
+    label: str
+    change: str
+    pd: float
+    decision: str
+
+
+class UncertaintySensitivity(UncertaintyBounds):
+    inputs: list[str]
+    steps: list[str]
+    flips: list[UncertaintyFlip]
+
+
+class UncertaintyAssessment(BaseModel):
+    """Advisory PD range and band-ambiguity flag. It never changes the PD or the decision."""
+
+    status: str = Field(..., description="ok, or unavailable when no range could be computed")
+    method_version: str
+    reason: str | None = Field(default=None, description="Why the range is unavailable")
+    band_ambiguous: bool = Field(default=False, description="The range crosses a policy threshold")
+    drivers: list[str] = Field(default=[], description="calibration and/or input_sensitivity: which signal reaches a threshold")
+    calibration: UncertaintyBounds | None = None
+    sensitivity: UncertaintySensitivity | None = None
+    range: UncertaintyRange | None = None
+    thresholds_crossed: list[float] = []
+    decisions_reachable: list[str] = []
+
+
 class PrincipalReason(BaseModel):
     code: str
     group: str
@@ -202,6 +240,7 @@ class AssessmentResponse(BaseModel):
     bundle_hash: str | None = Field(default=None, description="SHA-256 integrity hash of active champion bundle")
     bundle_model_version: str | None = Field(default=None, description="MLOps semantic model version from active champion bundle")
     ood_assessment: OODAssessment | None = Field(default=None, description="Advisory out-of-distribution check")
+    uncertainty: UncertaintyAssessment | None = Field(default=None, description="Advisory PD range and band-ambiguity flag")
 
 
 class ReviewCreateRequest(BaseModel):
@@ -270,6 +309,7 @@ class AssessmentHistoryItem(BaseModel):
     bundle_id: str | None = None
     bundle_model_version: str | None = None
     ood_severity: str | None = Field(default=None, description="NORMAL, MODERATE or HIGH; null when the case was not checked")
+    ambiguous: bool = Field(default=False, description="The PD range crossed a policy threshold when this case was assessed")
     review_final_decision: str | None = Field(default=None, description="Underwriter's final decision, when reviewed")
     review_outcome_type: str | None = Field(default=None, description="RESOLVED, CONFIRMED, LOW_SIDE_OVERRIDE or HIGH_SIDE_OVERRIDE")
 
@@ -499,6 +539,7 @@ class AssessmentDetailResponse(BaseModel):
     bundle_hash: str | None = None
     bundle_model_version: str | None = None
     ood_assessment: OODAssessment | None = None
+    uncertainty: UncertaintyAssessment | None = None
     principal_reasons: PrincipalReasons | None = None
     review: ReviewResponse | None = None
     counteroffer: CounterofferRecord | None = None

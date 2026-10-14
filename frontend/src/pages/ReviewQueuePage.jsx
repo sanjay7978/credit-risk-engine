@@ -21,18 +21,18 @@ import { formatDateTimeCompact, shortId } from '../lib/time';
 
 const PAGE_SIZE = 25;
 
-function useQueuePage(page, reloadKey) {
+function useQueuePage(page, reloadKey, ambiguousOnly) {
   const [state, setState] = useState({ key: null });
-  const key = `${page}|${reloadKey}`;
+  const key = `${page}|${reloadKey}|${ambiguousOnly}`;
   useEffect(() => {
     const controller = new AbortController();
-    getHistory({ reviewStatus: 'pending', sort: 'oldest', limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE }, { signal: controller.signal })
+    getHistory({ reviewStatus: 'pending', sort: 'oldest', limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE, ambiguous: ambiguousOnly }, { signal: controller.signal })
       .then((data) => setState({ key, status: 'ready', data }))
       .catch((error) => {
         if (error?.name !== 'AbortError') setState({ key, status: 'error', error });
       });
     return () => controller.abort();
-  }, [page, key]);
+  }, [page, key, ambiguousOnly]);
   return state.key === key ? state : { status: 'loading' };
 }
 
@@ -77,13 +77,19 @@ function OodCell({ severity }) {
   return <StatusBadge status={meta.status}>{meta.short}</StatusBadge>;
 }
 
-function Queue({ queue, page, onPage }) {
+function StabilityCell({ ambiguous }) {
+  return ambiguous ? <StatusBadge status="warn">Near a threshold</StatusBadge> : <span className="muted">—</span>;
+}
+
+function Queue({ queue, page, onPage, ambiguousOnly }) {
   const navigate = useNavigate();
   if (queue.status === 'error') {
     return <InlineAlert tone="error" title={queue.error.status === 503 ? 'Audit ledger unavailable' : 'Could not load the queue'}>{queue.error.message}</InlineAlert>;
   }
   if (queue.status === 'ready' && queue.data.total_count === 0) {
-    return <EmptyState title="The queue is clear">Every manual-review case has an underwriter decision.</EmptyState>;
+    return ambiguousOnly
+      ? <EmptyState title="No band-ambiguous cases are waiting">None of the cases waiting for review has a PD range that crosses a policy threshold.</EmptyState>
+      : <EmptyState title="The queue is clear">Every manual-review case has an underwriter decision.</EmptyState>;
   }
   const total = queue.status === 'ready' ? queue.data.total_count : 0;
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -97,12 +103,13 @@ function Queue({ queue, page, onPage }) {
             <th scope="col">Recorded</th>
             <th scope="col" className="is-num">Calibrated PD</th>
             <th scope="col">Data check</th>
+            <th scope="col">Stability</th>
             <th scope="col"><span className="ds-visually-hidden">Action</span></th>
           </tr>
         </thead>
         <tbody>
           {queue.status === 'loading'
-            ? Array.from({ length: 4 }, (_, i) => <tr key={i}>{[64, 96, 90, 72, 56].map((w, j) => <td key={j}><Skeleton width={w} height={10} /></td>)}</tr>)
+            ? Array.from({ length: 4 }, (_, i) => <tr key={i}>{[64, 96, 90, 72, 80, 56].map((w, j) => <td key={j}><Skeleton width={w} height={10} /></td>)}</tr>)
             : queue.data.items.map((item) => (
               <tr key={item.assessment_id} className="ledger-row" onClick={() => navigate(`/cases/${item.assessment_id}`)}>
                 <th scope="row">
@@ -116,6 +123,7 @@ function Queue({ queue, page, onPage }) {
                   <span className="hide-sm"><PdMeter pd={item.calibrated_pd} thresholds={recallPolicy(item.policy_version)?.thresholds ?? null} /></span>
                 </td>
                 <td><OodCell severity={item.ood_severity} /></td>
+                <td><StabilityCell ambiguous={item.ambiguous} /></td>
                 <td className="is-num"><Link to={`/cases/${item.assessment_id}`} className="link-button" onClick={(e) => e.stopPropagation()}>Review</Link></td>
               </tr>
             ))}
@@ -177,10 +185,19 @@ export default function ReviewQueuePage() {
   const page = Math.max(1, Number.parseInt(params.get('page') ?? '1', 10) || 1);
   const [reloadKey, setReloadKey] = useState(0);
   const summary = useReviewSummary(reloadKey);
-  const queue = useQueuePage(page, reloadKey);
+  const ambiguousOnly = params.get('ambiguous') === '1';
+  const queue = useQueuePage(page, reloadKey, ambiguousOnly);
   const recent = useRecentReviews(reloadKey);
   // Caches the served thresholds so PD meters can draw bands for the matching policy version.
   useServedPolicy();
+
+  const toggleAmbiguous = () => {
+    const next = new URLSearchParams(params);
+    if (ambiguousOnly) next.delete('ambiguous');
+    else next.set('ambiguous', '1');
+    next.delete('page');
+    setParams(next);
+  };
 
   const goToPage = (p) => {
     const next = new URLSearchParams(params);
@@ -202,7 +219,13 @@ export default function ReviewQueuePage() {
       </section>
       <section aria-labelledby="queue-title" className="overview-section">
         <SectionHeading id="queue-title" eyebrow="Queue" title="Waiting for review" description="Open a case to record the final decision, a reason and a note." />
-        <Queue queue={queue} page={page} onPage={goToPage} />
+        <div className="queue-filter">
+          <Button size="sm" variant={ambiguousOnly ? 'primary' : 'secondary'} aria-pressed={ambiguousOnly} onClick={toggleAmbiguous}>
+            Near a policy threshold only
+          </Button>
+          <span className="muted queue-filter__note">Cases whose PD range, from small errors in the amounts and the calibration, reaches another band.</span>
+        </div>
+        <Queue queue={queue} page={page} onPage={goToPage} ambiguousOnly={ambiguousOnly} />
       </section>
       <section aria-labelledby="recent-reviews-title" className="overview-section">
         <SectionHeading id="recent-reviews-title" eyebrow="Audit" title="Recently reviewed" description="Each decision sits beside the model’s recorded assessment, which is never changed." />

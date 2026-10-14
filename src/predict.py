@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import sys
 from dataclasses import dataclass
@@ -30,9 +31,11 @@ class CreditRiskPredictor:
         return self.model.predict_proba(self.preprocessor.transform(features))
 
 
-from src.decision import DecisionPolicy, evaluate_decision
+from src.decision import DEFAULT_POLICY, DecisionPolicy, evaluate_decision
 from src.reason_codes import generate_principal_reasons, generate_reason_codes
 from src.validation import IDENTIFIER_COLUMN, validate_application_data
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_MODEL_VERSION = "xgboost_calibrated_v1"
 
@@ -156,6 +159,7 @@ def assess_applicant(
     artifacts_dir: str = "models",
     enable_ood: bool = False,
     ood_detector_path: str = "models/ood_detector.joblib",
+    enable_uncertainty: bool = False,
 ) -> dict[str, Any]:
     """Perform an end-to-end assessment of a single loan applicant.
 
@@ -169,6 +173,7 @@ def assess_applicant(
     7. Generate non-causal reason codes for top positive and negative contributors.
     8. Determine risk category and lending decision using the decision policy.
     9. Optionally attach advisory OOD assessment safeguard (Phase 7).
+    10. Optionally attach the advisory PD range and band-ambiguity flag (src/uncertainty.py).
 
     Parameters
     ----------
@@ -178,6 +183,8 @@ def assess_applicant(
     artifacts_dir: Path to directory containing persisted model artifacts.
     enable_ood: If True, attach advisory OOD detection assessment.
     ood_detector_path: Path to persisted OODDetector artifact.
+    enable_uncertainty: If True, attach the advisory PD range. It never changes the PD or the decision,
+        and a failure to compute it is recorded as unavailable instead of failing the assessment.
 
     Returns
     -------
@@ -265,4 +272,30 @@ def assess_applicant(
             detector = load_ood_detector(ood_detector_path)
         output["ood_assessment"] = detector.assess_applicant(raw_frame)
 
+    if enable_uncertainty:
+        output["uncertainty"] = _uncertainty_for(
+            artifacts, artifacts_dir, raw_frame, raw_probability, calibrated_pd, policy or DEFAULT_POLICY
+        )
+
     return output
+
+
+def _uncertainty_for(artifacts: Any, artifacts_dir: str, raw_frame: pd.DataFrame, raw_probability: float, calibrated_pd: float, policy: DecisionPolicy) -> dict[str, Any]:
+    """The advisory PD range, or an "unavailable" record saying why. Never raises."""
+    from src import uncertainty
+
+    try:
+        profile = uncertainty.load_profile(artifacts_dir, getattr(artifacts, "bundle_hash", None))
+        return uncertainty.assess_uncertainty(
+            raw_frame=raw_frame,
+            artifacts=artifacts,
+            raw_probability=raw_probability,
+            calibrated_pd=calibrated_pd,
+            policy=policy,
+            profile=profile,
+        )
+    except uncertainty.ProfileUnavailable as exc:
+        return uncertainty.unavailable(str(exc))
+    except Exception as exc:  # the range is advisory: scoring must never depend on it
+        logger.warning("Uncertainty range failed: %s", exc)
+        return uncertainty.unavailable("the range could not be computed")

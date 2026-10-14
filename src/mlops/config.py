@@ -109,6 +109,9 @@ class EnvironmentConfig:
     enable_ood_safeguard: bool = field(
         default_factory=lambda: os.getenv("ENABLE_OOD_SAFEGUARD", "true").lower() in ("true", "1")
     )
+    enable_uncertainty: bool = field(
+        default_factory=lambda: os.getenv("ENABLE_UNCERTAINTY", "true").lower() in ("true", "1")
+    )
     enable_shadow_evaluation: bool = field(
         default_factory=lambda: os.getenv("SHADOW_EVALUATION_ENABLED", "false").lower() in ("true", "1")
     )

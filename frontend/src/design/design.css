@@ -1360,3 +1360,17 @@
 @media (prefers-reduced-motion: reduce) {
   .ds-card--interactive, .ds-sheen, .ds-button--primary { transition: none; }
 }
+
+/* The plausible PD range, drawn in its own strip under the band labels */
+.ds-pdbar.has-range .ds-pdbar__track { height: 54px; }
+.ds-pdbar__range {
+  position: absolute;
+  bottom: 6px;
+  min-width: 3px;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--ds-text-1);
+  opacity: 0.7;
+  z-index: 2;
+  pointer-events: none;
+}

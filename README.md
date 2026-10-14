@@ -213,6 +213,7 @@ The workbench also includes a **scenario lab** for what-if simulation and counte
 **Governance and safety**
 - Every `/assess` call is written to PostgreSQL with the input snapshot, PD, decision, reason codes, and bundle hash. If the write fails, the API returns **503** and no decision is issued.
 - An advisory out-of-distribution check (quantile envelopes and Isolation Forest) runs on every recorded assessment and is stored with it: 1.35% false-positive rate on test data. It never changes the PD or the decision.
+- **PD range and band-ambiguity flag**: every recorded assessment also stores how sure its decision is, as a plausible PD range and a flag for cases that could land in a different policy band. The range combines a Venn-Abers calibration interval (fitted on the validation split) with a batched re-score at ±1% on income, credit amount, annuity and goods price. It is advisory: the PD, risk category and decision are unchanged, a failure to compute it never blocks scoring, and it is bound to the champion's bundle hash (see [Results](#pd-range-and-band-ambiguity)). The case page draws the range on the policy bands, the review queue can filter to near-threshold cases, and monitoring tracks the share of them.
 - **Live monitoring**: input and prediction PSI for recent recorded assessments against a stored reference profile of the held-out benchmark, decision mix, OOD flag rate, and realized performance once outcomes mature.
 - A fairness audit across 8 dimensions with sample-size guards, bootstrap confidence intervals, and four-fifths-rule *screening*.
 
@@ -388,12 +389,12 @@ The API image installs only the runtime packages: the notebook and test tools in
 | `POST` | `/assess/counteroffers` | Priced terms the policy would approve, changing only amount and term | — |
 | `GET` | `/pricing/policy` | The served (illustrative) pricing assumptions | — |
 | `POST` | `/history/{id}/counteroffer` | Issue a counteroffer on a declined or referred case (re-priced server-side; one per case; 409 if already issued) | counteroffer |
-| `GET` | `/history` | Paginated ledger, filterable by `decision`, `risk_category` and `review_status` (`pending` / `reviewed`); `sort=oldest` for the queue; `q` finds cases whose ID starts with the given text | — |
+| `GET` | `/history` | Paginated ledger, filterable by `decision`, `risk_category`, `review_status` (`pending` / `reviewed`) and `ambiguous=true` (PD range crossed a threshold); `sort=oldest` for the queue; `q` finds cases whose ID starts with the given text | — |
 | `GET` | `/history/{id}` | Full audit snapshot for one assessment, including its OOD check, principal reasons, review and counteroffer | — |
 | `POST` | `/history/{id}/review` | Record the underwriter's decision (one per case; 409 if already reviewed) | review |
 | `GET` | `/reviews/summary` | Queue size, resolutions, overrides and override rate | — |
 | `GET` | `/reviews` | Most recent reviewer decisions | — |
-| `GET` | `/monitoring/summary` | Input and prediction drift of recent assessments, OOD rate, realized performance | — |
+| `GET` | `/monitoring/summary` | Input and prediction drift of recent assessments, OOD rate, share near a policy threshold, realized performance | — |
 | `GET` | `/ai/status` | Whether the AI features are on, the model, today's estimated spend, and the guide's suggested questions | — |
 | `POST` | `/ai/fill-form` | Read a plain-text description of an applicant into New-assessment form fields (verified server-side; nothing recorded or stored; rate-limited) | — |
 | `POST` | `/ai/guide` | Ask the project guide; answers come from the project documents (rate-limited). Answers to opening questions are saved and reused for repeats (`saved: true`). | guide answer |
@@ -502,6 +503,21 @@ The challenger was trained on the same split and seed as the champion and is eva
 - The challenger passes all five promotion gates on a held-out benchmark that includes credit history. That benchmark is built locally and not committed; the gate results ship in the bundle.
 - It is **not promoted**: it runs in shadow until live agreement and realized outcomes support a switch.
 
+### PD range and band ambiguity
+Each recorded assessment carries a plausible PD range and a flag for cases whose range crosses a policy threshold ([report](reports/uncertainty/UNCERTAINTY_REPORT.md), built from the untouched test split). The range is advisory and never changes the decision.
+
+| Measure | Result |
+|---|---|
+| Test applications flagged as band-ambiguous | 12.1% (approve 2.8%, manual review 35.7%, reject 52.1%) |
+| Median width: calibration interval / input sensitivity | 0.06% / 0.71% |
+| Decision changes under ±5% on employment length (an input the flag never moves) | 6.1% of flagged cases vs 0.70% of unflagged |
+| Served Platt PD vs the isotonic (Venn-Abers) estimate | 0.40% apart on average |
+| Added cost per `/assess` | about 5.5 ms at p50 |
+
+- The calibration interval alone is very narrow with 46k validation rows, so most of the range comes from input sensitivity.
+- At ±1% on the reported amounts, about a third of manual-review cases and half of rejects are within reach of a neighbouring band. A flagged approval is the unusual case; a flagged manual-review case is common.
+- It covers the calibration and small errors in four amounts, not risk the model cannot see. The profile is bound to the champion's bundle hash and is rebuilt with `scripts/build_uncertainty.py`; the challenger has no range yet.
+
 ### Policy outcomes (validation split)
 
 | Band | Share of applicants | Observed default rate |
@@ -582,6 +598,8 @@ PYTHONPATH=. python -m scripts.run_monitoring_demo
 PYTHONPATH=. python scripts/build_monitoring_reference.py   # rebuild the live-monitoring reference after a champion change
 PYTHONPATH=. python scripts/build_landing_sculpture.py       # rebuild the landing page's crystal-sculpture data
 PYTHONPATH=. python scripts/build_pricing_backtest.py        # rebuild the Pricing & profit page's cutoff backtest
+PYTHONPATH=. python scripts/build_uncertainty.py             # refit the PD-range profile after a champion change
+PYTHONPATH=. python scripts/evaluate_uncertainty.py          # re-measure it on the test split and rewrite its report
 PYTHONPATH=. python scripts/run_robustness_evaluation.py
 PYTHONPATH=. python scripts/run_phase8_fairness.py
 
