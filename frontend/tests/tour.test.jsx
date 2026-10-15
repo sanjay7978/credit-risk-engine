@@ -221,6 +221,9 @@ describe('Tour upgrades', () => {
 
   it('leaves arrow keys alone while a slider or field has focus', async () => {
     const { user, tour } = await open();
+    // The tour moves focus to Next in an effect right after it mounts. Wait for that, or on a slow
+    // runner it lands after the slider is focused below and the arrow key advances the tour.
+    await waitFor(() => expect(document.activeElement).toBe(within(tour).getByRole('button', { name: 'Next' })));
     const field = document.createElement('input');
     field.type = 'range';
     document.body.appendChild(field);
