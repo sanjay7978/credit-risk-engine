@@ -10,14 +10,14 @@ import { bandForPd, decisionMeta, pdAxisMax, pdAxisTicks, policyBands } from '..
  * linear, so band widths are proportional; when the axis stops below 100% it says so.
  * The visual is aria-hidden and replaced by a plain-language description.
  */
-export default function PdBandBar({ pd, thresholds, policyVersion, scenarioPd = null, scenarioLabel = 'Scenario' }) {
+export default function PdBandBar({ pd, thresholds, policyVersion, scenarioPd = null, scenarioLabel = 'Scenario', range = null }) {
   const [settled, setSettled] = useState(false);
   useEffect(() => {
     const frame = requestAnimationFrame(() => setSettled(true));
     return () => cancelAnimationFrame(frame);
   }, []);
 
-  const max = pdAxisMax(thresholds, [pd, scenarioPd]);
+  const max = pdAxisMax(thresholds, [pd, scenarioPd, range?.high]);
   const ticks = pdAxisTicks(max);
   const toPct = (p) => `${(Math.min(p, max) / max) * 100}%`;
   const bands = policyBands(thresholds).map((band) => ({ ...band, to: Math.min(band.to, max) }));
@@ -31,10 +31,11 @@ export default function PdBandBar({ pd, thresholds, policyVersion, scenarioPd = 
     `(${active.rule})${policyVersion ? ` under ${policyVersion}` : ''}.` +
     (scenarioBand
       ? ` Scenario PD ${formatPct(scenarioPd)} falls in the ${decisionMeta(scenarioBand.decision).label.toLowerCase()} band (${scenarioBand.rule}).`
-      : '');
+      : '') +
+    (range ? ` Plausible range ${formatPct(range.low, 1)} to ${formatPct(range.high, 1)}.` : '');
 
   return (
-    <figure className={`ds-pdbar ${settled ? 'is-settled' : ''} ${stacked ? 'is-stacked' : ''}`}>
+    <figure className={`ds-pdbar ${settled ? 'is-settled' : ''} ${stacked ? 'is-stacked' : ''} ${range ? 'has-range' : ''}`}>
       <p className="ds-visually-hidden">{description}</p>
       <div className="ds-pdbar__plot" aria-hidden="true">
         <div className="ds-pdbar__markers">
@@ -51,6 +52,13 @@ export default function PdBandBar({ pd, thresholds, policyVersion, scenarioPd = 
         </div>
 
         <div className="ds-pdbar__track">
+          {range && (
+            <div
+              className="ds-pdbar__range"
+              data-testid="pd-range"
+              style={{ left: toPct(range.low), width: `${((Math.min(range.high, max) - Math.min(range.low, max)) / max) * 100}%` }}
+            />
+          )}
           {bands.map((band) => (
             <div
               key={band.decision}

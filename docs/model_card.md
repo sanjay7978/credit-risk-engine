@@ -143,10 +143,15 @@ Production scoring utilizes Population Stability Index (PSI) to detect data and 
   - `model_version`, `calibration_version`, `feature_pipeline_version`, `policy_version`
 - **Fail-Safe Integrity Policy**: If PostgreSQL audit persistence fails, the API raises an HTTP 503 error, preventing untracked credit decisions from being issued.
 
+### Advisory PD range
+
+Each recorded assessment also stores a plausible PD range and a band-ambiguity flag (`src/uncertainty.py`, evidence in `reports/uncertainty/UNCERTAINTY_REPORT.md`). The range combines a Venn-Abers calibration interval, fitted on the validation split, with a re-score at ±1% on income, credit amount, annuity and goods price. It never changes the PD, the risk category or the decision. On the test split 12.1% of applications are flagged, and the flag is far more common in the manual-review (35.7%) and reject (52.1%) bands than for approvals (2.8%). The range covers the calibration and small errors in those four amounts; it does not cover risk the model cannot see, errors in other inputs, or a changed population.
+
 ---
 
 ## 11. Known Limitations & Regulatory Disclaimers
 
 1. **Stationarity Assumption**: Model assumes economic conditions reflect the historical training dataset. Macroeconomic shocks (inflation spikes, interest rate changes) may alter default rates without immediately shifting applicant input features.
 2. **Synthetic / Public Data Source**: Model was developed on the public Kaggle Home Credit dataset; results should not be treated as production-ready for a regulated depositary institution without domain adaptation.
-3. **Legal Notice**: This Model Card and the accompanying fairness evaluations are engineering diagnostics and do not constitute formal legal counsel or certification under ECOA, FCRA, or CFPB fair lending regulations.
+3. **Decision stability**: the PD is a point estimate. The advisory range shows it moves by more than a point for many cases near a threshold under a 1% change in reported amounts; treat a decision near a threshold as less certain than its band suggests.
+4. **Legal Notice**: This Model Card and the accompanying fairness evaluations are engineering diagnostics and do not constitute formal legal counsel or certification under ECOA, FCRA, or CFPB fair lending regulations.

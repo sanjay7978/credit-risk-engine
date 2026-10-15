@@ -7,6 +7,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import App from '../src/app/App';
+import DemoTour from '../src/pages/case/DemoTour';
 import { TOUR_CASE_KEY, TOUR_STEPS, availableSteps } from '../src/lib/tour';
 import { DEFAULT_PRESETS } from '../src/presets';
 
@@ -227,6 +228,35 @@ describe('Tour upgrades', () => {
     await user.keyboard('{ArrowRight}');
     expect(within(tour).getByText('The decision')).toBeInTheDocument();
     field.remove();
+  });
+
+  it('does not pull focus back or re-run a demo when the page re-renders behind it', async () => {
+    const ids = ['decision', 'policy', 'counteroffer', 'drivers', 'reasons', 'scenario-lab'];
+    const nodes = ids.map((id) => Object.assign(document.createElement('div'), { id }));
+    nodes.forEach((node) => document.body.appendChild(node));
+    const slider = Object.assign(document.createElement('input'), { type: 'range' });
+    document.body.appendChild(slider);
+    const firstDemo = vi.fn();
+    const laterDemo = vi.fn();
+    const user = userEvent.setup();
+    const view = (onDemo) => (
+      <MemoryRouter>
+        <DemoTour sections={[...ids]} onClose={() => {}} onDemo={onDemo} />
+      </MemoryRouter>
+    );
+    const { rerender } = render(view(firstDemo));
+    await user.click(screen.getByRole('button', { name: 'Step 6: Try a what-if' }));
+    expect(firstDemo).toHaveBeenCalledTimes(1);
+
+    // Data loading in behind the tour hands it a new callback and a new array; the person is
+    // using a slider meanwhile.
+    slider.focus();
+    rerender(view(laterDemo));
+    rerender(view(vi.fn()));
+    expect(document.activeElement).toBe(slider);
+    expect(firstDemo).toHaveBeenCalledTimes(1);
+    expect(laterDemo).not.toHaveBeenCalled();
+    [...nodes, slider].forEach((node) => node.remove());
   });
 
   it('outlines the first offer on the counteroffer step', async () => {

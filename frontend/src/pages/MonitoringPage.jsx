@@ -58,6 +58,12 @@ function Tiles({ data }) {
         value={data?.ood.rate != null ? formatPct(data.ood.rate, 1) : data ? '—' : null}
         caption={data ? `${data.ood.flagged.toLocaleString('en-US')} of ${data.ood.checked.toLocaleString('en-US')} checked cases` : undefined}
       />
+      <StatTile
+        label="Near a policy threshold"
+        loading={!data}
+        value={data?.uncertainty?.ambiguous_rate != null ? formatPct(data.uncertainty.ambiguous_rate, 1) : data ? '—' : null}
+        caption={data?.uncertainty ? (data.uncertainty.assessed ? `${data.uncertainty.ambiguous.toLocaleString('en-US')} of ${data.uncertainty.assessed.toLocaleString('en-US')} cases with a PD range${data.uncertainty.median_width != null ? ` · median width ${formatPct(data.uncertainty.median_width, 1)}` : ''}` : 'No cases with a PD range yet') : undefined}
+      />
     </div>
   );
 }

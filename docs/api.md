@@ -271,3 +271,22 @@ Response:
 A value is kept only when the AI also quotes the words it came from and those words appear in the text; a number must be readable from the quote; a category must be one the serving model's encoder knows; and the value must pass the `ApplicantRequest` limits. Credit-history fields are not filled.
 
 Errors: 422 (text too short or long, or the AI declined), 429 (rate limit, `AI_FILL_RATE`), 502 (the AI service failed or replied unreadably), 503 (no AI key is set).
+
+
+## PD range (`uncertainty`)
+
+`POST /assess`, `POST /assess/batch` and `GET /history/{id}` include an advisory `uncertainty` object (null for cases recorded before it existed, or when `ENABLE_UNCERTAINTY=0`). It never changes `pd`, `risk_category` or `decision`.
+
+| Field | Meaning |
+|---|---|
+| `status` | `ok`, or `unavailable` with a `reason` (no profile for the serving bundle, or the range could not be computed). An unavailable range never fails the assessment |
+| `range` | `{low, high, width}`: the combined plausible PD range. It always contains the served PD |
+| `calibration` | `{low, high}`: the Venn-Abers interval at this score |
+| `sensitivity` | `{low, high, inputs, steps, flips}`: the PD range when income, credit amount, annuity and goods price are each moved by ±1%, and the changes (`flips`) that would put the case in another decision band |
+| `band_ambiguous` | The range crosses a policy threshold (`low < t <= high`, the decision rule's own boundary) |
+| `drivers` | `calibration` and/or `input_sensitivity`: which signal reaches a threshold on its own |
+| `thresholds_crossed`, `decisions_reachable` | Which thresholds, and which decisions the case could receive |
+
+`GET /history` adds `ambiguous` to each item and an `ambiguous=true` filter. `GET /monitoring/summary` adds an `uncertainty` block: cases with a range, unavailable count, near-threshold count and rate, median and 95th-percentile width, and the split by decision.
+
+The profile (`models/uncertainty/venn_abers_v1.json`) holds only precomputed grids, no applicant-level data, and is used only when it was fitted against the serving bundle's hash.

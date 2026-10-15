@@ -118,6 +118,9 @@ MONITORING_REFERENCE_PATH = Path(__file__).resolve().parent.parent / "models" / 
 # Advisory OOD check on every recorded assessment (ENABLE_OOD_SAFEGUARD, default on).
 OOD_ENABLED = DEFAULT_ENV_CONFIG.enable_ood_safeguard
 
+# Advisory PD range and band-ambiguity flag on every recorded assessment (ENABLE_UNCERTAINTY, default on).
+UNCERTAINTY_ENABLED = DEFAULT_ENV_CONFIG.enable_uncertainty
+
 
 def _build_audit_record(assessment_id: str, applicant_dict: dict[str, Any], result: dict[str, Any]) -> AssessmentAudit:
     """Map one assess_applicant() result onto an immutable audit row."""
@@ -142,6 +145,7 @@ def _build_audit_record(assessment_id: str, applicant_dict: dict[str, Any], resu
         bundle_id=result.get("bundle_id"),
         bundle_hash=result.get("bundle_hash"),
         ood_assessment=result.get("ood_assessment"),
+        uncertainty=result.get("uncertainty"),
         principal_reasons=result.get("principal_reasons"),
     )
 
@@ -231,7 +235,7 @@ def assess(
 
     # Step 2: ML Inference & Decision Policy
     try:
-        result = assess_applicant(applicant_dict, enable_ood=OOD_ENABLED)
+        result = assess_applicant(applicant_dict, enable_ood=OOD_ENABLED, enable_uncertainty=UNCERTAINTY_ENABLED)
     except (DataValidationError, ValueError) as exc:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -280,6 +284,7 @@ def get_history(
         pattern="^(pending|reviewed)$",
         description="pending: manual-review cases with no underwriter decision; reviewed: cases with one",
     ),
+    ambiguous: bool | None = Query(default=None, description="true: only cases whose PD range crossed a policy threshold"),
     sort: str = Query(default="newest", pattern="^(newest|oldest)$", description="Order by recorded time"),
     q: str | None = Query(
         default=None,
@@ -302,6 +307,11 @@ def get_history(
         elif review_status == "reviewed":
             query = query.where(AssessmentAudit.review.has())
             count_query = count_query.where(AssessmentAudit.review.has())
+
+        if ambiguous:
+            flagged = AssessmentAudit.uncertainty["band_ambiguous"].as_boolean().is_(True)
+            query = query.where(flagged)
+            count_query = count_query.where(flagged)
 
         if decision:
             query = query.where(AssessmentAudit.decision == decision.upper())
@@ -335,6 +345,7 @@ def get_history(
                 policy_version=rec.policy_version,
                 bundle_id=rec.bundle_id,
                 ood_severity=(rec.ood_assessment or {}).get("severity"),
+                ambiguous=bool((rec.uncertainty or {}).get("band_ambiguous")),
                 review_final_decision=rec.review.final_decision if rec.review else None,
                 review_outcome_type=rec.review.outcome_type if rec.review else None,
             )
@@ -479,7 +490,7 @@ def assess_batch(
 
     for applicant in batch_request.applicants:
         applicant_dict = applicant.to_applicant_dict()
-        result = assess_applicant(applicant_dict, enable_ood=OOD_ENABLED)
+        result = assess_applicant(applicant_dict, enable_ood=OOD_ENABLED, enable_uncertainty=UNCERTAINTY_ENABLED)
 
         assessment_id = str(uuid.uuid4())
         audit_record = _build_audit_record(assessment_id, applicant_dict, result)
@@ -882,6 +893,7 @@ def get_monitoring_summary(
                 AssessmentAudit.decision,
                 AssessmentAudit.created_at,
                 AssessmentAudit.ood_assessment,
+                AssessmentAudit.uncertainty,
             )
             .order_by(desc(AssessmentAudit.created_at))
             .limit(window)
@@ -903,6 +915,24 @@ def get_monitoring_summary(
         "flagged": flagged,
         "rate": round(flagged / len(checked), 4) if checked else None,
         "by_severity": {s: sum(1 for ood in checked if ood.get("severity") == s) for s in ("NORMAL", "MODERATE", "HIGH")},
+    }
+    ranged = [row.uncertainty for row in rows if row.uncertainty and row.uncertainty.get("status") == "ok"]
+    ambiguous = sum(1 for u in ranged if u.get("band_ambiguous"))
+    widths = sorted(u["range"]["width"] for u in ranged)
+    report["uncertainty"] = {
+        "assessed": len(ranged),
+        "unavailable": sum(1 for row in rows if row.uncertainty and row.uncertainty.get("status") != "ok"),
+        "ambiguous": ambiguous,
+        "ambiguous_rate": round(ambiguous / len(ranged), 4) if ranged else None,
+        "median_width": widths[len(widths) // 2] if widths else None,
+        "p95_width": widths[min(len(widths) - 1, int(len(widths) * 0.95))] if widths else None,
+        "by_decision": {
+            d: {
+                "assessed": sum(1 for row in rows if row.decision == d and row.uncertainty and row.uncertainty.get("status") == "ok"),
+                "ambiguous": sum(1 for row in rows if row.decision == d and row.uncertainty and row.uncertainty.get("band_ambiguous")),
+            }
+            for d in ("APPROVE", "MANUAL_REVIEW", "REJECT")
+        },
     }
     report["window"] = {
         "requested": window,

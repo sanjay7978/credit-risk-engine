@@ -1,6 +1,7 @@
 import Card from '../../design/components/Card';
 import { describeDriver } from '../../lib/featureLabels';
 import { formatThreshold } from '../../lib/format';
+import { flipInputs, reachableText } from '../../lib/uncertainty';
 import { onSectionLinkClick } from '../../lib/scroll';
 
 function adverseDrivers(reasonCodes, applicant, limit = 3) {
@@ -33,7 +34,17 @@ function DriverLine({ driver }) {
  * thresholds returned by the API, and the recorded attributions. Shown until a reviewer
  * decision is recorded.
  */
-export default function NextSteps({ decision, reasonCodes, applicant, thresholds }) {
+function AmbiguityNote({ uncertainty }) {
+  if (!uncertainty?.band_ambiguous) return null;
+  const inputs = flipInputs(uncertainty);
+  return (
+    <p className="next__ambiguity">
+      Close to a policy threshold: this case could land in {reachableText(uncertainty)}.{inputs ? ` Check the ${inputs} first.` : ''} <a href="#decision-stability" onClick={onSectionLinkClick}>See the range</a>.
+    </p>
+  );
+}
+
+export default function NextSteps({ decision, reasonCodes, applicant, thresholds, uncertainty }) {
   const drivers = adverseDrivers(reasonCodes, applicant);
   const approve = thresholds ? formatThreshold(thresholds.approve_threshold) : null;
   const review = thresholds ? formatThreshold(thresholds.review_threshold) : null;
@@ -46,6 +57,7 @@ export default function NextSteps({ decision, reasonCodes, applicant, thresholds
             ? `The PD is between the ${approve} approve and ${review} review thresholds, so the policy requires a human decision.`
             : 'The policy requires a human decision for this case.'}
         </p>
+        <AmbiguityNote uncertainty={uncertainty} />
         {drivers.length > 0 && (
           <>
             <p className="next__label">Check the inputs behind the strongest adverse factors</p>
@@ -67,6 +79,7 @@ export default function NextSteps({ decision, reasonCodes, applicant, thresholds
         <p className="next__lead">
           {review ? `The PD is at or above the ${review} review threshold.` : 'The PD falls in the policy’s reject band.'}
         </p>
+        <AmbiguityNote uncertainty={uncertainty} />
         {drivers.length > 0 && (
           <>
             <p className="next__label">Largest adverse model factors</p>
@@ -85,6 +98,7 @@ export default function NextSteps({ decision, reasonCodes, applicant, thresholds
       <p className="next__lead">
         {approve ? `The PD is below the ${approve} approve threshold. The policy does not require manual review.` : 'The PD falls in the policy’s approve band.'}
       </p>
+      <AmbiguityNote uncertainty={uncertainty} />
       {drivers.length > 0 && (
         <>
           <p className="next__label">Largest adverse factor, for context</p>

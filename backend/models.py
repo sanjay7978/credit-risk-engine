@@ -54,6 +54,8 @@ class AssessmentAudit(Base):
     ood_assessment = Column(JsonType, nullable=True)
     # Grouped, eligibility-filtered adverse-action statements; null for older records
     principal_reasons = Column(JsonType, nullable=True)
+    # Advisory PD range and band-ambiguity flag (src/uncertainty.py); null for older records
+    uncertainty = Column(JsonType, nullable=True)
 
     # Relationship to outcome
     outcome = relationship(
@@ -123,6 +125,7 @@ class AssessmentAudit(Base):
             "bundle_model_version": self.bundle_model_version,
             "ood_assessment": self.ood_assessment,
             "principal_reasons": self.principal_reasons,
+            "uncertainty": self.uncertainty,
             "review": self.review.to_dict() if self.review else None,
             "counteroffer": self.counteroffer.to_dict() if self.counteroffer else None,
             "shadow": self.shadow_scores[-1].to_dict() if self.shadow_scores else None,

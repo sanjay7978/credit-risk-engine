@@ -61,6 +61,13 @@ function useSpotlight(step, spotRef, subRef) {
 export default function DemoTour({ sections, onClose, onDemo }) {
   const navigate = useNavigate();
   const steps = useMemo(() => availableSteps(sections), [sections]);
+  // The page hands over a new callback whenever its data changes. Read through a ref, so data
+  // loading in behind the tour doesn't re-run the step effect: that would re-run a demo and pull
+  // focus back to Next from a field the person is using.
+  const onDemoRef = useRef(onDemo);
+  useEffect(() => {
+    onDemoRef.current = onDemo;
+  });
   const [index, setIndex] = useState(0);
   const nextRef = useRef(null);
   const spotRef = useRef(null);
@@ -77,9 +84,9 @@ export default function DemoTour({ sections, onClose, onDemo }) {
     target.setAttribute('data-tour-active', '');
     scrollToId(step.id, { updateHash: false });
     nextRef.current?.focus({ preventScroll: true });
-    if (step.demo) onDemo?.(step.demo);
+    if (step.demo) onDemoRef.current?.(step.demo);
     return () => target.removeAttribute('data-tour-active');
-  }, [step, onDemo]);
+  }, [step]);
 
   // After the scroll above, so the first placement is already right.
   useSpotlight(step, spotRef, subRef);
