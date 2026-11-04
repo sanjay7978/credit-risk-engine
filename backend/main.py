@@ -35,6 +35,7 @@ from backend.schemas import (
     CounterofferRecord,
     CounterofferSearchRequest,
     CounterofferSearchResponse,
+    RiskMapResponse,
     DecisionLetterRecord,
     FillFormRequest,
     FillFormResponse,
@@ -64,6 +65,7 @@ from src.mlops.registry import (
 )
 from src.counterfactual import find_counterfactual, simulate_scenario
 from src.counteroffer import find_counteroffers
+from src.risk_map import build_risk_map
 from src.pricing import DEFAULT_PRICING_POLICY, PricingPolicy, price_applicant
 from src.mlops.outcomes import compute_realized_drift
 from src.monitoring import traffic_drift_report
@@ -649,6 +651,25 @@ def counteroffers(request: CounterofferSearchRequest) -> dict[str, Any]:
         return find_counteroffers(request.applicant.to_applicant_dict(), policy=policy)
     except (DataValidationError, ValueError) as exc:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Counteroffer validation failed: {exc}") from exc
+
+
+@app.post(
+    "/assess/risk-map",
+    response_model=RiskMapResponse,
+    status_code=status.HTTP_200_OK,
+    summary="The decision across a grid of loan amounts and terms (not recorded)",
+)
+def risk_map(request: CounterofferSearchRequest) -> dict[str, Any]:
+    """Score the applicant at 23 amounts x 12 terms and find the closest approvable terms.
+
+    Only the loan terms change, at the pricing policy's reference rate. Model-based and
+    illustrative; nothing is written to the audit ledger.
+    """
+    try:
+        policy = _pricing_policy(request.assumptions)
+        return build_risk_map(request.applicant.to_applicant_dict(), policy=policy)
+    except (DataValidationError, ValueError) as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Risk map validation failed: {exc}") from exc
 
 
 @app.post(

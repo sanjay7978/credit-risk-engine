@@ -771,10 +771,11 @@ a:hover { text-decoration-color: currentColor; }
 .case-area--drivers { order: 7; }
 .case-area--reasons { order: 8; }
 .case-area--letter { order: 8; }
+.case-area--map { order: 9; }
 .case-area--lab { order: 9; }
 .case-area--shadow { order: 10; }
 .case-area--prov { order: 11; }
-.case-area, .case-record, #scenario-lab, #reasons, #review, #counteroffer, #letter { scroll-margin-top: 88px; }
+.case-area, .case-record, #scenario-lab, #reasons, #review, #counteroffer, #letter, #risk-map { scroll-margin-top: 88px; }
 
 /* Counteroffers and risk-based price */
 .offer-list { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--ds-space-3); }
@@ -1464,3 +1465,19 @@ a:hover { text-decoration-color: currentColor; }
 
 .queue-filter { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-space-3); margin-bottom: var(--ds-space-3); }
 .queue-filter__note { font-size: var(--ds-text-12); }
+
+/* Risk map card (case page) */
+.risk-map__headline {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ds-space-3);
+  margin-bottom: var(--ds-space-4);
+  padding: var(--ds-space-3) var(--ds-space-4);
+  border-radius: var(--ds-radius-md);
+  background: var(--tint);
+  color: var(--ink);
+}
+.risk-map__headline.tone-approve { --tint: var(--ds-approve-tint); --ink: var(--ds-approve-ink); }
+.risk-map__headline.tone-reject { --tint: var(--ds-reject-tint); --ink: var(--ds-reject-ink); }
+.risk-map__headline-text { margin: 0; font-weight: var(--ds-weight-semibold); font-variant-numeric: tabular-nums; }
+.risk-map__counts { margin: var(--ds-space-3) 0 0; display: flex; flex-wrap: wrap; gap: var(--ds-space-4); font-size: var(--ds-text-13); color: var(--ds-text-2); }
+.risk-map__counts strong { color: var(--ds-text-1); }
+.lab__loaded { margin: 0 0 var(--ds-space-3); font-size: var(--ds-text-13); color: var(--ds-text-2); }
