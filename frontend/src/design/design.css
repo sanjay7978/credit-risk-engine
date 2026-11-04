@@ -1374,3 +1374,170 @@
   z-index: 2;
   pointer-events: none;
 }
+
+/* ============================================================ Viz: risk map */
+.ds-riskmap { margin: 0; display: grid; gap: var(--ds-space-3); }
+.ds-riskmap__scroll { overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: 2px; }
+.ds-riskmap__frame {
+  min-width: 560px;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto auto auto;
+  column-gap: var(--ds-space-2);
+}
+.ds-riskmap__ytitle { grid-column: 1; grid-row: 1; font-size: var(--ds-text-12); color: var(--ds-text-3); padding-bottom: 4px; }
+.ds-riskmap__yaxis { grid-column: 1; grid-row: 2; display: grid; grid-template-rows: repeat(12, 1fr); }
+.ds-riskmap__ytick {
+  display: flex; align-items: center; justify-content: flex-end;
+  font-size: var(--ds-text-12); color: var(--ds-text-3); font-variant-numeric: tabular-nums; white-space: nowrap;
+  transition: color var(--ds-duration-fast);
+}
+.ds-riskmap__ytick.is-request { color: var(--ds-text-1); font-weight: var(--ds-weight-semibold); }
+.ds-riskmap__ytick.is-active { color: var(--ds-text-1); }
+
+.ds-riskmap__plot {
+  grid-column: 2; grid-row: 2;
+  position: relative;
+  aspect-ratio: calc(var(--cols) * 1.35) / var(--rows);
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-surface-2);
+  box-shadow: inset 0 0 0 1px var(--ds-border);
+}
+.ds-riskmap__grid { position: absolute; inset: 0; display: grid; grid-template-rows: repeat(var(--rows), 1fr); border-radius: inherit; overflow: hidden; }
+.ds-riskmap__row { display: grid; grid-template-columns: repeat(var(--cols), 1fr); }
+.ds-riskmap__cell {
+  --tone: var(--ds-text-3);
+  position: relative;
+  margin: 0.5px;
+  border-radius: 2px;
+  background: color-mix(in oklab, var(--tone) calc(var(--k) * 100%), var(--ds-surface-2));
+  cursor: pointer;
+  outline: none;
+  animation: ds-riskmap-in 520ms var(--ds-ease-out) both;
+  animation-delay: calc(var(--c) * 22ms + var(--r) * 10ms);
+  transition: filter var(--ds-duration-fast), box-shadow var(--ds-duration-fast);
+}
+.ds-riskmap__cell.tone-approve { --tone: var(--ds-approve); }
+.ds-riskmap__cell.tone-review { --tone: var(--ds-review); }
+.ds-riskmap__cell.tone-reject { --tone: var(--ds-reject); }
+.ds-riskmap__cell.is-extrapolated::after {
+  content: '';
+  position: absolute; inset: 0;
+  border-radius: inherit;
+  background: repeating-linear-gradient(135deg, color-mix(in oklab, var(--ds-surface-1) 55%, transparent) 0 2px, transparent 2px 6px);
+}
+.ds-riskmap__cell:hover { filter: brightness(1.12) saturate(1.1); }
+.ds-riskmap__cell:focus-visible { box-shadow: inset 0 0 0 2px var(--ds-focus-ring); z-index: 1; }
+.ds-riskmap__cell.is-request { box-shadow: inset 0 0 0 1px var(--ds-viz-marker); }
+
+@keyframes ds-riskmap-in {
+  from { opacity: 0; transform: scale(0.55); }
+  to { opacity: 1; transform: none; }
+}
+
+.ds-riskmap__overlay { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+.ds-riskmap__edges line {
+  stroke: var(--ds-viz-marker); stroke-width: 1.5; stroke-linecap: round; vector-effect: non-scaling-stroke;
+  opacity: 0.55;
+  animation: ds-riskmap-fade 400ms ease-out 700ms both;
+}
+.ds-riskmap__cross line { stroke: var(--ds-viz-marker); stroke-width: 1; opacity: 0.22; vector-effect: non-scaling-stroke; }
+.ds-riskmap__path {
+  stroke: var(--ds-viz-marker); stroke-width: 2; stroke-linecap: round; vector-effect: non-scaling-stroke;
+  stroke-dasharray: 1; stroke-dashoffset: 1;
+  animation: ds-riskmap-draw 700ms var(--ds-ease-out) 1000ms forwards;
+}
+@keyframes ds-riskmap-draw { to { stroke-dashoffset: 0; } }
+@keyframes ds-riskmap-fade { from { opacity: 0; } }
+
+.ds-riskmap__dot, .ds-riskmap__target, .ds-riskmap__pin {
+  position: absolute; transform: translate(-50%, -50%); pointer-events: none; z-index: 2;
+}
+.ds-riskmap__dot {
+  width: 12px; height: 12px; border-radius: 50%;
+  background: var(--ds-viz-marker);
+  box-shadow: 0 0 0 2.5px var(--ds-surface-1), var(--ds-shadow-2);
+}
+.ds-riskmap__dot::after {
+  content: '';
+  position: absolute; inset: -2.5px;
+  border-radius: 50%;
+  border: 2px solid var(--ds-viz-marker);
+  animation: ds-riskmap-pulse 2.2s var(--ds-ease-out) 900ms infinite;
+}
+@keyframes ds-riskmap-pulse {
+  0% { transform: scale(1); opacity: 0.7; }
+  100% { transform: scale(2.6); opacity: 0; }
+}
+.ds-riskmap__target {
+  width: 20px; height: 20px; border-radius: 50%;
+  border: 2.5px solid var(--ds-viz-marker);
+  box-shadow: 0 0 0 2px var(--ds-surface-1);
+  animation: ds-riskmap-pop 420ms var(--ds-ease-spring) 1600ms both;
+}
+@keyframes ds-riskmap-pop { from { transform: translate(-50%, -50%) scale(0); } }
+.ds-riskmap__pin {
+  width: 8px; height: 8px;
+  background: var(--ds-surface-1);
+  border: 2px solid var(--ds-viz-marker);
+  transform: translate(-50%, -50%) rotate(45deg);
+}
+
+.ds-riskmap__tip {
+  position: absolute; z-index: 3;
+  min-width: 190px;
+  padding: 10px 12px;
+  border-radius: var(--ds-radius-md);
+  background: var(--ds-surface-1);
+  box-shadow: 0 0 0 1px var(--ds-border), var(--ds-shadow-2);
+  font-size: var(--ds-text-13);
+  color: var(--ds-text-2);
+  pointer-events: none;
+  display: grid; gap: 3px;
+  transform: translate(-50%, calc(-100% - 10px));
+}
+.ds-riskmap__tip.is-start { transform: translate(-12px, calc(-100% - 10px)); }
+.ds-riskmap__tip.is-end { transform: translate(calc(-100% + 12px), calc(-100% - 10px)); }
+.ds-riskmap__tip.is-below { transform: translate(-50%, 10px); }
+.ds-riskmap__tip.is-below.is-start { transform: translate(-12px, 10px); }
+.ds-riskmap__tip.is-below.is-end { transform: translate(calc(-100% + 12px), 10px); }
+.ds-riskmap__tip-head { color: var(--ds-text-1); font-weight: var(--ds-weight-semibold); display: flex; gap: 6px; }
+.ds-riskmap__tip-sep { color: var(--ds-text-3); }
+.ds-riskmap__tip-decision { display: flex; align-items: center; gap: 6px; color: var(--ds-text-1); }
+.ds-riskmap__tip-decision .num { margin-left: auto; font-weight: var(--ds-weight-semibold); }
+.ds-riskmap__swatch { width: 8px; height: 8px; border-radius: 2px; background: var(--tone); }
+.ds-riskmap__tip-decision.tone-approve { --tone: var(--ds-approve); }
+.ds-riskmap__tip-decision.tone-review { --tone: var(--ds-review); }
+.ds-riskmap__tip-decision.tone-reject { --tone: var(--ds-reject); }
+.ds-riskmap__tip-tag { color: var(--ds-text-1); font-size: var(--ds-text-12); }
+.ds-riskmap__tip-tag::before { content: '• '; color: var(--ds-text-3); }
+.ds-riskmap__tip-hint { margin-top: 3px; padding-top: 6px; border-top: 1px solid var(--ds-border); font-size: var(--ds-text-12); color: var(--ds-text-3); }
+
+.ds-riskmap__xaxis { grid-column: 2; grid-row: 3; position: relative; height: 22px; }
+.ds-riskmap__xtick {
+  position: absolute; top: 6px; transform: translateX(-50%);
+  font-size: var(--ds-text-12); color: var(--ds-text-3); font-variant-numeric: tabular-nums; white-space: nowrap;
+  transition: color var(--ds-duration-fast);
+}
+.ds-riskmap__xtick.is-first { transform: translateX(-25%); }
+.ds-riskmap__xtick.is-last { transform: translateX(-75%); }
+.ds-riskmap__xtick.is-request { color: var(--ds-text-1); font-weight: var(--ds-weight-semibold); }
+.ds-riskmap__xtick.is-active { color: var(--ds-text-1); }
+.ds-riskmap__xtitle { grid-column: 2; grid-row: 4; text-align: center; font-size: var(--ds-text-12); color: var(--ds-text-3); padding-top: 4px; }
+
+.ds-riskmap__legend { display: flex; flex-wrap: wrap; gap: var(--ds-space-2) var(--ds-space-4); font-size: var(--ds-text-12); color: var(--ds-text-2); }
+.ds-riskmap__key { display: inline-flex; align-items: center; gap: 6px; }
+.ds-riskmap__key-swatch { position: relative; width: 12px; height: 12px; border-radius: 3px; background: var(--tone, var(--ds-surface-3)); overflow: hidden; }
+.ds-riskmap__key-swatch.tone-approve { --tone: var(--ds-approve); }
+.ds-riskmap__key-swatch.tone-review { --tone: var(--ds-review); }
+.ds-riskmap__key-swatch.tone-reject { --tone: var(--ds-reject); }
+.ds-riskmap__key-swatch.is-extrapolated { background: repeating-linear-gradient(135deg, var(--ds-text-3) 0 2px, transparent 2px 5px); box-shadow: inset 0 0 0 1px var(--ds-border-strong); }
+.ds-riskmap__key-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--ds-viz-marker); }
+.ds-riskmap__key-ring { width: 11px; height: 11px; border-radius: 50%; border: 2px solid var(--ds-viz-marker); }
+.ds-riskmap__key-pin { width: 7px; height: 7px; border: 2px solid var(--ds-viz-marker); transform: rotate(45deg); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ds-riskmap__cell, .ds-riskmap__edges line, .ds-riskmap__target { animation: none; }
+  .ds-riskmap__path { animation: none; stroke-dashoffset: 0; }
+  .ds-riskmap__dot::after { animation: none; opacity: 0; }
+}

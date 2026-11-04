@@ -177,8 +177,12 @@ function OfferList({ data, onIssue }) {
  * Counteroffers on declined or referred cases (priced terms the policy would approve, issued
  * into the audit ledger), and the risk-based price on approved ones.
  */
-export default function CounterofferPanel({ record, offer, onIssued }) {
+export default function CounterofferPanel({ record, offer, onIssued, onOffers }) {
   const search = useOfferSearch(record, !offer);
+  const found = search.status === 'ready' ? search.data.offers : null;
+  useEffect(() => {
+    if (found) onOffers?.(found);
+  }, [found, onOffers]);
   const [issuing, setIssuing] = useState(null);
 
   if (offer) return <RecordedOffer offer={offer} />;

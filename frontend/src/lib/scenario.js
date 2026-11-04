@@ -43,6 +43,19 @@ export function inputsFromCounterfactual(base, changes) {
   return next;
 }
 
+/**
+ * Inputs for one risk-map cell: the amount, its payment, and the goods price capped at the
+ * amount (src/pricing.py _terms_row), so the scenario scores exactly what the cell scored.
+ */
+export function inputsFromTerms(base, terms) {
+  const amount = Number(terms.amount);
+  return {
+    credit: amount,
+    annuity: Number(terms.payment),
+    goodsPrice: base.goodsPrice === '' ? amount : Math.min(base.goodsPrice, amount),
+  };
+}
+
 /** Normalize /assess/simulate changes for <ScenarioDelta>. */
 export function toDeltaChanges(changes) {
   return changes.map((change) => {

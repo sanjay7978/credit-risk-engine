@@ -418,6 +418,46 @@ class CounterofferSearchResponse(BaseModel):
     disclaimer: str
 
 
+class RiskMapCell(BaseModel):
+    amount: float
+    months: int
+    payment: float | None = Field(default=None, description="Monthly payment; None only on the request cell when no annuity was given")
+    pd: float
+    decision: str
+    within_training_range: bool
+    is_request: bool = False
+
+
+class RiskMapClosest(RiskMapCell):
+    col: int
+    row: int
+
+
+class RiskMapRequestCell(BaseModel):
+    amount: float
+    payment: float | None = None
+    months_inferred: int
+    col: int
+    row: int
+    pd: float
+    decision: str
+
+
+class RiskMapResponse(BaseModel):
+    status: Literal["approval_found", "no_approval_on_map", "already_approved"]
+    amounts: list[float]
+    amount_shares: list[float]
+    months: list[int]
+    apr: float
+    cells: list[list[RiskMapCell]]
+    counts: dict[str, int]
+    request: RiskMapRequestCell
+    closest_approval: RiskMapClosest | None = None
+    policy: PolicyInfo
+    disclaimer: str
+    notes: list[str]
+
+
 class CounterofferIssueRequest(BaseModel):
     """Issue one of the offered terms; the server re-prices it before recording."""
 

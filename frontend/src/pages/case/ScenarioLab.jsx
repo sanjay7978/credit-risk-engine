@@ -12,12 +12,12 @@ import { labelForFeature } from '../../lib/featureLabels';
 import { formatAmount, formatPct } from '../../lib/format';
 import { decisionMeta } from '../../lib/policy';
 import { rememberPolicy } from '../../lib/policyCache';
-import { baselineInputs, inputsFromCounterfactual, toDeltaChanges } from '../../lib/scenario';
+import { baselineInputs, inputsFromCounterfactual, inputsFromTerms, toDeltaChanges } from '../../lib/scenario';
 import { buildSimulatePayload, getSliderBounds } from '../../phase6Helpers';
 
 const DEBOUNCE_MS = 350;
 
-export default function ScenarioLab({ applicant, baseline, thresholds, policyVersion, demoSignal = 0 }) {
+export default function ScenarioLab({ applicant, baseline, thresholds, policyVersion, demoSignal = 0, loadTerms = null }) {
   const base = useMemo(() => baselineInputs(applicant), [applicant]);
   const bounds = useMemo(() => getSliderBounds(applicant), [applicant]);
   const notEmployed = isNotEmployed(applicant);
@@ -29,6 +29,7 @@ export default function ScenarioLab({ applicant, baseline, thresholds, policyVer
   const [target, setTarget] = useState(baseline.decision === 'REJECT' ? 'MANUAL_REVIEW' : 'APPROVE');
   const [cf, setCf] = useState({ status: 'idle' });
   const [cfApplied, setCfApplied] = useState(false);
+  const [loaded, setLoaded] = useState(null);
 
   const payload = useMemo(() => buildSimulatePayload(applicant, inputs), [applicant, inputs]);
   const key = JSON.stringify(payload.modifications);
@@ -58,6 +59,19 @@ export default function ScenarioLab({ applicant, baseline, thresholds, policyVer
 
   useEffect(() => () => abortRef.current?.abort(), []);
 
+  // Terms picked on the risk map: only the loan changes (amount, its payment, goods price capped
+  // at the amount, as the map scores it), so the scenario reproduces that cell's PD.
+  // Starts unseen, so a pick made while the lab was still loading is applied once it mounts.
+  const [seenTerms, setSeenTerms] = useState(null);
+  if (loadTerms !== seenTerms) {
+    setSeenTerms(loadTerms);
+    if (loadTerms) {
+      setInputs(loadTerms.asSubmitted ? base : { ...base, ...inputsFromTerms(base, loadTerms) });
+      setCfApplied(false);
+      setLoaded(loadTerms.asSubmitted ? null : loadTerms);
+    }
+  }
+
   // Guided tour: search for the smallest change that improves the decision and load it, so the
   // sliders move on their own. Runs each time the tour reaches this section (demoSignal).
   useEffect(() => {
@@ -82,6 +96,7 @@ export default function ScenarioLab({ applicant, baseline, thresholds, policyVer
 
   const update = (field) => (value) => {
     setCfApplied(false);
+    setLoaded(null);
     setInputs((prev) => ({ ...prev, [field]: value }));
   };
 
@@ -97,6 +112,7 @@ export default function ScenarioLab({ applicant, baseline, thresholds, policyVer
   };
 
   const loadCounterfactual = () => {
+    setLoaded(null);
     setInputs(inputsFromCounterfactual(base, cf.data.changes));
     setCfApplied(true);
   };
@@ -117,7 +133,7 @@ export default function ScenarioLab({ applicant, baseline, thresholds, policyVer
       eyebrow="Scenario lab"
       title="How would the estimate respond to different inputs?"
       subtitle="Scenarios run through the same pipeline and policy but are never written to the audit ledger."
-      actions={dirty && <Button size="sm" variant="ghost" icon="refresh" onClick={() => { setInputs(base); setCfApplied(false); }}>Reset</Button>}
+      actions={dirty && <Button size="sm" variant="ghost" icon="refresh" onClick={() => { setInputs(base); setCfApplied(false); setLoaded(null); }}>Reset</Button>}
     >
       <div className="lab">
         <div className="lab__controls">
@@ -191,6 +207,9 @@ export default function ScenarioLab({ applicant, baseline, thresholds, policyVer
         </div>
 
         <div className="lab__result" aria-live="polite" aria-busy={pending || undefined}>
+          {loaded && dirty && (
+            <p className="lab__loaded" data-testid="lab-loaded">From the risk map: {formatAmount(loaded.amount)} over {loaded.months} months, payment {formatAmount(loaded.payment)}.</p>
+          )}
           {!dirty && (
             <div className="lab__idle">
               <p className="lab__idle-title">Adjust an input to run a scenario</p>

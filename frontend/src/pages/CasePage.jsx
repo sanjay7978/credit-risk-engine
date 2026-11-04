@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 
 import { getAssessment, simulate } from '../api/client';
@@ -14,7 +14,7 @@ import DecisionHero from '../design/viz/DecisionHero';
 import DriverChart from '../design/viz/DriverChart';
 import PdBandBar from '../design/viz/PdBandBar';
 import { recallPolicy, rememberPolicy } from '../lib/policyCache';
-import { onSectionLinkClick } from '../lib/scroll';
+import { onSectionLinkClick, scrollToId } from '../lib/scroll';
 import { formatDateTime, shortId } from '../lib/time';
 import NextSteps from './case/NextSteps';
 import OodPanel from './case/OodPanel';
@@ -27,8 +27,11 @@ import CounterofferPanel from './case/CounterofferPanel';
 import DemoTour from './case/DemoTour';
 import { letterKind } from '../lib/letters';
 import LetterPanel from './case/LetterPanel';
+import RiskMapPanel from './case/RiskMapPanel';
 import ScenarioLab from './case/ScenarioLab';
 import ShadowPanel from './case/ShadowPanel';
+
+const NO_OFFERS = [];
 
 function useCaseRecord(id) {
   const [state, setState] = useState({ status: 'loading', id });
@@ -122,6 +125,23 @@ export default function CasePage() {
   const [issuedOffer, setIssuedOffer] = useState(null);
   const counteroffer = issuedOffer?.assessment_id === id ? issuedOffer : data?.counteroffer ?? null;
   const declined = review ? review.final_decision === 'REJECT' : data?.decision !== 'APPROVE';
+
+  // Risk map: counteroffers are pinned on it (the issued one, else those the search found), and
+  // a picked cell loads into the scenario lab. A fresh object each pick re-applies the same cell;
+  // a pick belongs to its case, so it never carries over to the next case opened.
+  const [foundOffers, setFoundOffersState] = useState({ id: null, offers: [] });
+  const setFoundOffers = useCallback((offers) => setFoundOffersState({ id, offers }), [id]);
+  const mapOffers = useMemo(() => (counteroffer
+    ? [{ amount: counteroffer.offered_amount, months: counteroffer.months, apr: counteroffer.apr }]
+    : foundOffers.id === id ? foundOffers.offers : NO_OFFERS), [counteroffer, foundOffers, id]);
+  const [labPick, setLabPick] = useState({ id: null, terms: null });
+  const labTerms = labPick.id === id ? labPick.terms : null;
+  const tryTerms = useCallback((cell) => {
+    // The request cell is the application as submitted: show the lab's baseline, not a scenario.
+    const terms = cell.is_request ? { asSubmitted: true } : { amount: cell.amount, months: cell.months, payment: cell.payment };
+    setLabPick({ id, terms });
+    requestAnimationFrame(() => scrollToId('scenario-lab', { updateHash: false }));
+  }, [id]);
 
   // The sections this page is showing, for the guided tour (reasons and the letter depend on the case).
   const tourSections = ['decision', 'policy', 'counteroffer', 'drivers', ...(declined ? ['reasons'] : []), 'scenario-lab',
@@ -224,7 +244,7 @@ export default function CasePage() {
           </Card>
 
           <div className="case-area case-area--offer">
-            <CounterofferPanel record={data} offer={counteroffer} onIssued={setIssuedOffer} />
+            <CounterofferPanel record={data} offer={counteroffer} onIssued={setIssuedOffer} onOffers={setFoundOffers} />
           </div>
 
           <Card
@@ -250,6 +270,10 @@ export default function CasePage() {
             <LetterPanel record={data} review={review} counteroffer={counteroffer} letter={data.letter} />
           </div>
 
+          <div className="case-area case-area--map">
+            <RiskMapPanel applicant={data.applicant_data} offers={mapOffers} onTry={tryTerms} />
+          </div>
+
           <div className="case-area case-area--lab">
             {recompute.status === 'ready' && thresholds ? (
               <ScenarioLab
@@ -258,6 +282,7 @@ export default function CasePage() {
                 thresholds={thresholds}
                 policyVersion={data.policy_version}
                 demoSignal={labDemo}
+                loadTerms={labTerms}
               />
             ) : recompute.status === 'error' ? (
               <Card as="section" id="scenario-lab" eyebrow="Scenario lab" title="Scenarios unavailable">

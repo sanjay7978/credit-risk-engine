@@ -135,6 +135,11 @@ export function findCounteroffers(payload, options = {}) {
   return request('/assess/counteroffers', { method: 'POST', payload, ...options });
 }
 
+/** The decision across a grid of loan amounts and terms, with the closest approval. Not recorded. */
+export function riskMap(payload, options = {}) {
+  return request('/assess/risk-map', { method: 'POST', payload, ...options });
+}
+
 /** Issue one counteroffer on a case; the server re-prices it before recording. */
 export function issueCounteroffer(assessmentId, offer, options = {}) {
   return request(`/history/${encodeURIComponent(assessmentId)}/counteroffer`, {
