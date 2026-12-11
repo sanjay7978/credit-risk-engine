@@ -444,9 +444,9 @@ export default function IntakePage() {
                 <Button variant="ghost" icon="chevronLeft" onClick={() => { setErrors({}); setStep((s) => s - 1); }}>Back</Button>
               ) : <span />}
               {step < REVIEW_STEP ? (
-                <Button variant="primary" onClick={next}>Continue</Button>
+                <Button key="continue" variant="primary" onClick={next}>Continue</Button>
               ) : (
-                <Button variant="primary" type="submit" loading={submitting}>Run assessment</Button>
+                <Button key="run" variant="primary" type="submit" loading={submitting}>Run assessment</Button>
               )}
             </div>
           </Card>
