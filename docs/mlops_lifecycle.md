@@ -55,7 +55,7 @@ In financial risk systems, business policy adjustments must be decoupled from ML
 | `model_version` | XGBoost hyperparameter training & weights | `v1.0.0` |
 | `calibration_version` | Platt scaling parameters & mapping function | `platt_v1.0.0` |
 | `feature_pipeline_version` | Schema, imputation, and feature engineering | `features_v1.0.0` |
-| `policy_version` | PD thresholds (`0.05`, `0.12`), risk tiers, rules | `illustrative_policy_v1` |
+| `policy_version` | PD thresholds (`0.05`, `0.12`), risk tiers, rules | `illustrative_policy_v2` |
 
 ---
 

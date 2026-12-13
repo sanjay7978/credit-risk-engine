@@ -86,7 +86,7 @@ def test_assess_applicant_and_api_preserve_versioning_and_policy():
     # 1. Direct Python function
     res_py = assess_applicant(sample)
     assert res_py["model_version"] == "xgboost_calibrated_v1"
-    assert res_py["policy"]["policy_version"] == "illustrative_policy_v1"
+    assert res_py["policy"]["policy_version"] == "illustrative_policy_v2"
     assert "approve_threshold" in res_py["policy"]["thresholds"]
     assert "review_threshold" in res_py["policy"]["thresholds"]
 
@@ -95,6 +95,6 @@ def test_assess_applicant_and_api_preserve_versioning_and_policy():
     assert response.status_code == 200
     res_api = response.json()
     assert res_api["model_version"] == "xgboost_calibrated_v1"
-    assert res_api["policy"]["policy_version"] == "illustrative_policy_v1"
+    assert res_api["policy"]["policy_version"] == "illustrative_policy_v2"
     assert res_api["risk_category"] in {"LOW", "MEDIUM", "HIGH"}
     assert res_api["decision"] in {"APPROVE", "MANUAL_REVIEW", "REJECT"}

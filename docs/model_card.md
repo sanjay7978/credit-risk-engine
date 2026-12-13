@@ -10,7 +10,7 @@ This document provides standardized model governance and card documentation for 
 - **Model Type**: Gradient Boosted Decision Trees (`XGBoostClassifier`) coupled with post-hoc parametric sigmoid probability calibration (Platt Scaling via `LogisticRegression`).
 - **Feature Pipeline Version**: `phase1_features_v1`
 - **Calibration Version**: `platt_scaling_validation_v1`
-- **Policy Version**: `illustrative_policy_v1`
+- **Policy Version**: `illustrative_policy_v2`
 - **Audit Persistence**: PostgreSQL Immutable Application Audit Table (`assessment_audit`)
 - **Release Phase**: Phase 5 (Governance, Persistence & Audit Logging)
 

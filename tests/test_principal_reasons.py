@@ -30,7 +30,7 @@ def test_application_timing_is_never_stated_but_is_reported_as_excluded():
     assert [r["group"] for r in result["reasons"]] == ["employment"]
     assert [e["group"] for e in result["excluded"]] == ["application_timing"]
     assert result["excluded"][0]["contribution"] == 1.4
-    assert "creditworthiness" in result["excluded"][0]["rationale"]
+    assert "not a credit reason" in result["excluded"][0]["rationale"]
 
 
 def test_one_hot_categories_and_related_inputs_become_one_reason():

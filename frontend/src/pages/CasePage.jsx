@@ -98,6 +98,19 @@ function CaseSkeleton() {
   );
 }
 
+/** Hard policy rules (src/decision.py) that kept this case from being approved on the model's score alone. */
+function PolicyRuleNotice({ rules, decision, pd, thresholds }) {
+  if (!rules?.length) return null;
+  const wouldApprove = thresholds ? pd < thresholds.approve_threshold : false;
+  const routed = decision === 'MANUAL_REVIEW';
+  return (
+    <InlineAlert tone="info" title="Policy rule applied" className="case__notice">
+      {rules.map((rule) => rule.description).join(' ')}
+      {routed ? ` ${wouldApprove ? 'The model alone would have approved. ' : ''}Routed to manual review.` : ' The decision stays a decline.'}
+    </InlineAlert>
+  );
+}
+
 export default function CasePage() {
   const { id } = useParams();
   const location = useLocation();
@@ -213,6 +226,8 @@ export default function CasePage() {
           The model assessment was written with ID <code>{data.assessment_id}</code>.
         </InlineAlert>
       )}
+
+      <PolicyRuleNotice rules={data.policy_rules} decision={data.decision} pd={data.calibrated_pd} thresholds={thresholds} />
 
       <CaseBar record={data} />
 

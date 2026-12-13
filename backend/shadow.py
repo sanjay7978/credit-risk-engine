@@ -22,7 +22,7 @@ import pandas as pd
 from sqlalchemy.orm import Session
 
 from backend.models import ShadowScore
-from src.decision import evaluate_decision
+from src.decision import apply_hard_rules, evaluate_decision
 from src.history import history_provided
 from src.validation import IDENTIFIER_COLUMN
 
@@ -73,7 +73,7 @@ def score_challenger(applicant: dict[str, Any]) -> dict[str, Any] | None:
     started = time.perf_counter()
     raw = float(bundle.predict_raw_proba(frame)[0])
     calibrated = float(bundle.calibrator.predict_proba(np.array([raw]))[0])
-    decision = evaluate_decision(calibrated)
+    decision = apply_hard_rules(evaluate_decision(calibrated), applicant)
     return {
         "bundle_id": bundle.bundle_id,
         "bundle_hash": bundle.bundle_hash,

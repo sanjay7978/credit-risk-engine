@@ -246,9 +246,9 @@ UNCERTAINTY_ENABLED = DEFAULT_ENV_CONFIG.enable_uncertainty
 def _build_audit_record(assessment_id: str, applicant_dict: dict[str, Any], result: dict[str, Any]) -> AssessmentAudit:
     """Map one assess_applicant() result onto an immutable audit row."""
     policy_version = (
-        result.get("policy", {}).get("policy_version", "illustrative_policy_v1")
+        result.get("policy", {}).get("policy_version", "illustrative_policy_v2")
         if isinstance(result.get("policy"), dict)
-        else "illustrative_policy_v1"
+        else "illustrative_policy_v2"
     )
     return AssessmentAudit(
         assessment_id=assessment_id,
@@ -268,6 +268,7 @@ def _build_audit_record(assessment_id: str, applicant_dict: dict[str, Any], resu
         ood_assessment=result.get("ood_assessment"),
         uncertainty=result.get("uncertainty"),
         principal_reasons=result.get("principal_reasons"),
+        policy_rules=result.get("policy_rules", []),
     )
 
 

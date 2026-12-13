@@ -64,7 +64,7 @@ class CalibrationConfig:
 class PolicyConfig:
     """Three-tier credit decision policy thresholds."""
 
-    policy_version: str = "illustrative_policy_v1"
+    policy_version: str = "illustrative_policy_v2"
     approve_threshold: float = 0.10
     review_threshold: float = 0.20
 

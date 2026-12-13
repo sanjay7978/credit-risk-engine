@@ -15,13 +15,23 @@ A core principle of this credit risk engine is that **the machine learning model
 
 ## 2. Current Illustrative Policy Architecture
 
-The system implements `illustrative_policy_v1` with the following tier definitions:
+The system implements `illustrative_policy_v2` with the following tier definitions:
 
 | Calibrated PD Range | Risk Tier | Decision Action | Operational Treatment | Validation Portfolio Share | Empirical Default Rate |
 |---|---|---|---|---:|---:|
 | $\text{PD} < 10.0\%$ | `LOW` | `APPROVE` | Automated approval for standard credit origination. | **73.51%** (33,910 loans) | **5.39%** |
 | $10.0\% \le \text{PD} < 20.0\%$ | `MEDIUM` | `MANUAL_REVIEW` | Routed to credit underwriting officer; secondary income verification required. | **21.99%** (10,145 loans) | **13.45%** |
 | $\text{PD} \ge 20.0\%$ | `HIGH` | `REJECT` | Exceeds risk appetite; adverse action notice issued with top non-causal reason codes. | **4.49%** (2,072 loans) | **25.63%** |
+
+**Hard rules (added in `illustrative_policy_v2`).** Trees extrapolate flat outside the training range, so the PD alone can approve an impossible application. A rule hit never leaves `APPROVE`: it raises the decision to at least `MANUAL_REVIEW` (risk at least `MEDIUM`); `REJECT` stays `REJECT`, and the PD is unchanged. The fired rules are returned as `policy_rules` and recorded on the audit row; `model_decision` holds the PD-only decision when a rule changed it. Limits are illustrative, set at or just beyond the training envelope in `models/ood_detector.joblib`:
+
+| Rule | Limit | Basis |
+|---|---|---|
+| `MIN_INCOME` | annual income below 15,000 | 0.05th percentile is 31,500 |
+| `MAX_CREDIT_TO_INCOME` | `AMT_CREDIT / AMT_INCOME_TOTAL` above 25 | 99.95th percentile is 21.9 |
+| `MAX_ANNUITY_TO_INCOME` | `AMT_ANNUITY / AMT_INCOME_TOTAL` above 1.0 (a roughly monthly payment against annual income) | 99.95th percentile is 0.81 |
+| `MAX_CREDIT` | credit above 3,000,000 | 99.95th percentile is 2.52M |
+| `OOD_HIGH` | out-of-distribution severity `HIGH` | applied only where the OOD check is computed (`/assess`, batch, counteroffers); not on the simulate, price or risk-map grids |
 
 *Key Takeaways from Empirical Validation Evaluation:*
 1. **Clear Risk Monotonicity:** Observed cohort default rates scale monotonically across the policy tiers (5.39% $\to$ 13.45% $\to$ 25.63%), demonstrating that the calibrated PD reliably stratifies applicant risk.
@@ -110,6 +120,6 @@ $$\text{Illustrative Unit Cost} = \frac{5 \times \text{FN} + 1 \times \text{FP}}
 
 ## 6. Policy Governance & Immutability
 
-1. **Independent Policy Versioning:** The policy version (`illustrative_policy_v1`) is managed independently of the machine learning model version (`xgboost_calibrated_v1`). Business risk committees can adjust thresholds without retraining models.
+1. **Independent Policy Versioning:** The policy version (`illustrative_policy_v2`) is managed independently of the machine learning model version (`xgboost_calibrated_v1`). Business risk committees can adjust thresholds without retraining models.
 2. **Untouched Test Set Guarantee:** All threshold evaluations and trade-off simulations were conducted solely on the validation split. The test set was not used to search for or optimize thresholds.
 3. **Preservation of Existing Policy:** The project retains the baseline thresholds (`0.10` and `0.20`) to maintain consistency across the API and frontend dashboard.

@@ -192,7 +192,7 @@ The workbench also includes a **scenario lab** for what-if simulation and counte
 - **Principal reasons** for declines: attributions are grouped by applicant characteristic and mapped to a fixed list of up to four statements. Factors that must not be stated (application timing, unlabelled document flags, region, household composition) are excluded with a written rationale, and the exclusions are shown to the reviewer.
 
 **Decisioning**
-- A versioned `DecisionPolicy` (`illustrative_policy_v1`): approve below 10% PD, manual review from 10% to below 20%, reject at 20% and above.
+- A versioned `DecisionPolicy` (`illustrative_policy_v2`): approve below 10% PD, manual review from 10% to below 20%, reject at 20% and above.
 - What-if simulation and a deterministic counterfactual search over actionable loan terms only. Demographic fields are never changed.
 - **Manual-review workflow**: underwriters record a final decision, reason and note beside the immutable model assessment. Overrides of automatic decisions are classified as low-side or high-side, and the override rate is tracked.
 
@@ -446,7 +446,7 @@ Response (trimmed to two of six reason codes):
     }
   ],
   "policy": {
-    "policy_version": "illustrative_policy_v1",
+    "policy_version": "illustrative_policy_v2",
     "thresholds": { "approve_threshold": 0.10, "review_threshold": 0.20 }
   },
   "bundle_id": "champion-v1.0.0",

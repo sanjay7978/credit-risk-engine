@@ -24,7 +24,7 @@ from typing import Any
 import numpy as np
 import pandas as pd
 
-from src.decision import DecisionPolicy, evaluate_decision
+from src.decision import DecisionPolicy, apply_hard_rules, evaluate_decision
 from src.features import build_features_for
 from src.predict import _ensure_unpickling_compatibility, load_engine_artifacts
 from src.validation import IDENTIFIER_COLUMN, DataValidationError, validate_application_data
@@ -73,7 +73,8 @@ def batch_predict_pd_and_decision(
     3. Transforms features through fitted ColumnTransformer.
     4. Predicts raw probability with XGBoost.
     5. Calibrates probability via Platt scaling.
-    6. Evaluates business decision using DecisionPolicy.
+    6. Evaluates business decision using DecisionPolicy, then the hard policy rules (the OOD rule
+       is not applied here: no OOD score is computed on this path).
     """
     _ensure_unpickling_compatibility()
     artifacts = load_engine_artifacts(artifacts_dir)
@@ -89,8 +90,8 @@ def batch_predict_pd_and_decision(
     calibrated_pds = artifacts.calibrator.predict_proba(raw_probs)
 
     results: list[dict[str, Any]] = []
-    for raw_p, cal_pd in zip(raw_probs, calibrated_pds):
-        dec = evaluate_decision(float(cal_pd), policy=policy)
+    for (_, row), raw_p, cal_pd in zip(candidates_df.iterrows(), raw_probs, calibrated_pds):
+        dec = apply_hard_rules(evaluate_decision(float(cal_pd), policy=policy), row, policy=policy)
         results.append({
             "pd": round(float(cal_pd), 4),
             "raw_probability": round(float(raw_p), 4),
@@ -98,6 +99,8 @@ def batch_predict_pd_and_decision(
             "decision": dec["decision"],
             "policy_version": dec["policy_version"],
             "thresholds": dec["thresholds"],
+            "policy_rules": dec["policy_rules"],
+            **({"model_decision": dec["model_decision"]} if "model_decision" in dec else {}),
         })
     return results
 
@@ -174,12 +177,14 @@ def simulate_scenario(
             "raw_probability": orig_res["raw_probability"],
             "risk_category": orig_res["risk_category"],
             "decision": orig_res["decision"],
+            "policy_rules": orig_res["policy_rules"],
         },
         "scenario": {
             "pd": scen_res["pd"],
             "raw_probability": scen_res["raw_probability"],
             "risk_category": scen_res["risk_category"],
             "decision": scen_res["decision"],
+            "policy_rules": scen_res["policy_rules"],
         },
         "changes": changes,
         "threshold_crossed": threshold_crossed,

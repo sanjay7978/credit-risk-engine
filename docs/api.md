@@ -183,7 +183,7 @@ curl -X POST http://localhost:8000/assess \
     }
   ],
   "policy": {
-    "policy_version": "illustrative_policy_v1",
+    "policy_version": "illustrative_policy_v2",
     "thresholds": {
       "approve_threshold": 0.1,
       "review_threshold": 0.2
