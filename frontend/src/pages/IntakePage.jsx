@@ -17,6 +17,11 @@ import { rememberPolicy } from '../lib/policyCache';
 import DescribeBox from './intake/DescribeBox';
 import { MODEL_CATEGORIES } from '../lib/vocab';
 import {
+  MAX_ANNUITY,
+  MAX_CREDIT,
+  MAX_EMPLOYMENT_YEARS,
+  MAX_GOODS_PRICE,
+  MAX_INCOME,
   SENTINEL_DAYS_EMPLOYED,
   daysEmployedToYears,
   daysPhoneToYears,
@@ -324,7 +329,7 @@ export default function IntakePage() {
               <fieldset className="form-section">
                 <legend className="form-section__title ds-visually-hidden">Income & employment</legend>
                 <div className="form-grid">
-                  <NumberField label="Annual income" badge={fromTextBadge('AMT_INCOME_TOTAL')} value={data.AMT_INCOME_TOTAL} onChange={set('AMT_INCOME_TOTAL')} min={1} step={1000} error={errors.AMT_INCOME_TOTAL} hint="Amounts are in the dataset's currency units." />
+                  <NumberField label="Annual income" badge={fromTextBadge('AMT_INCOME_TOTAL')} value={data.AMT_INCOME_TOTAL} onChange={set('AMT_INCOME_TOTAL')} min={1} max={MAX_INCOME} step={1000} error={errors.AMT_INCOME_TOTAL} hint="Amounts are in the dataset's currency units." />
                   <SelectField label="Income type" badge={fromTextBadge('NAME_INCOME_TYPE')} value={data.NAME_INCOME_TYPE} onChange={set('NAME_INCOME_TYPE')} options={MODEL_CATEGORIES.NAME_INCOME_TYPE} placeholder={data.NAME_INCOME_TYPE == null ? 'Choose the income type' : undefined} error={errors.NAME_INCOME_TYPE} />
                   <SelectField label="Occupation" badge={fromTextBadge('OCCUPATION_TYPE')} value={data.OCCUPATION_TYPE} onChange={set('OCCUPATION_TYPE')} options={MODEL_CATEGORIES.OCCUPATION_TYPE} placeholder="Not recorded" />
                   <SelectField label="Employer type" badge={fromTextBadge('ORGANIZATION_TYPE')} value={data.ORGANIZATION_TYPE} onChange={set('ORGANIZATION_TYPE')} options={MODEL_CATEGORIES.ORGANIZATION_TYPE} />
@@ -342,6 +347,7 @@ export default function IntakePage() {
                         value={daysEmployedToYears(data.DAYS_EMPLOYED)}
                         onChange={(v) => set('DAYS_EMPLOYED')(yearsToDaysEmployed(v))}
                         min={0}
+                        max={MAX_EMPLOYMENT_YEARS}
                         step={0.1}
                         unit="yrs"
                         error={errors.DAYS_EMPLOYED}
@@ -357,9 +363,9 @@ export default function IntakePage() {
                 <legend className="form-section__title ds-visually-hidden">Loan request</legend>
                 <div className="form-grid">
                   <SelectField label="Contract type" badge={fromTextBadge('NAME_CONTRACT_TYPE')} value={data.NAME_CONTRACT_TYPE} onChange={set('NAME_CONTRACT_TYPE')} options={MODEL_CATEGORIES.NAME_CONTRACT_TYPE} placeholder={data.NAME_CONTRACT_TYPE == null ? 'Choose the contract type' : undefined} error={errors.NAME_CONTRACT_TYPE} />
-                  <NumberField label="Credit amount" badge={fromTextBadge('AMT_CREDIT')} value={data.AMT_CREDIT} onChange={set('AMT_CREDIT')} min={1} step={1000} error={errors.AMT_CREDIT} />
-                  <NumberField label="Annuity" badge={fromTextBadge('AMT_ANNUITY')} value={data.AMT_ANNUITY} onChange={set('AMT_ANNUITY')} min={0} step={100} error={errors.AMT_ANNUITY} hint="Annual repayment amount." />
-                  <NumberField label="Goods price" badge={fromTextBadge('AMT_GOODS_PRICE')} value={data.AMT_GOODS_PRICE} onChange={set('AMT_GOODS_PRICE')} min={0} step={1000} error={errors.AMT_GOODS_PRICE} hint="Price of goods financed, if any." />
+                  <NumberField label="Credit amount" badge={fromTextBadge('AMT_CREDIT')} value={data.AMT_CREDIT} onChange={set('AMT_CREDIT')} min={1} max={MAX_CREDIT} step={1000} error={errors.AMT_CREDIT} />
+                  <NumberField label="Annuity" badge={fromTextBadge('AMT_ANNUITY')} value={data.AMT_ANNUITY} onChange={set('AMT_ANNUITY')} min={0} max={MAX_ANNUITY} step={100} error={errors.AMT_ANNUITY} hint="Annual repayment amount." />
+                  <NumberField label="Goods price" badge={fromTextBadge('AMT_GOODS_PRICE')} value={data.AMT_GOODS_PRICE} onChange={set('AMT_GOODS_PRICE')} min={0} max={MAX_GOODS_PRICE} step={1000} error={errors.AMT_GOODS_PRICE} hint="Price of goods financed, if any." />
                 </div>
               </fieldset>
             )}

@@ -174,6 +174,56 @@ def require_admin_token(x_admin_token: str | None = Header(default=None)) -> Non
         )
 
 
+MAX_BODY_BYTES = 1_000_000  # a 100-applicant /assess/batch is about 60 KB
+
+
+class BodySizeLimitMiddleware:
+    """Answer 413 when a request body is over the limit (by Content-Length, or once streaming exceeds it).
+
+    Added before CORSMiddleware so CORS stays outermost and the 413 carries CORS headers.
+    """
+
+    def __init__(self, app, max_bytes: int = MAX_BODY_BYTES) -> None:
+        self.app = app
+        self.max_bytes = max_bytes
+
+    async def _reject(self, send) -> None:
+        body = json.dumps({"detail": f"Request body too large (limit {self.max_bytes} bytes)."}).encode()
+        await send({"type": "http.response.start", "status": 413,
+                    "headers": [(b"content-type", b"application/json"), (b"content-length", str(len(body)).encode())]})
+        await send({"type": "http.response.body", "body": body})
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        declared = dict(scope["headers"]).get(b"content-length")
+        if declared is not None and declared.isdigit() and int(declared) > self.max_bytes:
+            await self._reject(send)
+            return
+        # Buffer the (at most max_bytes) body so a streamed body over the limit is refused before the app runs.
+        messages, total = [], 0
+        while True:
+            message = await receive()
+            messages.append(message)
+            if message["type"] != "http.request":
+                break
+            total += len(message.get("body", b""))
+            if total > self.max_bytes:
+                await self._reject(send)
+                return
+            if not message.get("more_body", False):
+                break
+        replay = iter(messages)
+
+        async def replay_receive():
+            return next(replay, None) or await receive()
+
+        await self.app(scope, replay_receive, send)
+
+
+app.add_middleware(BodySizeLimitMiddleware)
+
 # Enable CORS: the deployed site only when CORS_ORIGINS is set, otherwise local development.
 app.add_middleware(
     CORSMiddleware,
