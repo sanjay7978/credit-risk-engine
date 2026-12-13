@@ -23,8 +23,9 @@ Configuration (environment):
     AI_GUIDE_RATE / AI_LETTER_RATE   per-client limits as "<count>/<seconds>",
                              defaults 12/600 and 6/3600
 
-The rate limits and the budget are kept in process memory: they reset when the API restarts,
-which is acceptable for a demo but not for production billing control.
+The per-client limits are kept in process memory and reset when the API restarts. The daily
+budget is stored in Postgres (ai_daily_spend); if the database cannot be read, AI calls are
+refused (fail closed).
 """
 
 from __future__ import annotations
@@ -188,12 +189,11 @@ class RateLimiter:
 
 
 class DailyBudget:
-    """Estimated spend per UTC day; requests are refused once the cap is reached."""
+    """Estimated spend per UTC day, kept in Postgres (ai_daily_spend) so it survives restarts.
 
-    def __init__(self) -> None:
-        self._day = ""
-        self._spent = 0.0
-        self._lock = threading.Lock()
+    Requests are refused once the cap is reached, and also when the database cannot be read
+    (fail closed: no spending without a record).
+    """
 
     @staticmethod
     def cap() -> float:
@@ -202,16 +202,27 @@ class DailyBudget:
         except ValueError:
             return 2.00
 
-    def _roll(self) -> None:
-        today = datetime.now(timezone.utc).date().isoformat()
-        if today != self._day:
-            self._day, self._spent = today, 0.0
+    @staticmethod
+    def _today():
+        return datetime.now(timezone.utc).date()
+
+    def _spent(self) -> float:
+        from sqlalchemy import select
+
+        from backend.database import SessionLocal
+        from backend.models import AIDailySpend
+
+        with SessionLocal() as db:
+            return float(db.scalar(select(AIDailySpend.spent_usd).where(AIDailySpend.day == self._today())) or 0.0)
 
     def check(self) -> None:
-        with self._lock:
-            self._roll()
-            if self._spent >= self.cap():
-                raise AILimitReached("Today's AI budget for this demo is used up. It resets at midnight UTC.")
+        try:
+            spent = self._spent()
+        except Exception:
+            logger.exception("AI budget could not be read; refusing the AI call")
+            raise AILimitReached("The AI budget could not be checked right now, so the AI is paused. Try again shortly.") from None
+        if spent >= self.cap():
+            raise AILimitReached("Today's AI budget for this demo is used up. It resets at midnight UTC.")
 
     def add(self, model: str, usage: dict[str, int]) -> float:
         p_in, p_out, p_write, p_read = _prices(model)
@@ -221,19 +232,44 @@ class DailyBudget:
             + usage.get("cache_creation_input_tokens", 0) * p_write
             + usage.get("cache_read_input_tokens", 0) * p_read
         ) / 1_000_000
-        with self._lock:
-            self._roll()
-            self._spent += cost
+        if cost <= 0:
+            return cost
+        from sqlalchemy.dialects.postgresql import insert
+
+        from backend.database import SessionLocal
+        from backend.models import AIDailySpend
+
+        now = datetime.now(timezone.utc)
+        stmt = insert(AIDailySpend).values(day=self._today(), spent_usd=cost, updated_at=now)
+        stmt = stmt.on_conflict_do_update(
+            index_elements=[AIDailySpend.day],
+            set_={"spent_usd": AIDailySpend.spent_usd + stmt.excluded.spent_usd, "updated_at": now},
+        )
+        try:
+            with SessionLocal() as db:
+                db.execute(stmt)
+                db.commit()
+        except Exception:  # the call already happened; the next check() fails closed while the database is down
+            logger.exception("AI spend of $%.4f could not be recorded", cost)
         return cost
 
     def snapshot(self) -> dict[str, Any]:
-        with self._lock:
-            self._roll()
-            return {"day": self._day, "spent_usd": round(self._spent, 4), "cap_usd": self.cap()}
+        try:
+            spent: float | None = round(self._spent(), 4)
+        except Exception:
+            spent = None  # unknown; AI calls are refused until the database answers
+        return {"day": self._today().isoformat(), "spent_usd": spent, "cap_usd": self.cap()}
 
     def reset(self) -> None:
-        with self._lock:
-            self._day, self._spent = "", 0.0
+        """Forget all recorded spend (tests)."""
+        from sqlalchemy import delete
+
+        from backend.database import SessionLocal
+        from backend.models import AIDailySpend
+
+        with SessionLocal() as db:
+            db.execute(delete(AIDailySpend))
+            db.commit()
 
 
 class ModelCooldown:

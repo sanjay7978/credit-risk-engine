@@ -40,4 +40,6 @@ USER engine
 EXPOSE 8000
 
 # Apply database migrations, then serve on the port the platform assigns (PORT).
-CMD ["sh", "-c", "alembic upgrade head && exec uvicorn backend.main:app --host 0.0.0.0 --port ${PORT:-8000} --proxy-headers --forwarded-allow-ips='*'"]
+# --no-proxy-headers: uvicorn must not rewrite the client address from X-Forwarded-For (a client can
+# forge it); backend/ratelimit.py client_ip() picks the trustworthy address itself.
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn backend.main:app --host 0.0.0.0 --port ${PORT:-8000} --no-proxy-headers"]

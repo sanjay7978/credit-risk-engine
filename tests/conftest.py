@@ -103,3 +103,15 @@ def application_frame() -> pd.DataFrame:
 @pytest.fixture
 def sample_applicant_row(application_frame: pd.DataFrame) -> pd.DataFrame:
     return application_frame.iloc[0:1].copy()
+
+
+@pytest.fixture(autouse=True)
+def _fresh_rate_limits(monkeypatch):
+    """Every test starts with empty rate-limit buckets and default limits."""
+    from backend.ratelimit import LIMITER
+
+    for name in ("RATE_LIMIT_WRITE", "RATE_LIMIT_HEAVY", "RATE_LIMIT_LIGHT", "RATE_LIMIT_ENABLED", "CLIENT_IP_HEADER", "BATCH_MAX_APPLICANTS"):
+        monkeypatch.delenv(name, raising=False)
+    LIMITER.reset()
+    yield
+    LIMITER.reset()

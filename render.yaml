@@ -42,6 +42,11 @@ services:
         sync: false
       - key: AI_DAILY_BUDGET_USD
         value: "2.00"
+      # Header carrying the real client IP, used for the rate limits. It MUST be a header set by the
+      # trusted edge (Render fronts the service with Cloudflare, which sets cf-connecting-ip and
+      # overwrites any client-supplied copy). Never name a header the client can send unchecked.
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip
       # Token for the /mlops write routes (X-Admin-Token header). Set it in the Render dashboard;
       # without it those routes are disabled.
       - key: ADMIN_TOKEN
