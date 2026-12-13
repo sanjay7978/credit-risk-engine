@@ -208,7 +208,7 @@ def assess_applicant(
     if IDENTIFIER_COLUMN not in raw_frame.columns:
         raw_frame[IDENTIFIER_COLUMN] = 100000
 
-    validate_application_data(raw_frame, require_target=False)
+    validate_application_data(raw_frame, require_target=False, enforce_input_caps=True)
 
     artifacts = load_engine_artifacts(artifacts_dir)
 

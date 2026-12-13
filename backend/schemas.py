@@ -3,7 +3,23 @@
 from __future__ import annotations
 
 from typing import Any, Literal
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from src.validation import (
+    MAX_AMT_ANNUITY,
+    MAX_AMT_CREDIT,
+    MAX_AMT_GOODS_PRICE,
+    MAX_AMT_INCOME_TOTAL,
+    MAX_EMPLOYMENT_YEARS,
+    MIN_DAYS_EMPLOYED,
+)
+
+# Category fields the champion's encoder knows (values come from its fitted encoder).
+CATEGORY_FIELDS = (
+    "NAME_CONTRACT_TYPE", "NAME_INCOME_TYPE", "OCCUPATION_TYPE", "ORGANIZATION_TYPE",
+    "NAME_HOUSING_TYPE", "NAME_TYPE_SUITE", "WEEKDAY_APPR_PROCESS_START",
+)
+CATEGORY_MAX_LENGTH = 100
 
 
 class ApplicantRequest(BaseModel):
@@ -15,30 +31,30 @@ class ApplicantRequest(BaseModel):
     SK_ID_CURR: int | None = Field(default=100000, description="Applicant unique identifier")
 
     # Financial Information
-    AMT_INCOME_TOTAL: float = Field(..., gt=0, description="Total annual income in currency units")
-    AMT_CREDIT: float = Field(..., gt=0, description="Credit amount of the loan")
-    AMT_ANNUITY: float | None = Field(default=None, ge=0, description="Loan annuity amount")
-    AMT_GOODS_PRICE: float | None = Field(default=None, ge=0, description="Price of goods for consumer loans")
+    AMT_INCOME_TOTAL: float = Field(..., gt=0, le=MAX_AMT_INCOME_TOTAL, description="Total annual income in currency units")
+    AMT_CREDIT: float = Field(..., gt=0, le=MAX_AMT_CREDIT, description="Credit amount of the loan")
+    AMT_ANNUITY: float | None = Field(default=None, ge=0, le=MAX_AMT_ANNUITY, description="Loan annuity amount")
+    AMT_GOODS_PRICE: float | None = Field(default=None, ge=0, le=MAX_AMT_GOODS_PRICE, description="Price of goods for consumer loans")
 
     # Loan Application Specifics
-    NAME_CONTRACT_TYPE: str = Field(..., description="Cash loans or Revolving loans")
-    WEEKDAY_APPR_PROCESS_START: str = Field(default="MONDAY", description="Day of week loan application started")
+    NAME_CONTRACT_TYPE: str = Field(..., max_length=CATEGORY_MAX_LENGTH, description="Cash loans or Revolving loans")
+    WEEKDAY_APPR_PROCESS_START: str = Field(default="MONDAY", max_length=CATEGORY_MAX_LENGTH, description="Day of week loan application started")
     HOUR_APPR_PROCESS_START: int = Field(default=10, ge=0, le=23, description="Hour of day application started")
 
     # Employment & Personal Background
-    DAYS_EMPLOYED: float = Field(..., description="Days employed before application (negative number or 365243 sentinel)")
-    NAME_INCOME_TYPE: str = Field(..., description="Income type (e.g. Working, Commercial associate, Pensioner)")
-    OCCUPATION_TYPE: str | None = Field(default=None, description="Occupation category")
-    ORGANIZATION_TYPE: str = Field(default="Business Entity Type 3", description="Type of employer organization")
+    DAYS_EMPLOYED: float = Field(..., ge=MIN_DAYS_EMPLOYED, description="Days employed before application (negative number or 365243 sentinel)")
+    NAME_INCOME_TYPE: str = Field(..., max_length=CATEGORY_MAX_LENGTH, description="Income type (e.g. Working, Commercial associate, Pensioner)")
+    OCCUPATION_TYPE: str | None = Field(default=None, max_length=CATEGORY_MAX_LENGTH, description="Occupation category")
+    ORGANIZATION_TYPE: str = Field(default="Business Entity Type 3", max_length=CATEGORY_MAX_LENGTH, description="Type of employer organization")
     CNT_CHILDREN: int = Field(default=0, ge=0, description="Number of children")
     CNT_FAM_MEMBERS: float | None = Field(default=1.0, ge=1.0, description="Total family member count")
 
     # Assets & Housing
-    FLAG_OWN_CAR: str = Field(default="N", description="Owns a car ('Y' or 'N')")
+    FLAG_OWN_CAR: str = Field(default="N", max_length=CATEGORY_MAX_LENGTH, description="Owns a car ('Y' or 'N')")
     OWN_CAR_AGE: float | None = Field(default=None, ge=0, description="Age of applicant car in years")
-    FLAG_OWN_REALTY: str = Field(default="Y", description="Owns real estate ('Y' or 'N')")
-    NAME_HOUSING_TYPE: str = Field(default="House / apartment", description="Housing situation")
-    NAME_TYPE_SUITE: str | None = Field(default="Unaccompanied", description="Who accompanied the applicant")
+    FLAG_OWN_REALTY: str = Field(default="Y", max_length=CATEGORY_MAX_LENGTH, description="Owns real estate ('Y' or 'N')")
+    NAME_HOUSING_TYPE: str = Field(default="House / apartment", max_length=CATEGORY_MAX_LENGTH, description="Housing situation")
+    NAME_TYPE_SUITE: str | None = Field(default="Unaccompanied", max_length=CATEGORY_MAX_LENGTH, description="Who accompanied the applicant")
     REGION_POPULATION_RELATIVE: float = Field(default=0.02, ge=0, description="Normalized population of applicant region")
 
     # Contact & Bureau Verification
@@ -103,6 +119,27 @@ class ApplicantRequest(BaseModel):
     pos_max_days_past_due: float | None = Field(default=None, ge=0, description="Most days past due on point-of-sale or cash loans")
     cc_mean_utilisation: float | None = Field(default=None, ge=0, le=10, description="Average card balance / credit limit")
     cc_max_days_past_due: float | None = Field(default=None, ge=0, description="Most days past due on a credit card")
+
+    @field_validator(*CATEGORY_FIELDS)
+    @classmethod
+    def validate_known_category(cls, value: str | None, info: Any) -> str | None:
+        """Reject values the encoder would silently drop (handle_unknown="ignore" changes the PD)."""
+        if value is None:
+            return value
+        from backend.formfill import model_categories
+
+        allowed = model_categories()[info.field_name]
+        if value not in allowed:
+            sample = ", ".join(repr(v) for v in allowed[:5])
+            more = ", ..." if len(allowed) > 5 else ""
+            raise ValueError(f"Unknown {info.field_name}; allowed values include {sample}{more}")
+        return value
+
+    @model_validator(mode="after")
+    def validate_children_fit_household(self) -> "ApplicantRequest":
+        if self.CNT_FAM_MEMBERS is not None and self.CNT_CHILDREN >= self.CNT_FAM_MEMBERS:
+            raise ValueError("CNT_CHILDREN must be less than CNT_FAM_MEMBERS (household size includes the applicant)")
+        return self
 
     @field_validator("FLAG_OWN_CAR", "FLAG_OWN_REALTY")
     @classmethod
@@ -371,7 +408,7 @@ class PriceRequest(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False)
 
     applicant: ApplicantRequest
-    amount: float | None = Field(default=None, gt=0, description="Loan amount to price (default: the requested amount)")
+    amount: float | None = Field(default=None, gt=0, le=MAX_AMT_CREDIT, description="Loan amount to price (default: the requested amount)")
     months: int | None = Field(default=None, ge=3, le=120, description="Term in months (default: inferred from the requested payment)")
     assumptions: PricingAssumptions | None = None
 
@@ -469,7 +506,7 @@ class CounterofferIssueRequest(BaseModel):
 
     model_config = ConfigDict(allow_inf_nan=False)
 
-    amount: float = Field(..., gt=0)
+    amount: float = Field(..., gt=0, le=MAX_AMT_CREDIT)
     months: int = Field(..., ge=3, le=120)
     issued_by: str = Field(..., min_length=2, max_length=100, description="Who issued the offer (self-declared; the API has no authentication)")
     note: str = Field(default="", max_length=1000)
@@ -620,12 +657,20 @@ class SimulationModifications(BaseModel):
 
     model_config = ConfigDict(allow_inf_nan=False)
 
-    AMT_CREDIT: float | None = Field(default=None, gt=0, description="Hypothetical loan credit amount")
-    AMT_INCOME_TOTAL: float | None = Field(default=None, gt=0, description="Hypothetical total annual income")
-    AMT_ANNUITY: float | None = Field(default=None, ge=0, description="Hypothetical loan annuity amount")
-    DAYS_EMPLOYED: float | None = Field(default=None, description="Hypothetical days employed (negative or 365243 sentinel)")
-    employment_years: float | None = Field(default=None, ge=0, description="Hypothetical employment duration in years")
-    AMT_GOODS_PRICE: float | None = Field(default=None, ge=0, description="Hypothetical goods price")
+    AMT_CREDIT: float | None = Field(default=None, gt=0, le=MAX_AMT_CREDIT, description="Hypothetical loan credit amount")
+    AMT_INCOME_TOTAL: float | None = Field(default=None, gt=0, le=MAX_AMT_INCOME_TOTAL, description="Hypothetical total annual income")
+    AMT_ANNUITY: float | None = Field(default=None, ge=0, le=MAX_AMT_ANNUITY, description="Hypothetical loan annuity amount")
+    DAYS_EMPLOYED: float | None = Field(default=None, ge=MIN_DAYS_EMPLOYED, description="Hypothetical days employed (negative or 365243 sentinel)")
+    employment_years: float | None = Field(default=None, ge=0, le=MAX_EMPLOYMENT_YEARS, description="Hypothetical employment duration in years")
+    AMT_GOODS_PRICE: float | None = Field(default=None, ge=0, le=MAX_AMT_GOODS_PRICE, description="Hypothetical goods price")
+
+
+    @field_validator("DAYS_EMPLOYED")
+    @classmethod
+    def validate_days_employed(cls, value: float | None) -> float | None:
+        if value is not None and value > 0 and value != 365243:
+            raise ValueError("DAYS_EMPLOYED must be non-positive or use the 365243 sentinel")
+        return value
 
 
 class SimulationRequest(BaseModel):
@@ -669,7 +714,7 @@ class CounterfactualRequest(BaseModel):
     """Request payload for minimal-change counterfactual explanation search."""
 
     applicant: ApplicantRequest
-    target_decision: str = Field(default="APPROVE", description="Target decision tier: 'APPROVE' or 'MANUAL_REVIEW'")
+    target_decision: str = Field(default="APPROVE", max_length=50, description="Target decision tier: 'APPROVE' or 'MANUAL_REVIEW'")
 
 
 class CounterfactualChangeItem(BaseModel):
@@ -697,22 +742,22 @@ class CounterfactualResponse(BaseModel):
 
 # Phase 9 MLOps Schemas
 class PromoteCandidateRequest(BaseModel):
-    bundle_id: str
-    reason: str
-    actor: str = "system"
+    bundle_id: str = Field(..., max_length=100)
+    reason: str = Field(..., max_length=1000)
+    actor: str = Field(default="system", max_length=100)
 
 
 class RollbackCandidateRequest(BaseModel):
-    target_bundle_id: str | None = None
-    reason: str
-    actor: str = "system"
+    target_bundle_id: str | None = Field(default=None, max_length=100)
+    reason: str = Field(..., max_length=1000)
+    actor: str = Field(default="system", max_length=100)
 
 
 class LoanOutcomeCreateRequest(BaseModel):
     model_config = ConfigDict(allow_inf_nan=False)
-    assessment_id: str
+    assessment_id: str = Field(..., max_length=100)
     maturity_months: int
-    performance_status: str
+    performance_status: str = Field(..., max_length=50)
     days_past_due: int = 0
     loss_given_default: float | None = None
     metadata_info: dict[str, Any] | None = None

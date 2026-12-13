@@ -7,6 +7,15 @@
 
 export const SENTINEL_DAYS_EMPLOYED = 365243;
 
+// Same caps as the API (src/validation.py); the API refuses anything above them.
+export const MAX_INCOME = 100_000_000;
+export const MAX_CREDIT = 100_000_000;
+export const MAX_GOODS_PRICE = 100_000_000;
+export const MAX_ANNUITY = 10_000_000;
+export const MAX_EMPLOYMENT_YEARS = 54;
+const MIN_DAYS_EMPLOYED = -20000;
+const tooBig = (label, cap) => `${label} can't be more than ${cap.toLocaleString('en-US')}.`;
+
 /**
  * Check if the DAYS_EMPLOYED value represents the Home Credit sentinel
  * for pensioners, students, or applicants without an active employment tenure.
@@ -269,12 +278,22 @@ export function validateStep(step, formData) {
     if (formData.CNT_CHILDREN != null && Number(formData.CNT_CHILDREN) < 0) {
       errors.CNT_CHILDREN = 'Number of children cannot be negative.';
     }
+    if (
+      formData.CNT_CHILDREN != null &&
+      formData.CNT_FAM_MEMBERS != null &&
+      !errors.CNT_CHILDREN &&
+      Number(formData.CNT_CHILDREN) >= Number(formData.CNT_FAM_MEMBERS)
+    ) {
+      errors.CNT_CHILDREN = "Children can't be more than household size minus one.";
+    }
     if (formData.DAYS_LAST_PHONE_CHANGE != null && Number(formData.DAYS_LAST_PHONE_CHANGE) > 0) {
       errors.DAYS_LAST_PHONE_CHANGE = 'Phone change date cannot be in the future.';
     }
   } else if (step === 2) {
     if (!formData.AMT_INCOME_TOTAL || Number(formData.AMT_INCOME_TOTAL) <= 0) {
       errors.AMT_INCOME_TOTAL = 'Annual income must be greater than zero.';
+    } else if (Number(formData.AMT_INCOME_TOTAL) > MAX_INCOME) {
+      errors.AMT_INCOME_TOTAL = tooBig('Annual income', MAX_INCOME);
     }
     if (formData.NAME_INCOME_TYPE === null) {
       errors.NAME_INCOME_TYPE = 'Choose the income type.';
@@ -288,6 +307,8 @@ export function validateStep(step, formData) {
       Number(formData.DAYS_EMPLOYED) !== SENTINEL_DAYS_EMPLOYED
     ) {
       errors.DAYS_EMPLOYED = 'Employment tenure must be valid (or marked as Pensioner / Not employed).';
+    } else if (formData.DAYS_EMPLOYED != null && Number(formData.DAYS_EMPLOYED) < MIN_DAYS_EMPLOYED) {
+      errors.DAYS_EMPLOYED = `Employment length can't be more than ${MAX_EMPLOYMENT_YEARS} years.`;
     }
   } else if (step === 3) {
     if (formData.NAME_CONTRACT_TYPE === null) {
@@ -295,12 +316,18 @@ export function validateStep(step, formData) {
     }
     if (!formData.AMT_CREDIT || Number(formData.AMT_CREDIT) <= 0) {
       errors.AMT_CREDIT = 'Requested loan amount must be greater than zero.';
+    } else if (Number(formData.AMT_CREDIT) > MAX_CREDIT) {
+      errors.AMT_CREDIT = tooBig('Requested loan amount', MAX_CREDIT);
     }
     if (formData.AMT_ANNUITY != null && Number(formData.AMT_ANNUITY) < 0) {
       errors.AMT_ANNUITY = 'Annual loan annuity payment must be non-negative.';
+    } else if (formData.AMT_ANNUITY != null && Number(formData.AMT_ANNUITY) > MAX_ANNUITY) {
+      errors.AMT_ANNUITY = tooBig('Annual loan annuity payment', MAX_ANNUITY);
     }
     if (formData.AMT_GOODS_PRICE != null && Number(formData.AMT_GOODS_PRICE) < 0) {
       errors.AMT_GOODS_PRICE = 'Price of goods must be non-negative.';
+    } else if (formData.AMT_GOODS_PRICE != null && Number(formData.AMT_GOODS_PRICE) > MAX_GOODS_PRICE) {
+      errors.AMT_GOODS_PRICE = tooBig('Price of goods', MAX_GOODS_PRICE);
     }
   }
   return errors;
