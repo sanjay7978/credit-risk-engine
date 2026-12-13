@@ -18,6 +18,7 @@ from sqlalchemy import desc, select
 from sqlalchemy.orm import Session
 
 from backend.models import AssessmentAudit, LoanOutcome
+from src.validation import DataValidationError
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +42,7 @@ def map_performance_to_default(performance_status: str, days_past_due: int = 0) 
 
     status_lower = performance_status.lower().strip()
     if status_lower not in PERFORMANCE_STATUS_MAP:
-        raise ValueError(
+        raise DataValidationError(
             f"Unrecognized performance status '{performance_status}'. "
             f"Valid statuses: {list(PERFORMANCE_STATUS_MAP.keys())}"
         )
@@ -62,7 +63,7 @@ def record_loan_outcome(
     # Verify assessment exists
     audit_record = db.query(AssessmentAudit).filter_by(assessment_id=assessment_id).first()
     if not audit_record:
-        raise ValueError(f"Assessment ID '{assessment_id}' not found in audit ledger.")
+        raise DataValidationError(f"Assessment ID '{assessment_id}' not found in audit ledger.")
 
     realized_default = map_performance_to_default(performance_status, days_past_due)
 

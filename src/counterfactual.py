@@ -27,7 +27,7 @@ import pandas as pd
 from src.decision import DecisionPolicy, evaluate_decision
 from src.features import build_features_for
 from src.predict import _ensure_unpickling_compatibility, load_engine_artifacts
-from src.validation import IDENTIFIER_COLUMN, validate_application_data
+from src.validation import IDENTIFIER_COLUMN, DataValidationError, validate_application_data
 
 NON_CAUSAL_DISCLAIMER = (
     "Model-based scenario only; not a causal recommendation or guarantee of approval."
@@ -48,14 +48,14 @@ def _validate_actionable_modifications(modifications: dict[str, Any]) -> None:
         if val is None:
             continue
         if key not in ACTIONABLE_FEATURES and key != "employment_years":
-            raise ValueError(f"Feature '{key}' is not an allowed actionable variable for scenario analysis.")
+            raise DataValidationError(f"Feature '{key}' is not an allowed actionable variable for scenario analysis.")
 
         if key in {"AMT_CREDIT", "AMT_INCOME_TOTAL"} and float(val) <= 0:
-            raise ValueError(f"{key} must be greater than zero.")
+            raise DataValidationError(f"{key} must be greater than zero.")
         if key in {"AMT_ANNUITY", "AMT_GOODS_PRICE", "employment_years"} and float(val) < 0:
-            raise ValueError(f"{key} must be non-negative.")
+            raise DataValidationError(f"{key} must be non-negative.")
         if key == "DAYS_EMPLOYED" and float(val) > 0 and float(val) != 365243:
-            raise ValueError("DAYS_EMPLOYED must be non-positive or 365243 sentinel.")
+            raise DataValidationError("DAYS_EMPLOYED must be non-positive or 365243 sentinel.")
 
 
 def batch_predict_pd_and_decision(
@@ -214,7 +214,7 @@ def find_counterfactual(
     """
     target_decision = target_decision.upper()
     if target_decision not in {"APPROVE", "MANUAL_REVIEW"}:
-        raise ValueError(f"Invalid target_decision '{target_decision}'. Allowed targets: 'APPROVE', 'MANUAL_REVIEW'.")
+        raise DataValidationError(f"Invalid target_decision '{target_decision}'. Allowed targets: 'APPROVE', 'MANUAL_REVIEW'.")
 
     orig_dict = applicant_data.to_dict() if isinstance(applicant_data, pd.Series) else copy.deepcopy(applicant_data)
 

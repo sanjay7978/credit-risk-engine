@@ -20,6 +20,7 @@ import pandas as pd
 
 from src.counterfactual import NON_CAUSAL_DISCLAIMER, batch_predict_pd_and_decision
 from src.decision import DecisionPolicy
+from src.validation import DataValidationError
 from src.predict import load_engine_artifacts
 from src.pricing import (
     DEFAULT_PRICING_POLICY,
@@ -39,7 +40,7 @@ AMOUNT_SHARES = (1.0, 0.95, 0.9, 0.85, 0.8, 0.75, 0.7, 0.65, 0.6, 0.55, 0.5, 0.4
 def _request_summary(applicant: dict[str, Any], policy: PricingPolicy, decision_policy: DecisionPolicy | None) -> dict[str, Any]:
     amount = float(applicant.get("AMT_CREDIT") or 0)
     if amount <= 0:
-        raise ValueError("The application must have a loan amount (AMT_CREDIT) above zero.")
+        raise DataValidationError("The application must have a loan amount (AMT_CREDIT) above zero.")
     payment = float(applicant.get("AMT_ANNUITY") or amount / 20.0)
     scored = batch_predict_pd_and_decision(pd.DataFrame([applicant]), policy=decision_policy)[0]
     return {

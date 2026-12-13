@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 from typing import Any, Literal
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class ApplicantRequest(BaseModel):
     """Raw application-level applicant features strictly matching Phase 1 features.py."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
 
     # Identifier
     SK_ID_CURR: int | None = Field(default=100000, description="Applicant unique identifier")
@@ -326,6 +328,8 @@ class AssessmentHistoryResponse(BaseModel):
 class PricingAssumptions(BaseModel):
     """Optional overrides of the served (illustrative) pricing assumptions; annual fractions."""
 
+    model_config = ConfigDict(allow_inf_nan=False)
+
     lgd: float | None = Field(default=None, ge=0, le=1, description="Loss given default, share of the loan amount")
     funding_rate: float | None = Field(default=None, ge=0, le=1, description="Annual cost of funds")
     operating_rate: float | None = Field(default=None, ge=0, le=1, description="Annual operating cost")
@@ -363,6 +367,8 @@ class RateQuote(BaseModel):
 
 class PriceRequest(BaseModel):
     """Price an application at the requested terms, or at the given amount and term."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
 
     applicant: ApplicantRequest
     amount: float | None = Field(default=None, gt=0, description="Loan amount to price (default: the requested amount)")
@@ -460,6 +466,8 @@ class RiskMapResponse(BaseModel):
 
 class CounterofferIssueRequest(BaseModel):
     """Issue one of the offered terms; the server re-prices it before recording."""
+
+    model_config = ConfigDict(allow_inf_nan=False)
 
     amount: float = Field(..., gt=0)
     months: int = Field(..., ge=3, le=120)
@@ -610,6 +618,8 @@ class BatchAssessmentResponse(BaseModel):
 class SimulationModifications(BaseModel):
     """Actionable modifications for What-If scenario simulation."""
 
+    model_config = ConfigDict(allow_inf_nan=False)
+
     AMT_CREDIT: float | None = Field(default=None, gt=0, description="Hypothetical loan credit amount")
     AMT_INCOME_TOTAL: float | None = Field(default=None, gt=0, description="Hypothetical total annual income")
     AMT_ANNUITY: float | None = Field(default=None, ge=0, description="Hypothetical loan annuity amount")
@@ -699,6 +709,7 @@ class RollbackCandidateRequest(BaseModel):
 
 
 class LoanOutcomeCreateRequest(BaseModel):
+    model_config = ConfigDict(allow_inf_nan=False)
     assessment_id: str
     maturity_months: int
     performance_status: str
