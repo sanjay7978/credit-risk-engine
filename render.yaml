@@ -42,6 +42,10 @@ services:
         sync: false
       - key: AI_DAILY_BUDGET_USD
         value: "2.00"
+      # Token for the /mlops write routes (X-Admin-Token header). Set it in the Render dashboard;
+      # without it those routes are disabled.
+      - key: ADMIN_TOKEN
+        sync: false
 
   - type: web
     name: credit-risk-web

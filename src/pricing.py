@@ -34,6 +34,7 @@ import pandas as pd
 
 from src.counterfactual import batch_predict_pd_and_decision
 from src.decision import DecisionPolicy
+from src.validation import DataValidationError
 
 DEFAULT_PRICING_VERSION = "illustrative_pricing_v1"
 APR_STEP = 0.005
@@ -62,13 +63,13 @@ class PricingPolicy:
         for name in ("lgd", "funding_rate", "operating_rate", "target_margin", "reference_apr", "min_amount_share"):
             value = getattr(self, name)
             if not 0.0 <= value <= 1.0:
-                raise ValueError(f"{name} must be between 0 and 1, got {value}")
+                raise DataValidationError(f"{name} must be between 0 and 1, got {value}")
         if not 0.0 < self.max_apr <= APR_CEILING:
-            raise ValueError(f"max_apr must be above 0 and at most {APR_CEILING}, got {self.max_apr}")
+            raise DataValidationError(f"max_apr must be above 0 and at most {APR_CEILING}, got {self.max_apr}")
         if not self.tenures or any(int(t) != t or not 3 <= t <= 120 for t in self.tenures):
-            raise ValueError("tenures must be whole months between 3 and 120")
+            raise DataValidationError("tenures must be whole months between 3 and 120")
         if not self.max_amount_to_payment > 0:
-            raise ValueError("max_amount_to_payment must be above 0")
+            raise DataValidationError("max_amount_to_payment must be above 0")
 
     def to_dict(self) -> dict[str, Any]:
         out = asdict(self)
@@ -82,7 +83,7 @@ class PricingPolicy:
             if value is None:
                 continue
             if key not in values or key == "pricing_version":
-                raise ValueError(f"Unknown pricing assumption '{key}'.")
+                raise DataValidationError(f"Unknown pricing assumption '{key}'.")
             values[key] = value
         values["tenures"] = tuple(int(t) for t in values["tenures"])
         changed = any(values[k] != v for k, v in self.to_dict().items() if k != "tenures") or values["tenures"] != self.tenures
@@ -97,7 +98,7 @@ DEFAULT_PRICING_POLICY = PricingPolicy()
 def monthly_payment(amount: float, apr: float, months: int) -> float:
     """Level monthly payment that repays `amount` over `months` at annual rate `apr`."""
     if months <= 0:
-        raise ValueError("months must be positive")
+        raise DataValidationError("months must be positive")
     m = apr / 12.0
     if m == 0:
         return amount / months
@@ -214,11 +215,11 @@ def price_applicant(
     requested_amount = float(applicant.get("AMT_CREDIT") or 0)
     amount = float(amount) if amount is not None else requested_amount
     if amount <= 0:
-        raise ValueError("Loan amount must be greater than zero.")
+        raise DataValidationError("Loan amount must be greater than zero.")
     requested_payment = float(applicant.get("AMT_ANNUITY") or requested_amount / 20.0)
     months = int(months) if months is not None else implied_months(requested_amount, requested_payment, policy.reference_apr, policy.tenures)
     if not 3 <= months <= 120:
-        raise ValueError("Loan term must be between 3 and 120 months.")
+        raise DataValidationError("Loan term must be between 3 and 120 months.")
 
     grid = apr_grid()
     scored = score_terms(applicant, [(amount, months, float(r)) for r in grid], decision_policy=decision_policy)

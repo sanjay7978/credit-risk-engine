@@ -2,16 +2,22 @@
 
 from __future__ import annotations
 
+import contextvars
 import json
+import logging
 import os
+import re
+import secrets
 import uuid
 from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response, status
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from sqlalchemy import desc, func, select
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, selectinload
@@ -83,7 +89,6 @@ LOCAL_ORIGINS = [
     "http://127.0.0.1:5173",
     "http://localhost:3000",
     "http://127.0.0.1:3000",
-    "*",
 ]
 
 
@@ -105,11 +110,75 @@ def cors_origins(value: str | None) -> list[str]:
     return origins
 
 
+logger = logging.getLogger("credit_risk.api")  # never log applicant data
+
+_REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
+_request_id_var: contextvars.ContextVar[str] = contextvars.ContextVar("request_id", default="-")
+
+
+@app.middleware("http")
+async def request_id_middleware(request: Request, call_next):
+    """Tag every request with an ID (echoed in X-Request-ID) and turn unhandled errors into a clean 500.
+
+    Registered before CORSMiddleware so it sits inside it: the 500 below still gets CORS headers.
+    """
+    incoming = request.headers.get("x-request-id", "")
+    request_id = incoming if _REQUEST_ID_RE.match(incoming) else uuid.uuid4().hex
+    request.state.request_id = request_id
+    token = _request_id_var.set(request_id)
+    try:
+        response = await call_next(request)
+    except Exception:
+        logger.exception("Unhandled error on %s %s (request ID: %s)", request.method, request.url.path, request_id)
+        response = JSONResponse(status_code=500, content={"detail": "Internal server error.", "request_id": request_id})
+    finally:
+        _request_id_var.reset(token)
+    response.headers["X-Request-ID"] = request_id
+    return response
+
+
+@app.exception_handler(RequestValidationError)
+async def request_validation_handler(request: Request, exc: RequestValidationError) -> JSONResponse:
+    """FastAPI's 422, minus each error's echoed `input` (a NaN/Infinity there can't be serialized)."""
+    errors = [{"loc": list(e["loc"]), "msg": e["msg"], "type": e["type"]} for e in exc.errors()]
+    return JSONResponse(status_code=422, content={"detail": errors})
+
+
+def _server_error(status_code: int, message: str, exc: BaseException) -> HTTPException:
+    """Log the real exception server-side; the client gets the sentence and the request ID only."""
+    request_id = _request_id_var.get()
+    logger.error("%s (request ID: %s)", message, request_id, exc_info=exc)
+    return HTTPException(status_code=status_code, detail=f"{message} (request ID: {request_id})")
+
+
+def _input_error(prefix: str, exc: Exception) -> HTTPException:
+    """422 for bad applicant data: our own DataValidationError text is user-facing, anything else is not."""
+    if isinstance(exc, DataValidationError):
+        return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"{prefix}: {exc}")
+    return _server_error(status.HTTP_422_UNPROCESSABLE_ENTITY, "The applicant data could not be scored.", exc)
+
+
+def require_admin_token(x_admin_token: str | None = Header(default=None)) -> None:
+    """Gate for the /mlops write routes. Fails closed when ADMIN_TOKEN is not configured."""
+    expected = os.getenv("ADMIN_TOKEN", "")
+    if not expected:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Admin endpoints are disabled: ADMIN_TOKEN is not configured.",
+        )
+    if not x_admin_token or not secrets.compare_digest(x_admin_token.encode(), expected.encode()):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Admin authentication required.",
+            headers={"WWW-Authenticate": "X-Admin-Token"},
+        )
+
+
 # Enable CORS: the deployed site only when CORS_ORIGINS is set, otherwise local development.
 app.add_middleware(
     CORSMiddleware,
     allow_origins=cors_origins(os.getenv("CORS_ORIGINS")),
-    allow_credentials=True,
+    allow_credentials=False,  # the app uses no cookies
     allow_methods=["*"],
     allow_headers=["*"],
 )
@@ -181,7 +250,8 @@ def readiness_check(response: Response, db: Session = Depends(get_db)) -> dict[s
             "policy_version": champion_bundle.manifest.get("policy_version", "unknown"),
         }
     except Exception as exc:
-        bundle_info = {"error": str(exc)}
+        logger.exception("Champion bundle failed to load (request ID: %s)", _request_id_var.get())
+        bundle_info = {"error": "bundle failed to load"}
 
     if not db_ok or not bundle_ok:
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
@@ -230,24 +300,15 @@ def assess(
     try:
         applicant_dict = applicant.to_applicant_dict()
     except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=f"Validation failed for applicant data: {exc}",
-        ) from exc
+        raise _input_error("Validation failed for applicant data", exc) from exc
 
     # Step 2: ML Inference & Decision Policy
     try:
         result = assess_applicant(applicant_dict, enable_ood=OOD_ENABLED, enable_uncertainty=UNCERTAINTY_ENABLED)
     except (DataValidationError, ValueError) as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=f"Validation failed for applicant data: {exc}",
-        ) from exc
+        raise _input_error("Validation failed for applicant data", exc) from exc
     except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"An error occurred during risk assessment: {exc}",
-        ) from exc
+        raise _server_error(status.HTTP_500_INTERNAL_SERVER_ERROR, "An error occurred during risk assessment.", exc) from exc
 
     # Step 3: Immutable Audit Persistence
     assessment_id = str(uuid.uuid4())
@@ -257,9 +318,10 @@ def assess(
         db.commit()
     except Exception as exc:
         db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Database audit persistence failed. The assessment could not be committed to audit logs: {exc}",
+        raise _server_error(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            "Database audit persistence failed. The assessment could not be committed to audit logs.",
+            exc,
         ) from exc
 
     # Step 4: Shadow-score the challenger beside the committed record (never affects the decision)
@@ -279,8 +341,8 @@ def assess(
 def get_history(
     limit: int = Query(default=20, ge=1, le=100, description="Number of items to return"),
     offset: int = Query(default=0, ge=0, description="Offset for pagination"),
-    decision: str | None = Query(default=None, description="Filter by decision (APPROVE, MANUAL_REVIEW, REJECT)"),
-    risk_category: str | None = Query(default=None, description="Filter by risk category (LOW, MEDIUM, HIGH)"),
+    decision: Literal["APPROVE", "MANUAL_REVIEW", "REJECT"] | None = Query(default=None, description="Filter by decision"),
+    risk_category: Literal["LOW", "MEDIUM", "HIGH"] | None = Query(default=None, description="Filter by risk category"),
     review_status: str | None = Query(
         default=None,
         pattern="^(pending|reviewed)$",
@@ -361,10 +423,7 @@ def get_history(
             "offset": offset,
         }
     except SQLAlchemyError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Database error while querying history: {exc}",
-        ) from exc
+        raise _server_error(status.HTTP_503_SERVICE_UNAVAILABLE, "Database error while querying history.", exc) from exc
 
 
 @app.get(
@@ -391,10 +450,7 @@ def get_assessment_detail(
     except HTTPException:
         raise
     except SQLAlchemyError as exc:
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Database error while fetching assessment detail: {exc}",
-        ) from exc
+        raise _server_error(status.HTTP_503_SERVICE_UNAVAILABLE, "Database error while fetching assessment detail.", exc) from exc
 
 
 @app.post(
@@ -441,10 +497,7 @@ def record_review(
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A reviewer decision is already recorded for this case.") from exc
     except SQLAlchemyError as exc:
         db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Database error while recording the review. Nothing was recorded: {exc}",
-        ) from exc
+        raise _server_error(status.HTTP_503_SERVICE_UNAVAILABLE, "Database error while recording the review. Nothing was recorded.", exc) from exc
 
 
 @app.get("/reviews/summary", response_model=ReviewSummaryResponse, summary="Review queue size, resolutions and override rate")
@@ -452,7 +505,7 @@ def get_review_summary(db: Session = Depends(get_db)) -> dict[str, Any]:
     try:
         return review_summary(db)
     except SQLAlchemyError as exc:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=f"Database error while summarizing reviews: {exc}") from exc
+        raise _server_error(status.HTTP_503_SERVICE_UNAVAILABLE, "Database error while summarizing reviews.", exc) from exc
 
 
 @app.get("/reviews", response_model=list[RecentReviewItem], summary="Most recent reviewer decisions")
@@ -469,7 +522,7 @@ def list_recent_reviews(
         ).all()
         return [{**review.to_dict(), "calibrated_pd": pd, "policy_version": policy} for review, pd, policy in rows]
     except SQLAlchemyError as exc:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=f"Database error while listing reviews: {exc}") from exc
+        raise _server_error(status.HTTP_503_SERVICE_UNAVAILABLE, "Database error while listing reviews.", exc) from exc
 
 
 @app.post(
@@ -513,10 +566,7 @@ def assess_batch(
         db.commit()
     except Exception as exc:
         db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Failed to persist batch assessments to database: {exc}",
-        ) from exc
+        raise _server_error(status.HTTP_503_SERVICE_UNAVAILABLE, "Failed to persist batch assessments to database.", exc) from exc
 
     # Shadow-score the challenger beside each committed record (never affects the decisions).
     for assessment_id, applicant_dict in recorded:
@@ -555,15 +605,9 @@ def simulate(request: SimulationRequest) -> dict[str, Any]:
         modifications_dict = request.modifications.model_dump(exclude_none=True)
         return simulate_scenario(applicant_dict, modifications_dict)
     except (DataValidationError, ValueError) as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=f"Simulation validation failed: {exc}",
-        ) from exc
+        raise _input_error("Simulation validation failed", exc) from exc
     except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"An error occurred during what-if simulation: {exc}",
-        ) from exc
+        raise _server_error(status.HTTP_500_INTERNAL_SERVER_ERROR, "An error occurred during what-if simulation.", exc) from exc
 
 
 @app.post(
@@ -585,15 +629,9 @@ def counterfactual(request: CounterfactualRequest) -> dict[str, Any]:
             target_decision=request.target_decision,
         )
     except (DataValidationError, ValueError) as exc:
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-            detail=f"Counterfactual validation failed: {exc}",
-        ) from exc
+        raise _input_error("Counterfactual validation failed", exc) from exc
     except Exception as exc:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"An error occurred during counterfactual search: {exc}",
-        ) from exc
+        raise _server_error(status.HTTP_500_INTERNAL_SERVER_ERROR, "An error occurred during counterfactual search.", exc) from exc
 
 
 
@@ -631,7 +669,7 @@ def price(request: PriceRequest) -> dict[str, Any]:
         policy = _pricing_policy(request.assumptions)
         return price_applicant(request.applicant.to_applicant_dict(), amount=request.amount, months=request.months, policy=policy)
     except (DataValidationError, ValueError) as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Pricing validation failed: {exc}") from exc
+        raise _input_error("Pricing validation failed", exc) from exc
 
 
 @app.post(
@@ -650,7 +688,7 @@ def counteroffers(request: CounterofferSearchRequest) -> dict[str, Any]:
         policy = _pricing_policy(request.assumptions)
         return find_counteroffers(request.applicant.to_applicant_dict(), policy=policy)
     except (DataValidationError, ValueError) as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Counteroffer validation failed: {exc}") from exc
+        raise _input_error("Counteroffer validation failed", exc) from exc
 
 
 @app.post(
@@ -669,7 +707,7 @@ def risk_map(request: CounterofferSearchRequest) -> dict[str, Any]:
         policy = _pricing_policy(request.assumptions)
         return build_risk_map(request.applicant.to_applicant_dict(), policy=policy)
     except (DataValidationError, ValueError) as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Risk map validation failed: {exc}") from exc
+        raise _input_error("Risk map validation failed", exc) from exc
 
 
 @app.post(
@@ -745,16 +783,13 @@ def issue_counteroffer(
     except HTTPException:
         raise
     except (DataValidationError, ValueError) as exc:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"Counteroffer validation failed: {exc}") from exc
+        raise _input_error("Counteroffer validation failed", exc) from exc
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A counteroffer is already recorded for this case.") from exc
     except SQLAlchemyError as exc:
         db.rollback()
-        raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail=f"Database error while recording the counteroffer. Nothing was recorded: {exc}",
-        ) from exc
+        raise _server_error(status.HTTP_503_SERVICE_UNAVAILABLE, "Database error while recording the counteroffer. Nothing was recorded.", exc) from exc
 
 
 def _client_key(request: Request) -> str:
@@ -888,7 +923,7 @@ def draft_decision_letter(
         raise
     except SQLAlchemyError as exc:
         db.rollback()
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=f"Database error while recording the letter: {exc}") from exc
+        raise _server_error(status.HTTP_503_SERVICE_UNAVAILABLE, "Database error while recording the letter.", exc) from exc
 
 
 @app.get("/monitoring/summary", status_code=status.HTTP_200_OK, summary="Drift of recent recorded assessments against the reference population")
@@ -921,7 +956,7 @@ def get_monitoring_summary(
         ).all()
         realized = compute_realized_drift(db)
     except SQLAlchemyError as exc:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=f"Database error while reading assessments: {exc}") from exc
+        raise _server_error(status.HTTP_503_SERVICE_UNAVAILABLE, "Database error while reading assessments.", exc) from exc
 
     report = traffic_drift_report(
         reference,
@@ -983,7 +1018,7 @@ def mlops_shadow_summary(window: int = Query(default=1000, ge=10, le=10000), db:
     try:
         return shadow_summary(db, window=window)
     except SQLAlchemyError as exc:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=f"Database error while summarizing shadow scores: {exc}") from exc
+        raise _server_error(status.HTTP_503_SERVICE_UNAVAILABLE, "Database error while summarizing shadow scores.", exc) from exc
 
 
 @app.get("/mlops/champion", status_code=status.HTTP_200_OK, summary="Get current active champion model metadata")
@@ -1017,7 +1052,7 @@ def list_mlops_models(
     return [m.to_dict() for m in models]
 
 
-@app.post("/mlops/promote", status_code=status.HTTP_200_OK, summary="Promote candidate to active champion")
+@app.post("/mlops/promote", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin_token)], summary="Promote candidate to active champion")
 def promote_candidate(request: PromoteCandidateRequest, db: Session = Depends(get_db)) -> dict[str, Any]:
     """Promote a candidate model to champion, automatically demoting the previous champion."""
     manager = ModelRegistryManager(db=db)
@@ -1033,10 +1068,10 @@ def promote_candidate(request: PromoteCandidateRequest, db: Session = Depends(ge
     except ModelIntegrityError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)) from exc
+        raise _server_error(status.HTTP_500_INTERNAL_SERVER_ERROR, "An error occurred while updating the model registry.", exc) from exc
 
 
-@app.post("/mlops/rollback", status_code=status.HTTP_200_OK, summary="Rollback champion to target or previous model")
+@app.post("/mlops/rollback", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin_token)], summary="Rollback champion to target or previous model")
 def rollback_champion(request: RollbackCandidateRequest, db: Session = Depends(get_db)) -> dict[str, Any]:
     """Execute model rollback to restore previously verified champion."""
     manager = ModelRegistryManager(db=db)
@@ -1052,10 +1087,10 @@ def rollback_champion(request: RollbackCandidateRequest, db: Session = Depends(g
     except InvalidStateTransitionError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)) from exc
+        raise _server_error(status.HTTP_500_INTERNAL_SERVER_ERROR, "An error occurred while updating the model registry.", exc) from exc
 
 
-@app.post("/mlops/outcomes", status_code=status.HTTP_201_CREATED, summary="Record realized loan outcome")
+@app.post("/mlops/outcomes", status_code=status.HTTP_201_CREATED, dependencies=[Depends(require_admin_token)], summary="Record realized loan outcome")
 def record_outcome(request: LoanOutcomeCreateRequest, db: Session = Depends(get_db)) -> dict[str, Any]:
     """Record mature loan performance outcome for ground truth drift monitoring."""
     from src.mlops.outcomes import record_loan_outcome
@@ -1073,7 +1108,7 @@ def record_outcome(request: LoanOutcomeCreateRequest, db: Session = Depends(get_
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except Exception as exc:
-        raise HTTPException(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=str(exc)) from exc
+        raise _server_error(status.HTTP_500_INTERNAL_SERVER_ERROR, "An error occurred while updating the model registry.", exc) from exc
 
 
 if __name__ == "__main__":

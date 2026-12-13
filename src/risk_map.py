@@ -21,6 +21,7 @@ import pandas as pd
 
 from src.counterfactual import NON_CAUSAL_DISCLAIMER, batch_predict_pd_and_decision
 from src.decision import DecisionPolicy
+from src.validation import DataValidationError
 from src.pricing import DEFAULT_PRICING_POLICY, PricingPolicy, implied_months, monthly_payment, score_terms
 
 # Amount as a share of the requested amount: 40% to 150% in 5% steps (23 columns, 100% included).
@@ -52,7 +53,7 @@ def build_risk_map(
     """Score the amount x term grid for one applicant and find the closest approvable terms."""
     amount = float(applicant.get("AMT_CREDIT") or 0)
     if amount <= 0:
-        raise ValueError("The application must have a loan amount (AMT_CREDIT) above zero.")
+        raise DataValidationError("The application must have a loan amount (AMT_CREDIT) above zero.")
     submitted_payment = applicant.get("AMT_ANNUITY")
     has_payment = submitted_payment not in (None, "") and float(submitted_payment) > 0
     # Only to place the request on the term axis when no payment was given (as pricing does).
