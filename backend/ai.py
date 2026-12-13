@@ -653,7 +653,6 @@ REASON_MEANINGS: dict[str, str] = {
     "PR10": "the type of organisation the applicant works for",
     "PR11": "the type of loan requested: a cash loan or revolving credit",
     "PR12": "how many times lenders have recently checked the applicant's credit file",
-    "PR13": "how recently the applicant's phone number changed",
     "PR14": "the applicant's housing situation and whether they own property",
     "PR15": "whether the applicant owns a car, and its age",
     "PR16": "how many credit accounts the applicant already has",

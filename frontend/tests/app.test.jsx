@@ -204,6 +204,25 @@ describe('Case view', () => {
     expect(screen.queryByText(/falls in the manual review band/)).toBeNull();
   });
 
+  it('explains a policy rule that routed the case to manual review', async () => {
+    const rules = [{ rule_id: 'MAX_ANNUITY_TO_INCOME', description: 'Repayment is above 1x annual income.', value: 37, limit: 1 }];
+    mockApi({
+      [`GET /history/${CASE_ID}`]: () => json({ ...RECORD, calibrated_pd: 0.05, policy_rules: rules }),
+      'POST /assess/simulate': () => json(SIMULATE_SAME),
+    });
+    renderAt(`/cases/${CASE_ID}`);
+    expect(await screen.findByText('Policy rule applied')).toBeInTheDocument();
+    expect(screen.getByText(/Repayment is above 1x annual income\./)).toBeInTheDocument();
+    expect(screen.getByText(/The model alone would have approved/)).toBeInTheDocument();
+  });
+
+  it('shows no policy rule notice when none fired', async () => {
+    mockApi({ [`GET /history/${CASE_ID}`]: () => json({ ...RECORD, policy_rules: [] }), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
+    renderAt(`/cases/${CASE_ID}`);
+    await screen.findByText('Recorded in the audit ledger').catch(() => null);
+    expect(screen.queryByText('Policy rule applied')).not.toBeInTheDocument();
+  });
+
   it('flags a recorded PD the current engine no longer reproduces', async () => {
     mockApi({
       [`GET /history/${CASE_ID}`]: () => json(RECORD),
@@ -240,7 +259,7 @@ describe('Case view', () => {
     expect(within(panel).getByText('50,000,000')).toBeInTheDocument();
     expect(within(panel).getByText('above the training range of 31,500 – 1,222,454')).toBeInTheDocument();
     expect(within(panel).getByText('0.08×')).toBeInTheDocument();
-    expect(within(panel).getByText(/does not change the PD or the decision/)).toBeInTheDocument();
+    expect(within(panel).getByText(/does not change the PD/)).toBeInTheDocument();
   });
 
   it('previews the principal reasons a decline would state, and what was left out and why', async () => {

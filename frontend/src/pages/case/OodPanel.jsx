@@ -44,7 +44,7 @@ export default function OodPanel({ ood }) {
       {ood.is_ood && flags.length === 0 && (
         <p className="ood__note">No single input is out of range; the combination of inputs is unusual (anomaly score {ood.ood_score.toFixed(2)}).</p>
       )}
-      <p className="card-note">Advisory only. The check compares inputs with the training data; it does not change the PD or the decision.</p>
+      <p className="card-note">The check compares inputs with the training data. It does not change the PD. A severe result routes an approval to manual review.</p>
     </Card>
   );
 }

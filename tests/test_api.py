@@ -67,7 +67,7 @@ def test_api_assess_valid_applicant(real_applicant_payload):
     assert "model_version" in body
     assert body["model_version"] == "xgboost_calibrated_v1"
     assert "policy" in body
-    assert body["policy"]["policy_version"] == "illustrative_policy_v1"
+    assert body["policy"]["policy_version"] == "illustrative_policy_v2"
 
 
 def test_api_assess_invalid_input_returns_validation_error():

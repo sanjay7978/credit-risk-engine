@@ -32,7 +32,7 @@ def test_criterion_16_assess_applicant_returns_expected_structure(sample_applica
     # Model and Policy versioning
     assert isinstance(result["model_version"], str)
     assert len(result["model_version"]) > 0
-    assert result["policy"]["policy_version"] == "illustrative_policy_v1"
+    assert result["policy"]["policy_version"] == "illustrative_policy_v2"
     assert "thresholds" in result["policy"]
     assert result["policy"]["thresholds"]["approve_threshold"] == 0.10
     assert result["policy"]["thresholds"]["review_threshold"] == 0.20

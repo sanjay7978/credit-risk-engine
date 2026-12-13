@@ -97,14 +97,21 @@ def find_counteroffers(
         if best is None or (suggested["expected_profit"], -months) > (best["expected_profit"], -best["months"]):
             by_amount[amount] = suggested
 
-    offers = sorted(by_amount.values(), key=lambda q: (-q["amount"], -q["expected_profit"], q["months"]))[:limit]
+    ranked = sorted(by_amount.values(), key=lambda q: (-q["amount"], -q["expected_profit"], q["months"]))
     detector = load_engine_artifacts().ood_detector
-    for offer in offers:
-        offer["amount_change"] = round(offer["amount"] - request["amount"], 2)
-        offer["amount_share"] = round(offer["amount"] / request["amount"], 4)
-        # The advisory data check on the offered terms, as on every recorded assessment.
+    offers = []
+    for offer in ranked:
+        # The advisory data check on the offered terms, as on every recorded assessment. A HIGH
+        # result is a hard policy rule, so such terms are not offered as approvable.
         if detector is not None:
             check = detector.assess_applicant(_terms_row(applicant, offer["amount"], offer["payment"]))
+            if check["severity"] == "HIGH":
+                continue
             offer["ood"] = {"is_ood": check["is_ood"], "severity": check["severity"]}
+        offer["amount_change"] = round(offer["amount"] - request["amount"], 2)
+        offer["amount_share"] = round(offer["amount"] / request["amount"], 4)
+        offers.append(offer)
+        if len(offers) == limit:
+            break
 
     return {**base, "status": "offers_found" if offers else "no_feasible_offer", "offers": offers, "requested_pricing": None}

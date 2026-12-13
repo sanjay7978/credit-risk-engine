@@ -263,6 +263,22 @@ class PrincipalReasons(BaseModel):
     excluded: list[ExcludedReason]
 
 
+class PolicyRule(BaseModel):
+    """A hard policy rule that fired: it keeps an application from being auto-approved."""
+
+    rule_id: str
+    description: str
+    value: float
+    limit: float
+
+
+class ModelDecision(BaseModel):
+    """What the PD thresholds alone would have decided, when a policy rule changed it."""
+
+    decision: str
+    risk_category: str
+
+
 class AssessmentResponse(BaseModel):
     """Structured decision engine output."""
 
@@ -274,6 +290,8 @@ class AssessmentResponse(BaseModel):
     decision: str
     reason_codes: list[ReasonCodeItem]
     principal_reasons: PrincipalReasons | None = None
+    policy_rules: list[PolicyRule] = Field(default_factory=list, description="Hard policy rules that fired")
+    model_decision: ModelDecision | None = Field(default=None, description="The PD-only decision, present when a rule changed it")
     policy: PolicyInfo
     bundle_id: str | None = Field(default=None, description="Active champion bundle identifier")
     bundle_hash: str | None = Field(default=None, description="SHA-256 integrity hash of active champion bundle")
@@ -626,6 +644,7 @@ class AssessmentDetailResponse(BaseModel):
     ood_assessment: OODAssessment | None = None
     uncertainty: UncertaintyAssessment | None = None
     principal_reasons: PrincipalReasons | None = None
+    policy_rules: list[PolicyRule] = Field(default_factory=list)
     review: ReviewResponse | None = None
     counteroffer: CounterofferRecord | None = None
     shadow: ShadowScoreItem | None = None
@@ -696,6 +715,7 @@ class SimulationSummary(BaseModel):
     raw_probability: float
     risk_category: str
     decision: str
+    policy_rules: list[PolicyRule] = Field(default_factory=list)
 
 
 class SimulationResponse(BaseModel):

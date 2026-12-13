@@ -166,7 +166,6 @@ ELIGIBLE_REASON_GROUPS: dict[str, tuple[str, str, tuple[str, ...]]] = {
     "employer_type": ("PR10", "Type of employer", ("ORGANIZATION_TYPE_",)),
     "contract_type": ("PR11", "Type of loan requested", ("NAME_CONTRACT_TYPE_",)),
     "enquiries": ("PR12", "Number of recent credit bureau enquiries", ("AMT_REQ_CREDIT_BUREAU_",)),
-    "contact_stability": ("PR13", "Time since contact details last changed", ("DAYS_LAST_PHONE_CHANGE",)),
     "housing": ("PR14", "Housing situation and property ownership", ("NAME_HOUSING_TYPE_", "FLAG_OWN_REALTY_")),
     "vehicle": ("PR15", "Vehicle ownership", ("FLAG_OWN_CAR_", "OWN_CAR_AGE")),
     # Credit history (feature pipeline v2)
@@ -188,9 +187,9 @@ ELIGIBLE_REASON_GROUPS: dict[str, tuple[str, str, tuple[str, ...]]] = {
 # key: (label, rationale, feature names or one-hot prefixes ending in "_")
 EXCLUDED_REASON_GROUPS: dict[str, tuple[str, str, tuple[str, ...]]] = {
     "application_timing": (
-        "Application day and hour",
-        "When an application was submitted says nothing about the applicant's creditworthiness.",
-        ("WEEKDAY_APPR_PROCESS_START_", "HOUR_APPR_PROCESS_START"),
+        "Application timing and contact details",
+        "Application timing / contact metadata is not a credit reason.",
+        ("WEEKDAY_APPR_PROCESS_START_", "HOUR_APPR_PROCESS_START", "DAYS_LAST_PHONE_CHANGE"),
     ),
     "documents": (
         "Document indicators",

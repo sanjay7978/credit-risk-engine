@@ -94,7 +94,7 @@ Reason codes provide adverse action and transparency disclosures by summarizing 
 
 ## 6. Illustrative Policy Thresholds & Risk Bands
 
-The default decision policy (`illustrative_policy_v1`) implements the following initial thresholds:
+The default decision policy (`illustrative_policy_v2`) implements the following initial thresholds:
 
 | Calibrated PD Range | Risk Category | Recommended Action | Description |
 |---|---|---|---|
@@ -113,7 +113,7 @@ The default decision policy (`illustrative_policy_v1`) implements the following 
 To maintain governance and traceability, model artifacts and business policies are versioned independently:
 
 * **`model_version`:** `"xgboost_calibrated_v1"` — identifies the frozen pipeline consisting of Phase 1 feature engineering, candidate XGBoost model, and Phase 2A Platt calibrator.
-* **`policy_version`:** `"illustrative_policy_v1"` — identifies the business threshold configuration (`approve_threshold=0.10`, `review_threshold=0.20`).
+* **`policy_version`:** `"illustrative_policy_v2"` — identifies the business threshold configuration (`approve_threshold=0.10`, `review_threshold=0.20`).
 
 Independent versioning allows credit risk policies to be updated or tuned without retraining or refitting underlying machine learning models.
 
@@ -184,7 +184,7 @@ assessment = assess_applicant(applicant)
     }
   ],
   "policy": {
-    "policy_version": "illustrative_policy_v1",
+    "policy_version": "illustrative_policy_v2",
     "thresholds": {
       "approve_threshold": 0.1,
       "review_threshold": 0.2

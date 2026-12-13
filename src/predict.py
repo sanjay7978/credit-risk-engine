@@ -31,7 +31,7 @@ class CreditRiskPredictor:
         return self.model.predict_proba(self.preprocessor.transform(features))
 
 
-from src.decision import DEFAULT_POLICY, DecisionPolicy, evaluate_decision
+from src.decision import DEFAULT_POLICY, DecisionPolicy, apply_hard_rules, evaluate_decision
 from src.reason_codes import generate_principal_reasons, generate_reason_codes
 from src.validation import IDENTIFIER_COLUMN, validate_application_data
 
@@ -54,7 +54,7 @@ class DecisionEngineArtifacts:
     bundle_model_version: str | None = None
     calibration_version: str = "platt_v1.0.0"
     feature_pipeline_version: str = "features_v1.0.0"
-    policy_version: str = "illustrative_policy_v1"
+    policy_version: str = "illustrative_policy_v2"
     ood_detector: object | None = None
 
 
@@ -75,7 +75,7 @@ def _artifacts_from_bundle(bundle) -> DecisionEngineArtifacts:
     m_ver = bundle.manifest.get("model_version") or vm.get("model_version", DEFAULT_MODEL_VERSION)
     c_ver = bundle.manifest.get("calibration_version") or vm.get("calibration_version", "platt_v1.0.0")
     f_ver = bundle.manifest.get("feature_pipeline_version") or vm.get("feature_pipeline_version", "features_v1.0.0")
-    p_ver = bundle.manifest.get("policy_version") or vm.get("policy_version", "illustrative_policy_v1")
+    p_ver = bundle.manifest.get("policy_version") or vm.get("policy_version", "illustrative_policy_v2")
     return DecisionEngineArtifacts(
         preprocessor=bundle.preprocessor,
         model=bundle.model,
@@ -178,7 +178,7 @@ def assess_applicant(
     Parameters
     ----------
     applicant_data: Single applicant's raw fields as a dict, Series, or 1-row DataFrame.
-    policy: Optional DecisionPolicy (defaults to illustrative_policy_v1).
+    policy: Optional DecisionPolicy (defaults to illustrative_policy_v2).
     top_n_reasons: Number of top positive and negative reason codes to return.
     artifacts_dir: Path to directory containing persisted model artifacts.
     enable_ood: If True, attach advisory OOD detection assessment.
@@ -242,8 +242,19 @@ def assess_applicant(
     )
     principal_reasons = generate_principal_reasons(explanation["increases_risk"])
 
-    # 6. Policy decision based strictly on calibrated PD
-    decision_result = evaluate_decision(calibrated_pd, policy=policy)
+    # 6. Policy decision: calibrated PD against the thresholds, then the hard rules (impossible or
+    #    clearly unaffordable applications never auto-approve; a HIGH OOD flag is one of them).
+    ood_assessment = None
+    if enable_ood:
+        # Prefer the detector packaged with the serving bundle, so the check matches the model.
+        detector = artifacts.ood_detector
+        if detector is None:
+            from src.ood import load_ood_detector
+            detector = load_ood_detector(ood_detector_path)
+        ood_assessment = detector.assess_applicant(raw_frame)
+    decision_result = apply_hard_rules(
+        evaluate_decision(calibrated_pd, policy=policy), raw_frame.iloc[0], ood=ood_assessment, policy=policy
+    )
 
     output: dict[str, Any] = {
         "model_version": artifacts.model_version,
@@ -253,6 +264,7 @@ def assess_applicant(
         "decision": decision_result["decision"],
         "reason_codes": reason_codes,
         "principal_reasons": principal_reasons,
+        "policy_rules": decision_result["policy_rules"],
         "policy": {
             "policy_version": decision_result["policy_version"],
             "thresholds": decision_result["thresholds"],
@@ -263,14 +275,10 @@ def assess_applicant(
         "calibration_version": getattr(artifacts, "calibration_version", "platt_v1.0.0"),
         "feature_pipeline_version": getattr(artifacts, "feature_pipeline_version", "features_v1.0.0"),
     }
-
-    if enable_ood:
-        # Prefer the detector packaged with the serving bundle, so the check matches the model.
-        detector = artifacts.ood_detector
-        if detector is None:
-            from src.ood import load_ood_detector
-            detector = load_ood_detector(ood_detector_path)
-        output["ood_assessment"] = detector.assess_applicant(raw_frame)
+    if decision_result.get("model_decision"):
+        output["model_decision"] = decision_result["model_decision"]
+    if ood_assessment is not None:
+        output["ood_assessment"] = ood_assessment
 
     if enable_uncertainty:
         output["uncertainty"] = _uncertainty_for(
