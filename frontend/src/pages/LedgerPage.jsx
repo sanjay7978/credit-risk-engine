@@ -105,7 +105,7 @@ export default function LedgerPage() {
   const [reloadKey, setReloadKey] = useState(0);
   const ledger = useLedgerPage(decision, page, reloadKey);
   const counts = useDecisionCounts(reloadKey);
-  // Reads the served policy through a non-recording scenario call, which caches thresholds by
+  // Reads the served policy (GET /policy), which caches thresholds by
   // version. Charts then use thresholds only for a case's own recorded version.
   useServedPolicy();
 

@@ -27,3 +27,6 @@ data/processed/
 # Row-level competition data: rebuilt locally (scripts/build_benchmark.py), never committed.
 data/evaluation/*.csv
 data/evaluation/*.csv.gz
+
+# Matplotlib font cache
+.mpl_cache/

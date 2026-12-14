@@ -38,7 +38,7 @@ const submitted = (v) => (Number(v) === 1 ? 'Submitted' : 'Not submitted');
 const RAW = {
   AMT_INCOME_TOTAL: { label: 'Annual income', format: amount },
   AMT_CREDIT: { label: 'Credit amount', format: amount },
-  AMT_ANNUITY: { label: 'Loan annuity', format: amount },
+  AMT_ANNUITY: { label: 'Monthly loan repayment', format: amount },
   AMT_GOODS_PRICE: { label: 'Goods price', format: amount },
   CNT_CHILDREN: { label: 'Number of children', format: count },
   CNT_FAM_MEMBERS: { label: 'Household size', format: count },

@@ -1,7 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  SENTINEL_DAYS_EMPLOYED,
   isPensionerOrUnemployed,
   daysEmployedToYears,
   yearsToDaysEmployed,
@@ -10,7 +9,6 @@ import {
   validateWhatIfInputs,
   buildSimulatePayload,
   buildCounterfactualPayload,
-  parseApiError,
   extractCounterfactualModifications,
   getSliderBounds,
   calculateDerivedRatios,
@@ -64,7 +62,7 @@ describe('Phase 6 Frontend Contract & Integration Tests', () => {
       // Negative annuity
       assert.match(
         validateWhatIfInputs({ credit: 300000, income: 250000, annuity: -500, empYears: 4, goodsPrice: 200000 }),
-        /annuity.*non-negative/i
+        /repayment.*non-negative/i
       );
 
       // Negative tenure

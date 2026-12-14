@@ -50,7 +50,7 @@ The decision engine is intended for **origination-time credit risk assessment** 
 
 ### Engineered Application Ratios
 - `credit_to_income`: Total credit amount relative to annual income.
-- `annuity_to_income`: Annual payment obligations relative to annual income (debt-service ratio proxy).
+- `annuity_to_income`: Monthly repayment (`AMT_ANNUITY`) relative to annual income (debt-service ratio proxy).
 - `goods_to_credit`: Ratio of goods price to financed credit amount.
 - `employment_years`: Transformed employment duration, safely handling the `365243` days pensioner/unemployed sentinel value.
 - `employment_missing`: Indicator flag for applicants missing employment records.

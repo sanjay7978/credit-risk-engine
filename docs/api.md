@@ -78,7 +78,7 @@ The request payload accepts all 50 features defined in `RAW_FEATURES` plus an op
 | `SK_ID_CURR` | `int` | Optional (default: `100000`) | Unique loan application identifier |
 | `AMT_INCOME_TOTAL` | `float` | **Yes** | Total annual income ($> 0$) |
 | `AMT_CREDIT` | `float` | **Yes** | Requested loan credit amount ($> 0$) |
-| `AMT_ANNUITY` | `float` | Optional (`null`) | Loan payment annuity ($\ge 0$) |
+| `AMT_ANNUITY` | `float` | Optional (`null`) | Monthly loan repayment (annuity, $\ge 0$) |
 | `AMT_GOODS_PRICE` | `float` | Optional (`null`) | Price of consumer goods ($\ge 0$) |
 | `NAME_CONTRACT_TYPE` | `string` | **Yes** | `"Cash loans"` or `"Revolving loans"` |
 | `NAME_INCOME_TYPE` | `string` | **Yes** | `"Working"`, `"Commercial associate"`, `"Pensioner"`, etc. |
@@ -194,7 +194,7 @@ curl -X POST http://localhost:8000/assess \
 
 ### 2.4 Pricing and counteroffers
 
-Illustrative risk-based pricing on top of the calibrated PD (`src/pricing.py`, `src/counteroffer.py`). The model is unchanged. Each interest rate is scored at the monthly payment it implies (`AMT_ANNUITY` is treated as the monthly payment), so the PD behind every quote matches its price.
+Illustrative risk-based pricing on top of the calibrated PD (`src/pricing.py`, `src/counteroffer.py`). The model is unchanged. Each interest rate is scored at the monthly payment it implies (`AMT_ANNUITY` is the monthly payment), so the PD behind every quote matches its price.
 
 | Endpoint | Purpose |
 |---|---|

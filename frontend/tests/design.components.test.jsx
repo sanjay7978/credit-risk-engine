@@ -96,7 +96,7 @@ describe('describeDriver: never fabricate an applicant value', () => {
 
   it('falls back to the technical name for unknown features', () => {
     expect(describeDriver(code('SOMETHING_NEW'), applicant)).toMatchObject({ kind: 'unmapped', label: 'SOMETHING_NEW', value: null });
-    expect(labelForFeature('AMT_ANNUITY')).toBe('Loan annuity');
+    expect(labelForFeature('AMT_ANNUITY')).toBe('Monthly loan repayment');
   });
 });
 
@@ -262,7 +262,7 @@ describe('ScenarioDelta', () => {
     const note = screen.getByRole('note');
     expect(note).toHaveTextContent('Crosses the 10% approve threshold: Manual review → Approve');
     expect(screen.getByText('Change in calibrated PD: −6.22 pp')).toBeInTheDocument();
-    expect(screen.getByRole('rowheader', { name: 'Loan annuity' })).toBeInTheDocument();
+    expect(screen.getByRole('rowheader', { name: 'Monthly loan repayment' })).toBeInTheDocument();
     expect(screen.getByText('−50.0%')).toBeInTheDocument();
   });
 

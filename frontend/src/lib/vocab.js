@@ -134,3 +134,24 @@ export const MODEL_CATEGORIES = {
     "WEDNESDAY"
   ]
 };
+
+/**
+ * Display labels for the dataset's raw category values. DISPLAY ONLY: the value sent to the
+ * API is always the encoder's category from MODEL_CATEGORIES.
+ */
+export function categoryLabel(value) {
+  if (value === 'XNA') return 'Not specified';
+  const match = /^(Business Entity|Industry|Trade|Transport): type (\d+)$/i.exec(String(value));
+  if (match) return `${match[1] === 'Business Entity' ? 'Business entity' : match[1]} (category ${match[2]})`;
+  const entity = /^Business Entity Type (\d+)$/.exec(String(value));
+  if (entity) return `Business entity (category ${entity[1]})`;
+  return value;
+}
+
+/** SelectField options for a MODEL_CATEGORIES field: friendly label, exact encoder value. */
+export function categoryOptions(field) {
+  return MODEL_CATEGORIES[field].map((value) => ({ value, label: categoryLabel(value) }));
+}
+
+export const ORGANIZATION_NOTE =
+  "Employer types are the dataset's anonymised categories (for example \"category 3\"), not named industries.";

@@ -57,7 +57,7 @@ describe('Intake form limits', () => {
   it('validateStep applies the same caps to credit, annuity, goods price and employment', () => {
     expect(validateStep(3, { NAME_CONTRACT_TYPE: 'Cash loans', AMT_CREDIT: 100_000_001, AMT_ANNUITY: 10_000_001, AMT_GOODS_PRICE: 100_000_001 })).toEqual({
       AMT_CREDIT: "Requested loan amount can't be more than 100,000,000.",
-      AMT_ANNUITY: "Annual loan annuity payment can't be more than 10,000,000.",
+      AMT_ANNUITY: "Monthly loan repayment can't be more than 10,000,000.",
       AMT_GOODS_PRICE: "Price of goods can't be more than 100,000,000.",
     });
     expect(validateStep(2, { AMT_INCOME_TOTAL: 1, NAME_INCOME_TYPE: 'Working', DAYS_EMPLOYED: -20001 }).DAYS_EMPLOYED).toMatch(/54 years/);

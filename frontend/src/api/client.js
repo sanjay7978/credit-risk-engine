@@ -87,8 +87,9 @@ async function request(path, { method = 'GET', payload, signal, fallbackMessage 
   return response.json();
 }
 
-export function assess(applicant, options = {}) {
-  return request('/assess', { method: 'POST', payload: applicant, ...options });
+export function assess(applicant, { source, ...options } = {}) {
+  // source: 'tour' marks the guided-tour demo case, which the ledger's aggregates leave out.
+  return request(source ? `/assess?source=${encodeURIComponent(source)}` : '/assess', { method: 'POST', payload: applicant, ...options });
 }
 
 export function simulate(payload, options = {}) {
@@ -118,6 +119,14 @@ export function createReview(assessmentId, review, options = {}) {
     ...options,
     fallbackMessage: 'Failed to record the review',
   });
+}
+
+/**
+ * The decision policy in force: version, PD thresholds and hard rules (GET /policy).
+ * Read-only, nothing is recorded.
+ */
+export function getPolicy(options = {}) {
+  return request('/policy', { ...options, fallbackMessage: 'Failed to load the decision policy' });
 }
 
 /** Served (illustrative) pricing assumptions. */

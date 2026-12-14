@@ -141,7 +141,7 @@ export default function ScenarioLab({ applicant, baseline, thresholds, policyVer
             <legend className="lab__group-title">Loan</legend>
           <Slider label="Credit amount" value={inputs.credit} {...bounds.credit} onChange={update('credit')} format={formatAmount} />
           <Slider
-            label="Annuity"
+            label="Monthly repayment"
             value={inputs.annuity === '' ? 0 : inputs.annuity}
             {...bounds.annuity}
             onChange={update('annuity')}

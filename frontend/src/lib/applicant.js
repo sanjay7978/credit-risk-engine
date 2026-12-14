@@ -4,6 +4,7 @@
  */
 
 import { formatAmount } from './format';
+import { categoryLabel } from './vocab';
 import { historySections } from './history';
 
 const SENTINEL_DAYS_EMPLOYED = 365243;
@@ -30,8 +31,8 @@ const SECTIONS = [
     rows: [
       ['Annual income', 'AMT_INCOME_TOTAL', formatAmount],
       ['Income type', 'NAME_INCOME_TYPE'],
-      ['Occupation', 'OCCUPATION_TYPE'],
-      ['Employer type', 'ORGANIZATION_TYPE'],
+      ['Occupation', 'OCCUPATION_TYPE', categoryLabel],
+      ['Employer type', 'ORGANIZATION_TYPE', categoryLabel],
       [
         'Employment length',
         'DAYS_EMPLOYED',
@@ -44,7 +45,7 @@ const SECTIONS = [
     rows: [
       ['Contract type', 'NAME_CONTRACT_TYPE'],
       ['Credit amount', 'AMT_CREDIT', formatAmount],
-      ['Annuity', 'AMT_ANNUITY', formatAmount],
+      ['Monthly repayment', 'AMT_ANNUITY', formatAmount],
       ['Goods price', 'AMT_GOODS_PRICE', formatAmount],
       ['Application', 'WEEKDAY_APPR_PROCESS_START', (v, a) => `${String(v).charAt(0)}${String(v).slice(1).toLowerCase()}${a.HOUR_APPR_PROCESS_START != null ? `, ${String(a.HOUR_APPR_PROCESS_START).padStart(2, '0')}:00` : ''}`],
     ],

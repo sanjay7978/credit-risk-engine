@@ -10,7 +10,6 @@
 ![PostgreSQL](https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white)
 ![React](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
 ![XGBoost](https://img.shields.io/badge/XGBoost-3.4-EB5424)
-![Tests](https://img.shields.io/badge/tests-431%20passing-2EA043)
 
 ### [**Live demo →**](https://credit-risk-web-23vi.onrender.com)
 
@@ -22,9 +21,9 @@
 
 <br />
 
-| **−67%** | **0.0037** | **8.02% vs 8.07%** | **0.681 → 0.731** | **431** |
+| **−67%** | **0.0037** | **8.02% vs 8.07%** | **0.681 → 0.731** | **CI** |
 |:---:|:---:|:---:|:---:|:---:|
-| Brier score after calibration<br /><sub>0.219 → 0.072</sub> | Expected calibration error | Mean predicted PD vs observed default rate | ROC-AUC, champion → shadow challenger<br /><sub>with credit history</sub> | Tests passing |
+| Brier score after calibration<br /><sub>0.219 → 0.072</sub> | Expected calibration error | Mean predicted PD vs observed default rate | ROC-AUC, champion → shadow challenger<br /><sub>with credit history</sub> | Tests on every push<br /><sub>pytest + Vitest</sub> |
 
 <sub>All on the untouched test split of 46,127 applications; see [Results](#results).</sub>
 
@@ -104,7 +103,7 @@ Each case answers four questions in order: the decision, the calibrated PD and w
 </td>
 <td width="50%" valign="top">
 
-**New assessment.** A four-step intake that can start from real dataset rows. Category fields only offer values the serving model's encoder knows, and derived ratios update as you type.
+**New assessment.** A five-step intake that can start from real dataset rows. Category fields only offer values the serving model's encoder knows, and derived ratios update as you type.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/assess-dark.png" />

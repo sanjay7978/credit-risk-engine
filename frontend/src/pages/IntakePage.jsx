@@ -15,7 +15,7 @@ import { formatAmount } from '../lib/format';
 import { HISTORY_FIELDS, HISTORY_GROUPS, fromFormValue, noRecordsHistory, providedHistory, toFormValue, validateHistory } from '../lib/history';
 import { rememberPolicy } from '../lib/policyCache';
 import DescribeBox from './intake/DescribeBox';
-import { MODEL_CATEGORIES } from '../lib/vocab';
+import { MODEL_CATEGORIES, ORGANIZATION_NOTE, categoryOptions } from '../lib/vocab';
 import {
   MAX_ANNUITY,
   MAX_CREDIT,
@@ -100,7 +100,7 @@ function Stepper({ current, onSelect }) {
 function DerivedRatios({ data }) {
   const rows = [
     ['Credit / income', ratio(data.AMT_CREDIT, data.AMT_INCOME_TOTAL), (v) => `${v.toFixed(2)}×`],
-    ['Annuity / income', ratio(data.AMT_ANNUITY, data.AMT_INCOME_TOTAL), (v) => `${(v * 100).toFixed(1)}%`],
+    ['Monthly repayment / annual income', ratio(data.AMT_ANNUITY, data.AMT_INCOME_TOTAL), (v) => `${(v * 100).toFixed(1)}%`],
     ['Goods / credit', ratio(data.AMT_GOODS_PRICE, data.AMT_CREDIT), (v) => `${v.toFixed(2)}×`],
   ];
   return (
@@ -329,10 +329,10 @@ export default function IntakePage() {
               <fieldset className="form-section">
                 <legend className="form-section__title ds-visually-hidden">Income & employment</legend>
                 <div className="form-grid">
-                  <NumberField label="Annual income" badge={fromTextBadge('AMT_INCOME_TOTAL')} value={data.AMT_INCOME_TOTAL} onChange={set('AMT_INCOME_TOTAL')} min={1} max={MAX_INCOME} step={1000} error={errors.AMT_INCOME_TOTAL} hint="Amounts are in the dataset's currency units." />
+                  <NumberField label="Annual income" badge={fromTextBadge('AMT_INCOME_TOTAL')} value={data.AMT_INCOME_TOTAL} onChange={set('AMT_INCOME_TOTAL')} min={1} max={MAX_INCOME} step={1000} error={errors.AMT_INCOME_TOTAL} hint="Amounts are in a single currency, in whole units, with no symbol." />
                   <SelectField label="Income type" badge={fromTextBadge('NAME_INCOME_TYPE')} value={data.NAME_INCOME_TYPE} onChange={set('NAME_INCOME_TYPE')} options={MODEL_CATEGORIES.NAME_INCOME_TYPE} placeholder={data.NAME_INCOME_TYPE == null ? 'Choose the income type' : undefined} error={errors.NAME_INCOME_TYPE} />
-                  <SelectField label="Occupation" badge={fromTextBadge('OCCUPATION_TYPE')} value={data.OCCUPATION_TYPE} onChange={set('OCCUPATION_TYPE')} options={MODEL_CATEGORIES.OCCUPATION_TYPE} placeholder="Not recorded" />
-                  <SelectField label="Employer type" badge={fromTextBadge('ORGANIZATION_TYPE')} value={data.ORGANIZATION_TYPE} onChange={set('ORGANIZATION_TYPE')} options={MODEL_CATEGORIES.ORGANIZATION_TYPE} />
+                  <SelectField label="Occupation" badge={fromTextBadge('OCCUPATION_TYPE')} value={data.OCCUPATION_TYPE} onChange={set('OCCUPATION_TYPE')} options={categoryOptions('OCCUPATION_TYPE')} placeholder="Not recorded" />
+                  <SelectField label="Employer type" badge={fromTextBadge('ORGANIZATION_TYPE')} value={data.ORGANIZATION_TYPE} onChange={set('ORGANIZATION_TYPE')} options={categoryOptions('ORGANIZATION_TYPE')} hint={ORGANIZATION_NOTE} />
                   <div className="ds-field--wide form-employment">
                     <CheckboxField
                       label="Not employed or pensioner"
@@ -364,7 +364,7 @@ export default function IntakePage() {
                 <div className="form-grid">
                   <SelectField label="Contract type" badge={fromTextBadge('NAME_CONTRACT_TYPE')} value={data.NAME_CONTRACT_TYPE} onChange={set('NAME_CONTRACT_TYPE')} options={MODEL_CATEGORIES.NAME_CONTRACT_TYPE} placeholder={data.NAME_CONTRACT_TYPE == null ? 'Choose the contract type' : undefined} error={errors.NAME_CONTRACT_TYPE} />
                   <NumberField label="Credit amount" badge={fromTextBadge('AMT_CREDIT')} value={data.AMT_CREDIT} onChange={set('AMT_CREDIT')} min={1} max={MAX_CREDIT} step={1000} error={errors.AMT_CREDIT} />
-                  <NumberField label="Annuity" badge={fromTextBadge('AMT_ANNUITY')} value={data.AMT_ANNUITY} onChange={set('AMT_ANNUITY')} min={0} max={MAX_ANNUITY} step={100} error={errors.AMT_ANNUITY} hint="Annual repayment amount." />
+                  <NumberField label="Monthly repayment" badge={fromTextBadge('AMT_ANNUITY')} value={data.AMT_ANNUITY} onChange={set('AMT_ANNUITY')} min={0} max={MAX_ANNUITY} step={100} error={errors.AMT_ANNUITY} hint="The regular payment due each month (not the yearly total)." />
                   <NumberField label="Goods price" badge={fromTextBadge('AMT_GOODS_PRICE')} value={data.AMT_GOODS_PRICE} onChange={set('AMT_GOODS_PRICE')} min={0} max={MAX_GOODS_PRICE} step={1000} error={errors.AMT_GOODS_PRICE} hint="Price of goods financed, if any." />
                 </div>
               </fieldset>
@@ -463,7 +463,7 @@ export default function IntakePage() {
             <dl className="kv kv--compact">
               <div className="kv__row"><dt>Income</dt><dd className="ds-num">{formatAmount(data.AMT_INCOME_TOTAL) ?? '—'}</dd></div>
               <div className="kv__row"><dt>Credit</dt><dd className="ds-num">{formatAmount(data.AMT_CREDIT) ?? '—'}</dd></div>
-              <div className="kv__row"><dt>Annuity</dt><dd className="ds-num">{formatAmount(data.AMT_ANNUITY) ?? '—'}</dd></div>
+              <div className="kv__row"><dt>Monthly repayment</dt><dd className="ds-num">{formatAmount(data.AMT_ANNUITY) ?? '—'}</dd></div>
               <div className="kv__row"><dt>Employment</dt><dd>{notEmployed ? 'Not employed / pensioner' : `${daysEmployedToYears(data.DAYS_EMPLOYED) ?? 0} yrs`}</dd></div>
               <div className="kv__row"><dt>Credit history</dt><dd>{historyCount ? `${historyCount} of ${HISTORY_FIELDS.length} fields` : 'Not provided'}</dd></div>
             </dl>
