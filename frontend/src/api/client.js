@@ -6,7 +6,7 @@
  * error detail when present.
  */
 
-import { parseApiError } from '../phase6Helpers';
+import { parseApiError } from '../lib/applicantInputs';
 
 /**
  * The engine's base URL from VITE_API_BASE_URL (build time), else the local engine. A bare host

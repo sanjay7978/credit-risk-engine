@@ -10,8 +10,8 @@ Global SHAP importance ranks features by mean absolute SHAP value over a determi
 
 Phase 2A saves:
 
-- `reports/phase2a/xgboost_shap_summary.png`
-- `reports/phase2a/shap_explanations.json`
+- `reports/calibration_shap/xgboost_shap_summary.png`
+- `reports/calibration_shap/shap_explanations.json`
 
 The top global SHAP features from the Phase 2A validation sample were:
 

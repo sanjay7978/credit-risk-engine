@@ -34,8 +34,8 @@ Predicted Elevated Risk      | False Positives (FP)        | True Positives (TP)
 ```
 
 *Associated Artifacts:*
-- `reports/phase4/error_analysis.json`
-- `reports/phase4/error_analysis_distributions.png`
+- `reports/validation/error_analysis.json`
+- `reports/validation/error_analysis_distributions.png`
 
 ---
 

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import App from '../src/app/App';
 import { BLANK_APPLICATION, applyFill } from '../src/lib/describe';
-import { validateStep } from '../src/phase6Helpers';
+import { validateStep } from '../src/lib/applicantInputs';
 
 /** GET /policy: the served thresholds and hard rules. */
 const SERVED_POLICY = {

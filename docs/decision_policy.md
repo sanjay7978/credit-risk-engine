@@ -61,8 +61,8 @@ PYTHONPATH=. python -m scripts.analyze_thresholds
 | **0.30** | 35.39% | 2.93% | 99.33% | 199 | 3,615 | 7.89% |
 
 *Associated Artifacts:*
-- `reports/phase4/threshold_analysis.json`
-- `reports/phase4/threshold_tradeoffs.png`
+- `reports/validation/threshold_analysis.json`
+- `reports/validation/threshold_tradeoffs.png`
 
 ---
 

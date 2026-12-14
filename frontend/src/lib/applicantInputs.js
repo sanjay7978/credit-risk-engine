@@ -1,5 +1,5 @@
 /**
- * Phase 6 What-If Simulator & Counterfactual Explanation Client Helpers
+ * What-If Simulator & Counterfactual Explanation Client Helpers
  *
  * Provides request builders, response parsers, input validation, unit conversions,
  * and counterfactual-to-simulator mapping aligned with FastAPI Pydantic schemas.

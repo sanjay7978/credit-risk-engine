@@ -1,6 +1,6 @@
 /**
  * Scenario-lab input mapping. Values follow buildSimulatePayload's contract
- * (src/phase6Helpers.js): '' means "not adjustable / not sent", any other value is compared
+ * (src/lib/applicantInputs.js): '' means "not adjustable / not sent", any other value is compared
  * with the submitted application to decide whether it is a modification.
  */
 

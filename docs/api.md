@@ -1,21 +1,21 @@
-# Credit Risk Engine API Documentation (Phase 3)
+# Credit Risk Engine API Documentation
 
-The Phase 3 API provides a RESTful interface for the **Explainable Credit Risk & Loan Default Decision Engine**, connecting client applications to the trained, calibrated, and explainable ML decision pipeline.
+The API provides a RESTful interface for the **Explainable Credit Risk & Loan Default Decision Engine**, connecting client applications to the trained, calibrated, and explainable ML decision pipeline.
 
 ```text
 HTTP Client (React UI / cURL)
         |
         v
-FastAPI Backend (backend/main.py)
+FastAPI Backend (backend/main.py; routes in backend/routers/)
         |  Pydantic Validation (backend/schemas.py)
         v
 Prediction Interface: assess_applicant() (src/predict.py)
         |
-        +---> Phase 1 Preprocessing & Candidate XGBoost (Raw Score)
-        +---> Phase 2A Platt Calibrator (Calibrated Probability of Default)
-        +---> Phase 2A TreeSHAP Explainer (Local Feature Attributions)
-        +---> Phase 2B Reason Code Layer (Human-Readable Explanations)
-        +---> Phase 2B Decision Policy (Risk Category & Lending Action)
+        +---> Preprocessing & Candidate XGBoost (Raw Score)
+        +---> Platt Calibrator (Calibrated Probability of Default)
+        +---> TreeSHAP Explainer (Local Feature Attributions)
+        +---> Reason Code Layer (Human-Readable Explanations)
+        +---> Decision Policy (Risk Category & Lending Action)
         |
         v
 JSON Assessment Response
@@ -61,13 +61,20 @@ Returns three synthetic sample applicants (invented values, not rows from the Ho
 
 ---
 
-### 2.3 Assess Applicant
+### 2.3 Decision policy
+
+* **Endpoint:** `GET /policy`
+* **Response Status:** `200 OK`
+* Returns the policy `/assess` applies: `policy_version` (`illustrative_policy_v2`), the `thresholds` (`approve_threshold`, `review_threshold`), the `hard_rules` (`min_annual_income`, `max_credit_to_income`, `max_annuity_to_income`, `max_credit_amount`) and a `disclaimer`. The workbench draws its policy bands from this response.
+
+### 2.4 Assess Applicant
 
 Evaluates an applicant's raw application-time information, generating a calibrated Probability of Default (PD), risk category, illustrative lending decision, and non-causal adverse action reason codes.
 
 * **Endpoint:** `POST /assess`
 * **Request Content-Type:** `application/json`
-* **Response Status:** `200 OK` (or `422 Unprocessable Entity` on validation failure)
+* **Response Status:** `200 OK` (or `422 Unprocessable Entity` on validation failure, `429` over the rate limit, `503` if the audit record cannot be written)
+* **Query parameter `source`:** `live` (default) or `tour`. `tour` marks the guided-tour demo case; it is recorded, but kept out of the history list, counts, review queue and monitoring unless `GET /history?include_demo=true` is used.
 
 #### Request Body Structure
 
@@ -192,7 +199,15 @@ curl -X POST http://localhost:8000/assess \
 }
 ```
 
-### 2.4 Pricing and counteroffers
+### 2.5 Batch assessment, history and reviews
+
+* `POST /assess/batch`: up to `BATCH_MAX_APPLICANTS` applicants (default 25) in one request. An applicant that cannot be assessed does not fail the batch. The response lists it in `failures` (`[{"index": 3, "message": "..."}]`, with a safe message), counts it in `total_failed`, and commits only the successful assessments.
+* `GET /history`: paginated ledger. Filters: `decision`, `risk_category`, `review_status` (`pending` / `reviewed`), `ambiguous=true`, `q` (case-ID prefix), `sort` (`newest` / `oldest`). `include_demo=true` also lists the guided-tour cases (`source` `tour`), which are otherwise left out.
+* `GET /history/{id}`, `POST /history/{id}/review` (one decision per case; 409 if already reviewed), `GET /reviews`, `GET /reviews/summary`.
+
+The audit ledger is append-only. A database trigger rejects any `UPDATE` or `DELETE` of an `assessment_audit` row, and the foreign keys from reviews, counteroffers, letters and shadow scores are `ON DELETE RESTRICT`, so a recorded case cannot be rewritten or removed.
+
+### 2.6 Pricing and counteroffers
 
 Illustrative risk-based pricing on top of the calibrated PD (`src/pricing.py`, `src/counteroffer.py`). The model is unchanged. Each interest rate is scored at the monthly payment it implies (`AMT_ANNUITY` is the monthly payment), so the PD behind every quote matches its price.
 
@@ -239,7 +254,33 @@ These are illustrative assumptions, not an approved pricing policy. The dataset'
 |---|---|---|
 | `200 OK` | Assessment completed successfully | Full `AssessmentResponse` JSON |
 | `422 Unprocessable Entity` | Schema or domain constraint validation failed | `{"detail": "Validation failed for applicant data: AMT_INCOME_TOTAL must be positive"}` |
-| `500 Internal Server Error` | Unexpected backend or engine exception | `{"detail": "An error occurred during risk assessment: ..."}` |
+| `429 Too Many Requests` | Rate limit reached (see below); `Retry-After` gives the seconds to wait | `{"detail": "Too many requests. Try again in about 12 seconds."}` |
+| `500 Internal Server Error` | Unexpected backend or engine exception | `{"detail": "An error occurred during risk assessment. (request ID: ...)"}` |
+| `503 Service Unavailable` | A database error, or the admin routes are disabled | `{"detail": "A database error occurred. Nothing was changed. Try again shortly. (request ID: ...)"}` |
+
+Every response carries an `X-Request-ID` header, and error messages quote the same ID, so a failure can be found in the server logs.
+
+### 3.1 Rate limits
+
+Limits are per client IP, as `<count>/<seconds>`, kept in memory (they reset when the API restarts). `RATE_LIMIT_ENABLED=0` turns them off.
+
+| Env var | Default | Routes |
+|---|---|---|
+| `RATE_LIMIT_WRITE` | `20/60` | `POST /assess`, `/assess/batch`, `/history/{id}/review`, `/history/{id}/counteroffer`, `/history/{id}/letter` |
+| `RATE_LIMIT_HEAVY` | `10/60` | `POST /assess/risk-map`, `/assess/counteroffers`, `/assess/counterfactual` |
+| `RATE_LIMIT_LIGHT` | `60/60` | `POST /assess/price`, `/assess/simulate` |
+
+The client IP comes from the header named by `CLIENT_IP_HEADER` (default `cf-connecting-ip`), which must be a header the trusted edge sets and overwrites; without it the rightmost `X-Forwarded-For` entry, then the socket address, is used. The AI routes have their own limits (`AI_GUIDE_RATE`, `AI_LETTER_RATE`, `AI_FILL_RATE`).
+
+### 3.2 Model registry routes (`/mlops`)
+
+`POST /mlops/promote`, `/mlops/rollback` and `/mlops/outcomes` change state and need the `X-Admin-Token` header, which must equal `ADMIN_TOKEN`. Without `ADMIN_TOKEN` set they answer 503; a missing or wrong token answers 401. The read routes (`GET /mlops/champion`, `/mlops/models`, `/mlops/shadow/summary`) are open.
+
+Promote and rollback are registry bookkeeping only: they record which bundle is the registry champion, and their response says `"serving_changed": false`. The serving model changes only through the `CHAMPION_BUNDLE_DIR` setting and a restart.
+
+### 3.3 Other configuration
+
+`LOG_FORMAT` (`json` or `text`), `DB_POOL_SIZE` and `DB_MAX_OVERFLOW` (connection pool), `ALLOW_LEGACY_ARTIFACTS=1` (fall back to unverified loose artifacts if a bundle fails to load), `BATCH_MAX_APPLICANTS`, `CORS_ORIGINS`. See the README's Configuration table.
 
 ---
 

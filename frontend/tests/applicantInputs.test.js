@@ -14,9 +14,9 @@ import {
   calculateDerivedRatios,
   validateStep,
   formatCurrency,
-} from '../src/phase6Helpers.js';
+} from '../src/lib/applicantInputs.js';
 
-describe('Phase 6 Frontend Contract & Integration Tests', () => {
+describe('Applicant input helpers', () => {
   const mockApplicant = {
     SK_ID_CURR: 900002,
     AMT_INCOME_TOTAL: 180000.0,

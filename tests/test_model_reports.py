@@ -1,4 +1,4 @@
-"""Integration tests for Phase 4 model validation, calibration, thresholds, and governance."""
+"""Integration tests for the model validation reports, calibration, thresholds, and governance."""
 
 import json
 from pathlib import Path
@@ -13,8 +13,8 @@ client = TestClient(app)
 
 def test_test_set_calibration_report_integrity():
     """Verify test-set calibration report exists and demonstrates Brier score reduction."""
-    report_path = Path("reports/phase4/test_calibration_results.json")
-    assert report_path.exists(), "test_calibration_results.json must exist in reports/phase4"
+    report_path = Path("reports/validation/test_calibration_results.json")
+    assert report_path.exists(), "test_calibration_results.json must exist in reports/validation"
 
     data = json.loads(report_path.read_text())
     assert data["split_evaluated"] == "test (untouched held-out split)"
@@ -27,8 +27,8 @@ def test_test_set_calibration_report_integrity():
 
 def test_threshold_analysis_report_and_policy_tiers():
     """Verify threshold analysis exists, is based on validation split, and risk tiers are monotonic."""
-    report_path = Path("reports/phase4/threshold_analysis.json")
-    assert report_path.exists(), "threshold_analysis.json must exist in reports/phase4"
+    report_path = Path("reports/validation/threshold_analysis.json")
+    assert report_path.exists(), "threshold_analysis.json must exist in reports/validation"
 
     data = json.loads(report_path.read_text())
     assert "validation" in data["dataset_split_used"]
@@ -47,8 +47,8 @@ def test_threshold_analysis_report_and_policy_tiers():
 
 def test_error_analysis_report_and_distribution_separation():
     """Verify error analysis report exists and calibrated PD separates defaulters from non-defaulters."""
-    report_path = Path("reports/phase4/error_analysis.json")
-    assert report_path.exists(), "error_analysis.json must exist in reports/phase4"
+    report_path = Path("reports/validation/error_analysis.json")
+    assert report_path.exists(), "error_analysis.json must exist in reports/validation"
 
     data = json.loads(report_path.read_text())
     assert "quadrant_counts" in data
@@ -64,7 +64,7 @@ def test_error_analysis_report_and_distribution_separation():
     assert def_median > non_def_median
 
 
-def test_model_metadata_contains_phase4_versioning():
+def test_model_metadata_contains_versioning():
     """Verify model_metadata.json contains explicit version and calibration metadata."""
     meta_path = Path("models/model_metadata.json")
     assert meta_path.exists()

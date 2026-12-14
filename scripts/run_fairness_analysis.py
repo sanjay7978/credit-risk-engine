@@ -26,9 +26,9 @@ from src.train import make_splits
 from src.validation import TARGET_COLUMN, validate_application_data
 
 
-def run_phase8_fairness_evaluation(
+def run_fairness_evaluation(
     data_path: str | Path = "data/raw/application_train.csv",
-    output_dir: str | Path = "reports/phase8",
+    output_dir: str | Path = "reports/fairness",
     models_dir: str | Path = "models",
     split_name: str = "test",
     n_bootstraps: int = 500,
@@ -93,9 +93,9 @@ def run_phase8_fairness_evaluation(
     return audit_result
 
 
-def run_legacy_phase5_fairness_evaluation(
+def run_legacy_fairness_evaluation(
     data_path: str | Path = "data/raw/application_train.csv",
-    output_dir: str | Path = "reports/phase5",
+    output_dir: str | Path = "reports/fairness_screen",
     models_dir: str | Path = "models",
     reference_group: str = "35-49",
 ) -> dict:
@@ -156,7 +156,7 @@ def run_legacy_phase5_fairness_evaluation(
 def main():
     parser = argparse.ArgumentParser(description="Credit Risk Engine Fairness & Bias Evaluation Runner")
     parser.add_argument("--data-path", default="data/raw/application_train.csv", help="Path to raw dataset")
-    parser.add_argument("--output-dir", default="reports/phase8", help="Output directory for reports")
+    parser.add_argument("--output-dir", default="reports/fairness", help="Output directory for reports")
     parser.add_argument("--models-dir", default="models", help="Directory containing trained model artifacts")
     parser.add_argument("--split", default="test", choices=["test", "validation"], help="Dataset split to evaluate")
     parser.add_argument("--phase", default=8, type=int, choices=[5, 8], help="Governance phase evaluation version")
@@ -164,14 +164,14 @@ def main():
 
     args = parser.parse_args()
 
-    if args.phase == 5 or "phase5" in str(args.output_dir):
-        run_legacy_phase5_fairness_evaluation(
+    if args.phase == 5 or "fairness_screen" in str(args.output_dir):
+        run_legacy_fairness_evaluation(
             data_path=args.data_path,
             output_dir=args.output_dir,
             models_dir=args.models_dir,
         )
     else:
-        run_phase8_fairness_evaluation(
+        run_fairness_evaluation(
             data_path=args.data_path,
             output_dir=args.output_dir,
             models_dir=args.models_dir,

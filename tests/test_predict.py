@@ -116,6 +116,6 @@ def test_assess_applicant_validates_input_dimensions(sample_applicant_row):
         assess_applicant([1, 2, 3])
 
 
-def test_phase1_credit_risk_predictor_still_works():
+def test_credit_risk_predictor_still_works():
     """Phase 1 CreditRiskPredictor class remains intact and functional."""
     assert CreditRiskPredictor is not None

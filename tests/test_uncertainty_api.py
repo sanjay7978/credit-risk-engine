@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import backend.main
+import backend.routers.assess
 from backend.main import app
 from src import uncertainty
 from src.predict import assess_applicant
@@ -71,7 +72,7 @@ def test_the_monitoring_summary_reports_decision_stability():
 
 
 def test_turning_it_off_leaves_assessments_as_they_were(monkeypatch):
-    monkeypatch.setattr(backend.main, "UNCERTAINTY_ENABLED", False)
+    monkeypatch.setattr(backend.routers.assess, "UNCERTAINTY_ENABLED", False)
     body = client.post("/assess", json=PRESETS["low_risk"]).json()
     assert body["uncertainty"] is None
     detail = client.get(f"/history/{body['assessment_id']}").json()

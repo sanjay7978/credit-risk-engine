@@ -141,6 +141,7 @@ Production scoring utilizes Population Stability Index (PSI) to detect data and 
   - `raw_probability`, `calibrated_pd`, `risk_category`, `decision`
   - `reason_codes` (JSONB TreeSHAP attributions)
   - `model_version`, `calibration_version`, `feature_pipeline_version`, `policy_version`
+- **Immutability**: a database trigger rejects any `UPDATE` or `DELETE` of an `assessment_audit` row, and the foreign keys from reviews, counteroffers, letters and shadow scores are `ON DELETE RESTRICT`. Guided-tour cases are stored with `source='tour'` and excluded from aggregates.
 - **Fail-Safe Integrity Policy**: If PostgreSQL audit persistence fails, the API raises an HTTP 503 error, preventing untracked credit decisions from being issued.
 
 ### Advisory PD range

@@ -11,7 +11,7 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
-    // tests/phase6_integration.test.js uses node:test and runs under `node --test`.
+    // tests/applicantInputs.test.js uses node:test and runs under `node --test`.
     include: ['tests/**/*.test.jsx'],
     setupFiles: ['tests/setup.js'],
   },

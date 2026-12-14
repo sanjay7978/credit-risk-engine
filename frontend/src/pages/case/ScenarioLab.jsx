@@ -13,7 +13,7 @@ import { formatAmount, formatPct } from '../../lib/format';
 import { decisionMeta } from '../../lib/policy';
 import { rememberPolicy } from '../../lib/policyCache';
 import { baselineInputs, inputsFromCounterfactual, inputsFromTerms, toDeltaChanges } from '../../lib/scenario';
-import { buildSimulatePayload, getSliderBounds } from '../../phase6Helpers';
+import { buildSimulatePayload, getSliderBounds } from '../../lib/applicantInputs';
 
 const DEBOUNCE_MS = 350;
 

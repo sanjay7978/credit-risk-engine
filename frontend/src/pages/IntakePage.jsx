@@ -28,7 +28,7 @@ import {
   validateStep,
   yearsToDaysEmployed,
   yearsToDaysPhone,
-} from '../phase6Helpers';
+} from '../lib/applicantInputs';
 import { DEFAULT_PRESETS } from '../presets';
 
 const STEPS = ['Applicant', 'Income & employment', 'Loan request', 'Credit history', 'Review'];

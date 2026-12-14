@@ -103,7 +103,7 @@ def save_shap_outputs(
 ) -> dict:
     """Generate global/local SHAP artifacts from the validation split."""
     root = Path(output_root)
-    reports = root / "reports" / "phase2a"
+    reports = root / "reports" / "calibration_shap"
     reports.mkdir(parents=True, exist_ok=True)
     model, _, transformed, _, _ = prepare_validation_matrix(data_path, output_root)
     global_result = global_explanation(model, transformed, max_rows=max_rows)

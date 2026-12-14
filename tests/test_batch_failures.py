@@ -5,7 +5,7 @@ from pathlib import Path
 
 from fastapi.testclient import TestClient
 
-import backend.main
+import backend.routers.assess
 from backend.main import app
 from src.validation import DataValidationError
 
@@ -14,7 +14,7 @@ PRESETS = json.loads(Path("backend/presets.json").read_text())
 
 
 def _flaky(bad_calls, error):
-    real = backend.main.assess_applicant
+    real = backend.routers.assess.assess_applicant
     calls = {"n": 0}
 
     def wrapper(*args, **kwargs):
@@ -32,7 +32,7 @@ def _total():
 
 
 def test_a_failing_row_is_reported_and_the_rest_are_committed(monkeypatch):
-    monkeypatch.setattr(backend.main, "assess_applicant", _flaky({1}, RuntimeError("secret internal detail 4711")))
+    monkeypatch.setattr(backend.routers.assess, "assess_applicant", _flaky({1}, RuntimeError("secret internal detail 4711")))
     before = _total()
     response = client.post("/assess/batch", json={"applicants": [PRESETS["low_risk"], PRESETS["medium_risk"], PRESETS["high_risk"]]})
     assert response.status_code == 200
@@ -47,13 +47,13 @@ def test_a_failing_row_is_reported_and_the_rest_are_committed(monkeypatch):
 
 
 def test_validation_failures_carry_their_own_message(monkeypatch):
-    monkeypatch.setattr(backend.main, "assess_applicant", _flaky({0}, DataValidationError("income is implausible")))
+    monkeypatch.setattr(backend.routers.assess, "assess_applicant", _flaky({0}, DataValidationError("income is implausible")))
     body = client.post("/assess/batch", json={"applicants": [PRESETS["low_risk"], PRESETS["low_risk"]]}).json()
     assert body["total_failed"] == 1 and body["failures"] == [{"index": 0, "message": "income is implausible"}]
 
 
 def test_a_batch_where_everything_fails_commits_nothing(monkeypatch):
-    monkeypatch.setattr(backend.main, "assess_applicant", _flaky({0, 1}, RuntimeError("boom")))
+    monkeypatch.setattr(backend.routers.assess, "assess_applicant", _flaky({0, 1}, RuntimeError("boom")))
     before = _total()
     response = client.post("/assess/batch", json={"applicants": [PRESETS["low_risk"], PRESETS["high_risk"]]})
     body = response.json()

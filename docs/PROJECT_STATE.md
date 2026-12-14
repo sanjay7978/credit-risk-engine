@@ -38,7 +38,7 @@ The final output is a structured decision assessment containing:
 - **`risk_category`:** The policy risk band (`LOW`, `MEDIUM`, `HIGH`).
 - **`decision`:** The business recommendation (`APPROVE`, `MANUAL_REVIEW`, `REJECT`).
 - **`reason_codes`:** Top model-derived positive attributions (Adverse Factors) and negative attributions (Protective Factors).
-- **`policy` / `model_version`:** Traceable governance identifiers (`illustrative_policy_v1`, `xgboost_calibrated_v1`).
+- **`policy` / `model_version`:** Traceable governance identifiers (`illustrative_policy_v2`, `xgboost_calibrated_v1`).
 
 ### What the Project is NOT
 - **NOT an official credit bureau:** It does not compute or replace FICO, CIBIL, or Experian scores.
@@ -252,7 +252,7 @@ Implemented in [src/explain.py](file:///Users/sanjay/Desktop/credit-risk-engine/
 - **Explainer:** `shap.TreeExplainer` applied to the uncalibrated candidate XGBoost tree ensemble.
 - **Attribution Additivity:** Explains model margin output as:
   $$f(x) = \phi_0 + \sum_{i=1}^M \phi_i$$
-- **Global Explanations:** Deterministic sampling of validation applications computing mean absolute SHAP values (`reports/phase2a/xgboost_shap_summary.png`).
+- **Global Explanations:** Deterministic sampling of validation applications computing mean absolute SHAP values (`reports/calibration_shap/xgboost_shap_summary.png`).
 - **Individual Explanations:** `local_explanation()` partitions feature contributions into positive (risk-increasing) and negative (risk-decreasing) vectors.
 
 ### Model-Derived Risk Reason Codes
@@ -273,7 +273,7 @@ The decision policy strictly consumes **Calibrated PD**, never raw scores or SHA
 Calibrated PD ────────> DecisionPolicy ────────> { Risk Category, Decision Action }
 ```
 
-### Policy Tiers (`illustrative_policy_v1`):
+### Policy Tiers (`illustrative_policy_v2`; v1 had the same PD tiers and no hard rules):
 1. **`LOW` Risk ($\text{PD} < 0.10$):**
    - **Recommended Action:** `APPROVE`
    - **Validation Portfolio Share:** 73.51% (33,910 applicants).
@@ -303,7 +303,7 @@ In [scripts/analyze_thresholds.py](file:///Users/sanjay/Desktop/credit-risk-engi
 
 ## 13. Robustness & Error Analysis
 
-Documented in [docs/error_analysis.md](file:///Users/sanjay/Desktop/credit-risk-engine/docs/error_analysis.md) and [reports/phase4/error_analysis.json](file:///Users/sanjay/Desktop/credit-risk-engine/reports/phase4/error_analysis.json):
+Documented in [docs/error_analysis.md](file:///Users/sanjay/Desktop/credit-risk-engine/docs/error_analysis.md) and [reports/validation/error_analysis.json](file:///Users/sanjay/Desktop/credit-risk-engine/reports/validation/error_analysis.json):
 
 ### Implemented Robustness Diagnostics:
 1. **Untouched Test-Set Evaluation:** Confirmed model discrimination and Brier calibration hold up on completely unseen test data.
@@ -382,7 +382,7 @@ Implemented in [models/model_metadata.json](file:///Users/sanjay/Desktop/credit-
 - **`calibration_version`:** `"platt_scaling_validation_v1"` (Validation-fit Platt logistic regression).
 - **`calibration_method`:** `"sigmoid_platt_scaling"`.
 - **`feature_pipeline_version`:** `"phase1_features_v1"`.
-- **`policy_version`:** `"illustrative_policy_v1"` (`approve_threshold=0.10`, `review_threshold=0.20`).
+- **`policy_version`:** `"illustrative_policy_v2"` (`approve_threshold=0.10`, `review_threshold=0.20`).
 
 ### Champion / Challenger:
 - Baseline Logistic Regression and Candidate XGBoost were evaluated in Phase 1; XGBoost was selected as champion.
@@ -633,7 +633,7 @@ credit-risk-engine/
    - `POST /assess/batch`: High-throughput batch assessment endpoint (up to 100 applicants) with itemized audit records and cohort summary metrics.
 4. **Demographic Fairness & Disparate Impact Evaluation**:
    - Implemented `src/fairness.py` computing subgroup approval rates, default rates, FPR, FNR, and EEOC 4/5ths (80%) selection ratios across age cohorts (`< 25`, `25–34`, `35–49`, `50–64`, `65+` derived from `DAYS_BIRTH`).
-   - Generated `reports/phase5/fairness_analysis.json` and `reports/phase5/fairness_analysis.md`.
+   - Generated `reports/fairness_screen/fairness_analysis.json` and `reports/fairness_screen/fairness_analysis.md`.
 5. **Standardized Model Card**:
    - Authored `docs/model_card.md` covering model architecture, intended uses, limitations, Platt calibration metrics, TreeSHAP non-causal reason codes, and fair lending disclaimers.
 6. **React 19 Audit History Dashboard**:
@@ -722,7 +722,7 @@ credit-risk-engine/
    - **Advisory Governance:** Operates as an underwriter advisory safeguard without modifying calibrated default probabilities.
 
 6. **Comprehensive Governance Artifacts & Test Suite**:
-   - Generated `reports/phase7/robustness_metrics.json` and `reports/phase7/ROBUSTNESS_REPORT.md`.
+   - Generated `reports/robustness/robustness_metrics.json` and `reports/robustness/ROBUSTNESS_REPORT.md`.
    - Added `tests/test_robustness.py` (9 tests), expanding backend suite to **96/96 passing tests** (100% pass rate) and **113 total passing automated tests** across the project.
    - Authored `docs/robustness.md` covering architecture, findings, and underwriter guidelines.
 
@@ -768,8 +768,8 @@ credit-risk-engine/
 
 7. **Artifacts, Runner Scripts & Expanded Test Suite**:
    - Automated test suite expanded to **111/111 passing tests** via `tests/test_phase8_fairness.py` (15 new tests covering guards, CIs, ECE, error parity, triage).
-   - Generated `reports/phase8/fairness_metrics.json` and `reports/phase8/FAIRNESS_REPORT.md`.
-   - Executable via `scripts/run_fairness_analysis.py --split test` and dedicated runner `scripts/run_phase8_fairness.py`.
+   - Generated `reports/fairness/fairness_metrics.json` and `reports/fairness/FAIRNESS_REPORT.md`.
+   - Executable via `scripts/run_fairness_analysis.py --split test` and dedicated runner `scripts/run_fairness_report.py`.
 
 ---
 
@@ -883,10 +883,10 @@ The following bullet points are empirically verified and ready for professional 
 - **Best Discrimination Metric:** Held-out Test ROC-AUC: **0.6813** | Test PR-AUC: **0.1607** | KS Statistic: **0.2636**.
 - **Calibration:** Sigmoid / Platt scaling fit on validation split; Test Brier Score: **0.071610** (67.2% error reduction).
 - **SHAP:** TreeSHAP (`shap.TreeExplainer`) generating exact local attributions and non-causal reason codes.
-- **Risk Policy:** 3-Tier Policy (`illustrative_policy_v1`): `PD < 0.10` $\to$ APPROVE (5.39% default rate); `0.10 <= PD < 0.20` $\to$ MANUAL_REVIEW (13.45% default rate); `PD >= 0.20` $\to$ REJECT (25.63% default rate).
+- **Risk Policy:** 3-Tier Policy (`illustrative_policy_v2`, with hard rules ahead of the PD bands): `PD < 0.10` $\to$ APPROVE (5.39% default rate); `0.10 <= PD < 0.20` $\to$ MANUAL_REVIEW (13.45% default rate); `PD >= 0.20` $\to$ REJECT (25.63% default rate).
 - **Scenario Intelligence:** What-If Simulator and Deterministic Counterfactual Search (`src/counterfactual.py`) with batched inference (~11–15ms warm), normalized relative distance ranking, in-memory execution, and strict non-causal disclaimers.
-- **Fairness & Bias Governance:** Production-grade `FairnessAuditEngine` (`src/fairness.py`, `scripts/run_fairness_analysis.py`, `scripts/run_phase8_fairness.py`); evaluated across 8 dimensions (Age, Gender, Marital Status, Income/Pensioner, Education, Housing, Region Distress, Intersectional); documented in `reports/phase8/FAIRNESS_REPORT.md` and `reports/phase8/fairness_metrics.json`.
-- **Governance:** Comprehensive Model Card published in `docs/model_card.md` covering MRM principles; Robustness report in `reports/phase7/ROBUSTNESS_REPORT.md` and `docs/robustness.md`; Fairness audit report in `reports/phase8/FAIRNESS_REPORT.md`.
+- **Fairness & Bias Governance:** Production-grade `FairnessAuditEngine` (`src/fairness.py`, `scripts/run_fairness_analysis.py`, `scripts/run_fairness_report.py`); evaluated across 8 dimensions (Age, Gender, Marital Status, Income/Pensioner, Education, Housing, Region Distress, Intersectional); documented in `reports/fairness/FAIRNESS_REPORT.md` and `reports/fairness/fairness_metrics.json`.
+- **Governance:** Comprehensive Model Card published in `docs/model_card.md` covering MRM principles; Robustness report in `reports/robustness/ROBUSTNESS_REPORT.md` and `docs/robustness.md`; Fairness audit report in `reports/fairness/FAIRNESS_REPORT.md`.
 - **Robustness & OOD:** Input boundary validation (23/23 passed), local prediction sensitivity analysis (median $\Delta$PD = 0.00000), 8-profile edge-case benchmark suite (100% valid), guarded segment disparity analysis ($N \ge 100, E \ge 10$), and dual-layer OOD anomaly detection (`models/ood_detector.joblib`, 1.35% test FPR, 100% outlier recall).
 - **Backend:** FastAPI 0.115+ (`GET /health`, `GET /presets`, `POST /assess`, `GET /history`, `GET /history/{id}`, `POST /assess/batch`, `POST /assess/simulate`, `POST /assess/counterfactual`) with Pydantic v2 validation and optional `enable_ood` advisory assessment.
 - **Frontend:** React 19 + Vite 8 interactive single-page application with synthetic sample presets, TreeSHAP charts, Audit History Ledger, Policy Boundary Visualizer, What-If Simulator, and Counterfactual Panel.

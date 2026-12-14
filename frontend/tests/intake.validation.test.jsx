@@ -7,7 +7,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { describe, expect, it } from 'vitest';
 
 import IntakePage from '../src/pages/IntakePage';
-import { MAX_INCOME, validateStep } from '../src/phase6Helpers';
+import { MAX_INCOME, validateStep } from '../src/lib/applicantInputs';
 
 function renderIntake() {
   return render(

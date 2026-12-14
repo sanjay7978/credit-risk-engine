@@ -7,6 +7,7 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 import backend.main
+import backend.routers.assess
 from backend.database import SessionLocal
 from backend.main import app
 from backend.models import ShadowScore
@@ -33,15 +34,15 @@ def test_batch_writes_a_shadow_row_per_assessment():
 
 def test_scoring_is_deferred_out_of_the_request_handler(monkeypatch):
     seen = []
-    monkeypatch.setattr(backend.main, "record_shadow", lambda db, assessment_id, applicant: seen.append(assessment_id))
+    monkeypatch.setattr(backend.routers.assess, "record_shadow", lambda db, assessment_id, applicant: seen.append(assessment_id))
     calls_during_handler = []
-    real_add_task = backend.main.BackgroundTasks.add_task
+    real_add_task = backend.routers.assess.BackgroundTasks.add_task
 
     def spy(self, func, *args, **kwargs):
         calls_during_handler.append(list(seen))
         return real_add_task(self, func, *args, **kwargs)
 
-    monkeypatch.setattr(backend.main.BackgroundTasks, "add_task", spy)
+    monkeypatch.setattr(backend.routers.assess.BackgroundTasks, "add_task", spy)
     case = client.post("/assess", json=PRESETS["low_risk"]).json()["assessment_id"]
     assert calls_during_handler == [[]], "nothing was scored before the task was queued"
     assert seen == [case], "and it ran afterwards"
@@ -51,7 +52,7 @@ def test_a_failing_background_task_is_logged_and_never_raises(monkeypatch, caplo
     def explode(*_args):
         raise RuntimeError("session could not be opened")
 
-    monkeypatch.setattr(backend.main, "record_shadow", explode)
+    monkeypatch.setattr(backend.routers.assess, "record_shadow", explode)
     with caplog.at_level(logging.WARNING, logger="credit_risk.api"):
         response = client.post("/assess", json=PRESETS["low_risk"])
     assert response.status_code == 200

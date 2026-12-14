@@ -63,8 +63,8 @@ In Phase 2A, the calibrator was fit on the validation split:
 | **PR-AUC** | 0.174009 | **0.174009** | Unchanged (ranking preserved) |
 
 *Artifacts:*
-- `reports/phase2a/calibration_results.json`
-- `reports/phase2a/xgboost_validation_calibration_curve.png`
+- `reports/calibration_shap/calibration_results.json`
+- `reports/calibration_shap/xgboost_validation_calibration_curve.png`
 
 > [!NOTE]
 > **Methodological Caveat:**  
@@ -90,13 +90,13 @@ PYTHONPATH=. python -m scripts.evaluate_test_calibration
 | **PR-AUC** ↑ | 0.160749 | **0.160749** | Strictly preserved |
 
 *Artifacts:*
-- `reports/phase4/test_calibration_results.json`
-- `reports/phase4/test_calibration_curve.png`
+- `reports/validation/test_calibration_results.json`
+- `reports/validation/test_calibration_curve.png`
 
 ### Interpretation & Findings
 1. **True Generalization:** On the untouched test set, the calibrated Brier score is `0.071610`, closely tracking the validation score (`0.071068`). This confirms that Platt scaling generalizes exceptionally well without overfitting to the calibration split.
 2. **Preservation of Discrimination:** ROC-AUC (`0.6813`) and PR-AUC (`0.1607`) are identical before and after calibration because sigmoid transformation is strictly monotonic.
-3. **Reliability Alignment:** The calibration curve plot (`reports/phase4/test_calibration_curve.png`) demonstrates that quantile-binned mean predicted probabilities closely trace the ideal 45-degree diagonal across the entire range of applicant default scores.
+3. **Reliability Alignment:** The calibration curve plot (`reports/validation/test_calibration_curve.png`) demonstrates that quantile-binned mean predicted probabilities closely trace the ideal 45-degree diagonal across the entire range of applicant default scores.
 
 ---
 

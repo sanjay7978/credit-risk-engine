@@ -9,7 +9,7 @@ import { HISTORY_KEYS, formatHistoryValue, fromFormValue, noRecordsHistory, prov
 import { recallPolicy, rememberPolicy } from '../src/lib/policyCache';
 import { baselineInputs, inputsFromCounterfactual, toDeltaChanges } from '../src/lib/scenario';
 import { parseServerTime } from '../src/lib/time';
-import { buildSimulatePayload } from '../src/phase6Helpers';
+import { buildSimulatePayload } from '../src/lib/applicantInputs';
 import { DEFAULT_PRESETS } from '../src/presets';
 
 describe('scenario inputs', () => {
@@ -84,6 +84,9 @@ describe('champion normalization', () => {
   it('handles the registry record and the filesystem fallback', () => {
     expect(normalizeChampion({ status: 'champion_active_unregistered_db', bundle_id: 'b', bundle_hash: 'h', manifest: { model_version: 'v1' } }))
       .toMatchObject({ source: 'filesystem', bundleId: 'b', manifest: { model_version: 'v1' }, gates: null });
+    const gates = { auc: { gate_name: 'auc', passed: true } };
+    expect(normalizeChampion({ status: 'champion_active_unregistered_db', bundle_id: 'b', bundle_hash: 'h', gate_evaluation_results: gates }))
+      .toMatchObject({ source: 'filesystem', gates });
     expect(normalizeChampion({ bundle_id: 'b', bundle_hash: 'h', status: 'champion', manifest_metadata: {}, gate_evaluation_results: { all_passed: true } }))
       .toMatchObject({ source: 'registry', gates: { all_passed: true } });
   });

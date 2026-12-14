@@ -115,7 +115,7 @@ Each case answers four questions in order: the decision, the calibrated PD and w
 </table>
 
 ### Cases (audit ledger)
-Every recorded assessment, newest first. The PD histogram colors each case by its *recorded* decision; it never re-applies today's policy to old cases.
+Every recorded assessment, newest first. The PD histogram colors each case by its *recorded* decision; it never re-applies today's policy to old cases. The ledger is append-only: a database trigger rejects any `UPDATE` or `DELETE` of an audit row, and the foreign keys from reviews, counteroffers, letters and shadow scores use `ON DELETE RESTRICT`, so a case cannot be removed or rewritten. Cases from the guided tour are stored with `source='tour'` and left out of the history list, counts, review queue and monitoring unless asked for.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/cases-dark.png" />
@@ -228,7 +228,7 @@ The workbench also includes a **scenario lab** for what-if simulation and counte
 
 ```mermaid
 flowchart LR
-    UI["React 19 workbench<br/>(Vite)"] -->|JSON over HTTP| API["FastAPI<br/>backend/main.py"]
+    UI["React 19 workbench<br/>(Vite)"] -->|JSON over HTTP| API["FastAPI<br/>backend/"]
 
     subgraph Engine["Decision pipeline (src/)"]
         direction LR
@@ -368,6 +368,28 @@ The free plans are fine for trying it out, with two limits:
 
 Change `plan` in `render.yaml` to a paid plan to keep it always on.
 
+### Configuration
+
+All settings are environment variables. Only `DATABASE_URL` is required; the rest have defaults. Locally they go in `.env` (see `.env.example`); on Render, `render.yaml` sets them.
+
+| Variable | Default | Effect |
+|---|---|---|
+| `DATABASE_URL` | local Postgres | Database connection; plain `postgres://` URLs are switched to the psycopg 3 driver |
+| `DB_POOL_SIZE`, `DB_MAX_OVERFLOW` | `5`, `5` | Connection pool size; raise only on a bigger database plan |
+| `CORS_ORIGINS` | local dev origins | Comma-separated browser origins allowed to call the API |
+| `LOG_FORMAT` | `json` | `json` for one JSON object per log line, `text` for plain lines; both carry the request ID |
+| `CHAMPION_BUNDLE_DIR` | `models/bundles/champion-v1.0.0` | The bundle that serves; changing it takes a restart |
+| `ALLOW_LEGACY_ARTIFACTS` | unset | `1` lets the API fall back to the loose, unverified artifacts in `models/` when a bundle fails to load; otherwise it fails closed |
+| `RATE_LIMIT_WRITE` | `20/60` | Ledger writes per client IP, as `<count>/<seconds>` |
+| `RATE_LIMIT_HEAVY` | `10/60` | Risk map, counteroffer search and counterfactual search |
+| `RATE_LIMIT_LIGHT` | `60/60` | Price quotes and what-if simulation |
+| `RATE_LIMIT_ENABLED` | `1` | `0` turns the limits off |
+| `CLIENT_IP_HEADER` | `cf-connecting-ip` | Header the trusted edge sets to the real client IP; it must be one the edge overwrites |
+| `BATCH_MAX_APPLICANTS` | `25` | Most applicants in one `POST /assess/batch` |
+| `ADMIN_TOKEN` | unset | Token for the `/mlops` write routes, sent as `X-Admin-Token`; unset keeps them disabled (503) |
+
+The AI, shadow and uncertainty settings are described under Architecture notes above.
+
 The API image installs only the runtime packages: the notebook and test tools in `requirements.txt` are left out. It works with any host that runs a container and supplies `DATABASE_URL` and `PORT`. Plain `postgres://` / `postgresql://` URLs are switched to the psycopg 3 driver automatically.
 
 ---
@@ -380,15 +402,16 @@ The API image installs only the runtime packages: the notebook and test tools in
 | `GET` | `/readiness` | Database connected and champion bundle passes hash verification | — |
 | `GET` | `/health` | Backward-compatible health alias | — |
 | `GET` | `/presets` | Three synthetic sample applicants (invented values, not dataset rows) | — |
-| `POST` | `/assess` | Score, explain, decide, and record one application; optional credit-history fields are scored by the shadow challenger | ✅ |
-| `POST` | `/assess/batch` | Score up to 100 applications in one transaction | ✅ |
+| `GET` | `/policy` | The decision policy in force: version, thresholds and hard rules | — |
+| `POST` | `/assess` | Score, explain, decide, and record one application; optional credit-history fields are scored by the shadow challenger. `?source=tour` marks the guided-tour case, which is kept out of the aggregates | ✅ |
+| `POST` | `/assess/batch` | Score up to `BATCH_MAX_APPLICANTS` (default 25) applications; one that fails is reported in `failures` and the rest are recorded | ✅ |
 | `POST` | `/assess/simulate` | What-if: score modified inputs against the original | — |
 | `POST` | `/assess/counterfactual` | Search minimal actionable changes to reach a target decision | — |
 | `POST` | `/assess/price` | Break-even and suggested rate at the requested (or given) amount and term | — |
 | `POST` | `/assess/counteroffers` | Priced terms the policy would approve, changing only amount and term | — |
 | `GET` | `/pricing/policy` | The served (illustrative) pricing assumptions | — |
 | `POST` | `/history/{id}/counteroffer` | Issue a counteroffer on a declined or referred case (re-priced server-side; one per case; 409 if already issued) | counteroffer |
-| `GET` | `/history` | Paginated ledger, filterable by `decision`, `risk_category`, `review_status` (`pending` / `reviewed`) and `ambiguous=true` (PD range crossed a threshold); `sort=oldest` for the queue; `q` finds cases whose ID starts with the given text | — |
+| `GET` | `/history` | Paginated ledger, filterable by `decision`, `risk_category`, `review_status` (`pending` / `reviewed`) and `ambiguous=true` (PD range crossed a threshold); `sort=oldest` for the queue; `q` finds cases whose ID starts with the given text; `include_demo=true` also lists the guided-tour cases | — |
 | `GET` | `/history/{id}` | Full audit snapshot for one assessment, including its OOD check, principal reasons, review and counteroffer | — |
 | `POST` | `/history/{id}/review` | Record the underwriter's decision (one per case; 409 if already reviewed) | review |
 | `GET` | `/reviews/summary` | Queue size, resolutions, overrides and override rate | — |
@@ -401,9 +424,9 @@ The API image installs only the runtime packages: the notebook and test tools in
 | `GET` | `/mlops/champion` | Active champion metadata | — |
 | `GET` | `/mlops/shadow/summary` | Champion vs shadow challenger: offline test metrics, gates, live agreement, disagreements, realized performance (`window` = recent cases) | — |
 | `GET` | `/mlops/models` | Registered models in every lifecycle state | — |
-| `POST` | `/mlops/promote` | Promote a candidate bundle to champion | registry |
-| `POST` | `/mlops/rollback` | Roll back to a previous champion | registry |
-| `POST` | `/mlops/outcomes` | Record a realized loan outcome | outcomes |
+| `POST` | `/mlops/promote` | Registry bookkeeping: record a candidate as the registry champion. Needs `X-Admin-Token`; does not change what serves | registry |
+| `POST` | `/mlops/rollback` | Registry bookkeeping: roll the registry champion back. Needs `X-Admin-Token`; does not change what serves | registry |
+| `POST` | `/mlops/outcomes` | Record a realized loan outcome. Needs `X-Admin-Token` | outcomes |
 
 <details>
 <summary><b>Example: <code>POST /assess</code></b></summary>
@@ -482,8 +505,8 @@ All figures come from files in [`reports/`](reports/). The held-out test split h
 Expected calibration error on test is 0.0037. Mean calibrated PD (8.02%) is within 0.05 points of the observed default rate (8.07%). Platt scaling is monotonic, so ROC-AUC and PR-AUC don't change.
 
 <p align="center">
-  <img src="reports/phase4/test_calibration_curve.png" alt="Reliability curve on the untouched test split" width="48%" />
-  <img src="reports/phase2a/xgboost_shap_summary.png" alt="Global TreeSHAP summary" width="48%" />
+  <img src="reports/validation/test_calibration_curve.png" alt="Reliability curve on the untouched test split" width="48%" />
+  <img src="reports/calibration_shap/xgboost_shap_summary.png" alt="Global TreeSHAP summary" width="48%" />
 </p>
 
 ### Challenger: credit history and monotonic constraints
@@ -530,11 +553,11 @@ Default rates rise steadily across the bands.
 <details>
 <summary><b>Robustness, drift, and fairness</b></summary>
 
-- **Input robustness:** 23/23 boundary and fail-closed checks pass. For ±1% perturbations of actionable inputs, median ΔPD is 0.000 and P95 ΔPD is 0.007 ([report](reports/phase7/ROBUSTNESS_REPORT.md)).
+- **Input robustness:** 23/23 boundary and fail-closed checks pass. For ±1% perturbations of actionable inputs, median ΔPD is 0.000 and P95 ΔPD is 0.007 ([report](reports/robustness/ROBUSTNESS_REPORT.md)).
 - **Decision-boundary sensitivity:** of the sampled applicants within ±1 point of a threshold (18 near 10%, 4 near 20%), ±1% input perturbations changed the decision in 2.78% and 4.17% of evaluations.
 - **OOD safeguard:** 1.35% false-positive rate on test data, and 100% recall on extreme synthetic outliers. It is advisory and never changes the PD.
 - **Drift:** prediction PSI between validation and test is 0.0002 (stable). A simulated stress batch (−25% income, +30% credit) gives PSI 0.59 and is flagged.
-- **Fairness screening** on the test split ([report](reports/phase8/FAIRNESS_REPORT.md)): of 41 cohorts across 8 dimensions, 13 pass, 3 trigger warnings, 21 are flagged for investigation, and 4 are too small to assess. Applicants under 25 have an approval-rate ratio of 0.66 against the 35–49 reference, below the four-fifths screening level. Their observed default rate is also higher (12.2% against 8.1%). Age and gender are not model inputs. These are screening results for review, not findings of discrimination or proof of fairness.
+- **Fairness screening** on the test split ([report](reports/fairness/FAIRNESS_REPORT.md)): of 41 cohorts across 8 dimensions, 13 pass, 3 trigger warnings, 21 are flagged for investigation, and 4 are too small to assess. Applicants under 25 have an approval-rate ratio of 0.66 against the 35–49 reference, below the four-fifths screening level. Their observed default rate is also higher (12.2% against 8.1%). Age and gender are not model inputs. These are screening results for review, not findings of discrimination or proof of fairness.
 
 </details>
 
@@ -546,7 +569,7 @@ Default rates rise steadily across the bands.
 |---|---|---|
 | Backend (ML, API, database, MLOps, AI) | `PYTHONPATH=. python -m pytest` | **217 passed** |
 | Frontend components, pages and logic (Vitest) | `cd frontend && npx vitest run` | **197 passed** |
-| Frontend contract tests (node:test) | `cd frontend && node --test tests/phase6_integration.test.js` | **17 passed** |
+| Frontend contract tests (node:test) | `cd frontend && node --test tests/applicantInputs.test.js` | **17 passed** |
 
 `npm test` in `frontend/` runs both frontend suites. The API and database tests need Postgres running (step 2 of the quickstart) and `httpx` (`pip install httpx`). They run against a separate `<database>_test` database (created and migrated automatically; override with `TEST_DATABASE_URL`), so they never touch the workbench's audit ledger.
 
@@ -600,7 +623,7 @@ PYTHONPATH=. python scripts/build_pricing_backtest.py        # rebuild the Prici
 PYTHONPATH=. python scripts/build_uncertainty.py             # refit the PD-range profile after a champion change
 PYTHONPATH=. python scripts/evaluate_uncertainty.py          # re-measure it on the test split and rewrite its report
 PYTHONPATH=. python scripts/run_robustness_evaluation.py
-PYTHONPATH=. python scripts/run_phase8_fairness.py
+PYTHONPATH=. python scripts/run_fairness_report.py
 
 # Challenger (needs the Kaggle competition data in data/raw/home-credit-default-risk.zip; not redistributed)
 PYTHONPATH=. python scripts/train_challenger.py              # train, evaluate, gate and pack challenger-v2.0.0
@@ -675,7 +698,7 @@ PYTHONPATH=. python scripts/record_loan_outcomes.py evaluate --min-samples 30
 - **Calibration scope.** Calibration holds on held-out data from the same period. It is not protected against economic regime shifts.
 - **Drift is not performance.** PSI detects distribution shift. Measuring real performance needs matured loan outcomes.
 - **Fairness screening only.** Four-fifths-rule ratios are internal screening heuristics, not ECOA / Regulation B compliance findings.
-- **No authentication.** The API has no auth. The `/mlops/promote`, `/mlops/rollback`, `/mlops/outcomes` and review endpoints change state, and reviewer names are self-declared, so add authentication before exposing the API beyond localhost.
+- **Limited authentication.** The `/mlops/promote`, `/mlops/rollback` and `/mlops/outcomes` routes need the `X-Admin-Token` header (`ADMIN_TOKEN`), but the rest of the API is open: reviewer names on `/history/{id}/review` are self-declared and the rate limits are per client IP. Add real authentication before exposing the API beyond a demo. Promote and rollback only update the registry; the serving model changes through `CHAMPION_BUNDLE_DIR` and a restart.
 
 ---
 

@@ -31,7 +31,7 @@ const EXAMPLE_APPLICANT = DEFAULT_PRESETS.medium_risk.data;
 const EXAMPLE_CF = ENGINE_FIXTURES.medium_risk_counterfactual;
 
 // The assessment pipeline in the order src/predict.py runs it, then audit persistence in
-// backend/main.py. Each step names where it is visible in the workbench.
+// backend/routers/assess.py. Each step names where it is visible in the workbench.
 const WORKFLOW = [
   ['Application', 'file', 'Income, credit, employment, household and bureau fields from the Home Credit application table.', '/assess', 'New assessment'],
   ['Validation', 'shield', 'Required fields, identifiers and domain rules are checked; invalid input is rejected before scoring.', '/assess', 'Intake errors'],

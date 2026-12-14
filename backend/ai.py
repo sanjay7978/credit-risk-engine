@@ -433,9 +433,9 @@ GUIDE_SOURCES: list[tuple[str, str]] = [
     ("docs/mlops_lifecycle.md", "MLOps lifecycle"),
     ("docs/api.md", "API reference"),
     ("reports/challenger/REPORT.md", "Challenger model report"),
-    ("reports/phase5/fairness_analysis.md", "Fairness analysis"),
-    ("reports/phase7/ROBUSTNESS_REPORT.md", "Robustness report"),
-    ("reports/phase8/FAIRNESS_REPORT.md", "Fairness report"),
+    ("reports/fairness_screen/fairness_analysis.md", "Fairness analysis"),
+    ("reports/robustness/ROBUSTNESS_REPORT.md", "Robustness report"),
+    ("reports/fairness/FAIRNESS_REPORT.md", "Fairness report"),
     ("data/evaluation/README.md", "Held-out benchmark"),
     ("frontend/README.md", "Workbench (frontend) guide"),
 ]

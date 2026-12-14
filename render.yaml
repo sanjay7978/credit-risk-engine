@@ -42,6 +42,8 @@ services:
         sync: false
       - key: AI_DAILY_BUDGET_USD
         value: "2.00"
+      - key: LOG_FORMAT
+        value: json
       # Header carrying the real client IP, used for the rate limits. It MUST be a header set by the
       # trusted edge (Render fronts the service with Cloudflare, which sets cf-connecting-ip and
       # overwrites any client-supplied copy). Never name a header the client can send unchecked.

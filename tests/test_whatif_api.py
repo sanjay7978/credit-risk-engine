@@ -1,4 +1,4 @@
-"""Integration tests for Phase 6 FastAPI endpoints (/assess/simulate and /assess/counterfactual)."""
+"""Integration tests for the what-if FastAPI endpoints (/assess/simulate and /assess/counterfactual)."""
 
 import json
 from pathlib import Path
@@ -119,7 +119,7 @@ def test_api_simulate_legacy_key_rejected(presets):
     assert any("applicant" in loc for err_item in err.get("detail", []) for loc in err_item.get("loc", []))
 
 
-def test_api_phase6_endpoints_preserve_audit_isolation(presets):
+def test_api_whatif_endpoints_preserve_audit_isolation(presets):
     """Verifies that What-If simulation and counterfactual search do not write to audit history."""
     medium = presets["medium_risk"]
 
@@ -141,5 +141,5 @@ def test_api_phase6_endpoints_preserve_audit_isolation(presets):
     assert hist_after.status_code == 200
     count_after = hist_after.json()["total_count"]
 
-    assert count_after == count_before, "Phase 6 exploratory calls must not write to the audit ledger."
+    assert count_after == count_before, "What-if exploratory calls must not write to the audit ledger."
 

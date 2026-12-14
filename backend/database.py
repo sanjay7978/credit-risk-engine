@@ -51,10 +51,17 @@ Base = declarative_base()
 
 
 def get_db() -> Generator:
-    """FastAPI dependency yielding a transactional SQLAlchemy session."""
+    """FastAPI dependency yielding a transactional SQLAlchemy session.
+
+    An exception raised by the route rolls the transaction back before the session closes, so the
+    API's database-error handler (backend/deps.py) never leaves a half-done write behind.
+    """
     db = SessionLocal()
     try:
         yield db
+    except Exception:
+        db.rollback()
+        raise
     finally:
         db.close()
 
