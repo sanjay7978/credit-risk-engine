@@ -2,19 +2,20 @@
 
 from __future__ import annotations
 
-import contextvars
 import json
 import logging
 import os
 import re
 import secrets
+import time
 import uuid
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from functools import lru_cache
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request, Response, status
+from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Query, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -23,7 +24,8 @@ from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session, selectinload
 
 from backend import ai
-from backend.database import check_database_health, get_db
+from backend.logging_config import configure_logging, request_id_var as _request_id_var
+from backend.database import SessionLocal, check_database_health, get_db
 from backend.models import AssessmentAudit, CounterOffer, DecisionLetter, GuideAnswer, LoanOutcome, ModelLifecycleEvent, ModelRegistry, ReviewDecision
 from backend.ratelimit import client_ip, rate_limit
 from backend.reviews import classify_review_outcome, review_summary
@@ -50,6 +52,7 @@ from backend.schemas import (
     GuideResponse,
     LetterRequest,
     LoanOutcomeCreateRequest,
+    PolicyResponse,
     PriceRequest,
     PriceResponse,
     PricingPolicyResponse,
@@ -68,8 +71,11 @@ from src.mlops.registry import (
     InvalidStateTransitionError,
     ModelNotFoundError,
     ModelRegistryManager,
+    ensure_serving_bundle_registered,
+    load_gate_results,
     resolve_active_champion_bundle,
 )
+from src.decision import DEFAULT_POLICY
 from src.counterfactual import find_counterfactual, simulate_scenario
 from src.counteroffer import find_counteroffers
 from src.risk_map import build_risk_map
@@ -79,7 +85,22 @@ from src.monitoring import traffic_drift_report
 from src.predict import assess_applicant
 from src.validation import DataValidationError
 
+configure_logging()
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    """On startup, make sure the registry knows the bundle that serves. A down database or a
+    registry error is logged and startup continues."""
+    try:
+        ensure_serving_bundle_registered()
+    except Exception:  # ensure_... never raises; this is belt and braces for startup
+        logger.warning("Serving-bundle registration failed at startup.", exc_info=True)
+    yield
+
+
 app = FastAPI(
+    lifespan=lifespan,
     title="Explainable Credit Risk & Loan Default Decision Engine",
     description="Enterprise API serving calibrated default probability, local TreeSHAP reason codes, policy decisions, audit persistence, What-If simulation, and counterfactual decision intelligence.",
     version="1.2.0",
@@ -112,9 +133,9 @@ def cors_origins(value: str | None) -> list[str]:
 
 
 logger = logging.getLogger("credit_risk.api")  # never log applicant data
+access_logger = logging.getLogger("credit_risk.access")
 
 _REQUEST_ID_RE = re.compile(r"^[A-Za-z0-9._-]{1,64}$")
-_request_id_var: contextvars.ContextVar[str] = contextvars.ContextVar("request_id", default="-")
 
 
 @app.middleware("http")
@@ -127,11 +148,25 @@ async def request_id_middleware(request: Request, call_next):
     request_id = incoming if _REQUEST_ID_RE.match(incoming) else uuid.uuid4().hex
     request.state.request_id = request_id
     token = _request_id_var.set(request_id)
+    started = time.perf_counter()
     try:
-        response = await call_next(request)
-    except Exception:
-        logger.exception("Unhandled error on %s %s (request ID: %s)", request.method, request.url.path, request_id)
-        response = JSONResponse(status_code=500, content={"detail": "Internal server error.", "request_id": request_id})
+        try:
+            response = await call_next(request)
+        except Exception:
+            logger.exception("Unhandled error on %s %s (request ID: %s)", request.method, request.url.path, request_id)
+            response = JSONResponse(status_code=500, content={"detail": "Internal server error.", "request_id": request_id})
+        access_logger.info(
+            "%s %s -> %s",
+            request.method,
+            request.url.path,
+            response.status_code,
+            extra={
+                "method": request.method,
+                "path": request.url.path,
+                "status": response.status_code,
+                "duration_ms": round((time.perf_counter() - started) * 1000, 1),
+            },
+        )
     finally:
         _request_id_var.reset(token)
     response.headers["X-Request-ID"] = request_id
@@ -157,6 +192,15 @@ def _input_error(prefix: str, exc: Exception) -> HTTPException:
     if isinstance(exc, DataValidationError):
         return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=f"{prefix}: {exc}")
     return _server_error(status.HTTP_422_UNPROCESSABLE_ENTITY, "The applicant data could not be scored.", exc)
+
+
+def _batch_failure_message(index: int, exc: Exception) -> str:
+    """A client-safe reason one batch applicant failed: our own validation text, else a generic sentence.
+    The real exception is logged server-side with the request ID."""
+    if isinstance(exc, DataValidationError):
+        return str(exc)
+    logger.error("Batch applicant %d could not be assessed (request ID: %s)", index, _request_id_var.get(), exc_info=exc)
+    return f"The applicant data could not be scored (request ID: {_request_id_var.get()})."
 
 
 def require_admin_token(x_admin_token: str | None = Header(default=None)) -> None:
@@ -244,7 +288,7 @@ OOD_ENABLED = DEFAULT_ENV_CONFIG.enable_ood_safeguard
 UNCERTAINTY_ENABLED = DEFAULT_ENV_CONFIG.enable_uncertainty
 
 
-def _build_audit_record(assessment_id: str, applicant_dict: dict[str, Any], result: dict[str, Any]) -> AssessmentAudit:
+def _build_audit_record(assessment_id: str, applicant_dict: dict[str, Any], result: dict[str, Any], source: str = "live") -> AssessmentAudit:
     """Map one assess_applicant() result onto an immutable audit row."""
     policy_version = (
         result.get("policy", {}).get("policy_version", "illustrative_policy_v2")
@@ -270,7 +314,22 @@ def _build_audit_record(assessment_id: str, applicant_dict: dict[str, Any], resu
         uncertainty=result.get("uncertainty"),
         principal_reasons=result.get("principal_reasons"),
         policy_rules=result.get("policy_rules", []),
+        source=source,
     )
+
+
+def _live_only(query, include_demo: bool = False):
+    """Leave guided-tour demo cases out of a ledger query (source='tour') unless asked."""
+    return query if include_demo else query.where(AssessmentAudit.source == "live")
+
+
+def _shadow_score_in_background(assessment_id: str, applicant_dict: dict[str, Any]) -> None:
+    """Score the challenger after the response is sent, on its own DB session. Never raises."""
+    try:
+        with SessionLocal() as session:
+            record_shadow(session, assessment_id, applicant_dict)
+    except Exception:
+        logger.warning("Background shadow scoring failed for %s.", assessment_id, exc_info=True)
 
 
 @app.get("/liveness", status_code=status.HTTP_200_OK)
@@ -283,6 +342,18 @@ def liveness_check() -> dict[str, str]:
 def health_check() -> dict[str, str]:
     """Liveness health check endpoint (backward-compatible alias)."""
     return {"status": "ok"}
+
+
+def _registry_status(db: Session, bundle_id: str, bundle_hash: str) -> dict[str, Any] | None:
+    """What the model registry says about the serving bundle, or None when it has no matching row (or is down)."""
+    try:
+        record = ModelRegistryManager(db=db).get_bundle_record(bundle_id)
+    except Exception:
+        logger.warning("Could not read the model registry (request ID: %s)", _request_id_var.get(), exc_info=True)
+        return None
+    if record is None or record.bundle_hash != bundle_hash:
+        return None
+    return {"status": record.status, "is_active_champion": record.is_active_champion}
 
 
 @app.get("/readiness", status_code=status.HTTP_200_OK)
@@ -300,6 +371,7 @@ def readiness_check(response: Response, db: Session = Depends(get_db)) -> dict[s
             "bundle_hash": champion_bundle.bundle_hash,
             "model_version": champion_bundle.manifest.get("model_version", "unknown"),
             "policy_version": champion_bundle.manifest.get("policy_version", "unknown"),
+            "registry": _registry_status(db, champion_bundle.bundle_id, champion_bundle.bundle_hash),
         }
     except Exception as exc:
         logger.exception("Champion bundle failed to load (request ID: %s)", _request_id_var.get())
@@ -322,6 +394,25 @@ def readiness_check(response: Response, db: Session = Depends(get_db)) -> dict[s
     }
 
 
+@app.get("/policy", response_model=PolicyResponse, status_code=status.HTTP_200_OK, summary="The decision policy in force: thresholds and hard rules")
+def get_policy() -> dict[str, Any]:
+    """The default DecisionPolicy that /assess applies. Illustrative project assumptions, not an industry standard."""
+    return {
+        "policy_version": DEFAULT_POLICY.policy_version,
+        "thresholds": DEFAULT_POLICY.thresholds,
+        "hard_rules": {
+            "min_annual_income": DEFAULT_POLICY.min_annual_income,
+            "max_credit_to_income": DEFAULT_POLICY.max_credit_to_income,
+            "max_annuity_to_income": DEFAULT_POLICY.max_annuity_to_income,
+            "max_credit_amount": DEFAULT_POLICY.max_credit_amount,
+        },
+        "disclaimer": (
+            "These thresholds and hard rules are illustrative project assumptions. They are not official "
+            "banking, bureau or regulatory credit standards, and not a lending recommendation."
+        ),
+    }
+
+
 @app.get("/presets", status_code=status.HTTP_200_OK)
 def get_presets() -> dict[str, Any]:
     """Return the three synthetic sample applicants (invented values, not dataset rows)."""
@@ -339,6 +430,8 @@ def get_presets() -> dict[str, Any]:
 )
 def assess(
     applicant: ApplicantRequest,
+    background_tasks: BackgroundTasks,
+    source: Literal["live", "tour"] = Query(default="live", description="'tour' marks the guided-tour demo case, kept out of ledger aggregates"),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """Execute end-to-end credit risk assessment for a single applicant and persist audit log.
@@ -366,7 +459,7 @@ def assess(
     # Step 3: Immutable Audit Persistence
     assessment_id = str(uuid.uuid4())
     try:
-        audit_record = _build_audit_record(assessment_id, applicant_dict, result)
+        audit_record = _build_audit_record(assessment_id, applicant_dict, result, source)
         db.add(audit_record)
         db.commit()
     except Exception as exc:
@@ -377,8 +470,9 @@ def assess(
             exc,
         ) from exc
 
-    # Step 4: Shadow-score the challenger beside the committed record (never affects the decision)
-    record_shadow(db, assessment_id, applicant_dict)
+    # Step 4: Shadow-score the challenger beside the committed record after the response is sent
+    # (never affects the decision, and does not add its latency to this request)
+    background_tasks.add_task(_shadow_score_in_background, assessment_id, applicant_dict)
 
     # Step 5: Return response with assessment_id
     result["assessment_id"] = assessment_id
@@ -410,12 +504,13 @@ def get_history(
         pattern="^[0-9a-fA-F-]+$",
         description="Case-ID search: assessment IDs starting with this text (case-insensitive)",
     ),
+    include_demo: bool = Query(default=False, description="Also list guided-tour demo cases (source='tour')"),
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
     """Retrieve historical loan assessments from the audit ledger with optional filtering."""
     try:
-        query = select(AssessmentAudit).options(selectinload(AssessmentAudit.review))
-        count_query = select(func.count(AssessmentAudit.id))
+        query = _live_only(select(AssessmentAudit).options(selectinload(AssessmentAudit.review)), include_demo)
+        count_query = _live_only(select(func.count(AssessmentAudit.id)), include_demo)
 
         if review_status == "pending":
             pending = (AssessmentAudit.decision == "MANUAL_REVIEW") & ~AssessmentAudit.review.has()
@@ -465,6 +560,7 @@ def get_history(
                 ambiguous=bool((rec.uncertainty or {}).get("band_ambiguous")),
                 review_final_decision=rec.review.final_decision if rec.review else None,
                 review_outcome_type=rec.review.outcome_type if rec.review else None,
+                source=rec.source or "live",
             )
             for rec in records
         ]
@@ -571,6 +667,7 @@ def list_recent_reviews(
         rows = db.execute(
             select(ReviewDecision, AssessmentAudit.calibrated_pd, AssessmentAudit.policy_version)
             .join(AssessmentAudit, AssessmentAudit.assessment_id == ReviewDecision.assessment_id)
+            .where(AssessmentAudit.source == "live")
             .order_by(desc(ReviewDecision.created_at))
             .limit(limit)
         ).all()
@@ -588,22 +685,33 @@ def list_recent_reviews(
 )
 def assess_batch(
     batch_request: BatchAssessmentRequest,
+    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
 ) -> dict[str, Any]:
-    """Perform batch risk assessments, persisting each record to the audit ledger."""
+    """Perform batch risk assessments, persisting each successful record to the audit ledger.
+
+    An applicant that cannot be assessed does not fail the batch: it is reported in `failures`
+    (its index and a safe message) and counted in `total_failed`, and only the successful
+    assessments are committed.
+    """
     assessments: list[dict[str, Any]] = []
+    failures: list[dict[str, Any]] = []
     total_requested = len(batch_request.applicants)
     decision_counts = {"APPROVE": 0, "MANUAL_REVIEW": 0, "REJECT": 0}
     risk_counts = {"LOW": 0, "MEDIUM": 0, "HIGH": 0}
     pd_sum = 0.0
     recorded: list[tuple[str, dict[str, Any]]] = []
 
-    for applicant in batch_request.applicants:
-        applicant_dict = applicant.to_applicant_dict()
-        result = assess_applicant(applicant_dict, enable_ood=OOD_ENABLED, enable_uncertainty=UNCERTAINTY_ENABLED)
+    for index, applicant in enumerate(batch_request.applicants):
+        try:
+            applicant_dict = applicant.to_applicant_dict()
+            result = assess_applicant(applicant_dict, enable_ood=OOD_ENABLED, enable_uncertainty=UNCERTAINTY_ENABLED)
+            assessment_id = str(uuid.uuid4())
+            audit_record = _build_audit_record(assessment_id, applicant_dict, result)
+        except Exception as exc:
+            failures.append({"index": index, "message": _batch_failure_message(index, exc)})
+            continue
 
-        assessment_id = str(uuid.uuid4())
-        audit_record = _build_audit_record(assessment_id, applicant_dict, result)
         db.add(audit_record)
         result["assessment_id"] = assessment_id
         assessments.append(result)
@@ -623,16 +731,17 @@ def assess_batch(
         db.rollback()
         raise _server_error(status.HTTP_503_SERVICE_UNAVAILABLE, "Failed to persist batch assessments to database.", exc) from exc
 
-    # Shadow-score the challenger beside each committed record (never affects the decisions).
+    # Shadow-score the challenger beside each committed record, after the response (never affects the decisions).
     for assessment_id, applicant_dict in recorded:
-        record_shadow(db, assessment_id, applicant_dict)
+        background_tasks.add_task(_shadow_score_in_background, assessment_id, applicant_dict)
 
-    mean_pd = round(pd_sum / total_requested, 4) if total_requested > 0 else 0.0
+    mean_pd = round(pd_sum / len(assessments), 4) if assessments else 0.0
 
     return {
         "total_requested": total_requested,
         "total_successful": len(assessments),
-        "total_failed": 0,
+        "total_failed": len(failures),
+        "failures": failures,
         "assessments": assessments,
         "summary": {
             "decision_distribution": decision_counts,
@@ -1013,6 +1122,7 @@ def get_monitoring_summary(
                 AssessmentAudit.ood_assessment,
                 AssessmentAudit.uncertainty,
             )
+            .where(AssessmentAudit.source == "live")
             .order_by(desc(AssessmentAudit.created_at))
             .limit(window)
         ).all()
@@ -1083,24 +1193,47 @@ def mlops_shadow_summary(window: int = Query(default=1000, ge=10, le=10000), db:
         raise _server_error(status.HTTP_503_SERVICE_UNAVAILABLE, "Database error while summarizing shadow scores.", exc) from exc
 
 
-@app.get("/mlops/champion", status_code=status.HTTP_200_OK, summary="Get current active champion model metadata")
+@app.get("/mlops/champion", status_code=status.HTTP_200_OK, summary="The model bundle that is serving, with registry info and gate results")
 def get_mlops_champion(db: Session = Depends(get_db)) -> dict[str, Any]:
-    """Retrieve metadata, gate evaluation results, and version provenance for the active champion."""
-    manager = ModelRegistryManager(db=db)
-    champ = manager.get_champion()
-    if not champ:
-        # Filesystem fallback
-        try:
-            bundle = resolve_active_champion_bundle(db=db)
-            return {
-                "status": "champion_active_unregistered_db",
-                "bundle_id": bundle.bundle_id,
-                "bundle_hash": bundle.bundle_hash,
-                "manifest": bundle.manifest,
-            }
-        except Exception as exc:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No active champion found.") from exc
-    return champ.to_dict()
+    """The bundle that actually serves (CHAMPION_BUNDLE_DIR, else champion-v1.0.0): its id, hash,
+    manifest and gate results.
+
+    The same resolver as /readiness and scoring decides which bundle this is. When the registry has
+    a row for it, the response is that row (status, promotion history, stored gate results); a
+    serving bundle with no row is registered on the spot. If the registry is unavailable the
+    response is the bundle's own manifest with status "champion_active_unregistered_db". Gate results
+    fall back to the bundle's gates_summary.json.
+    """
+    try:
+        bundle = resolve_active_champion_bundle()
+    except Exception as exc:
+        logger.error("Serving champion bundle could not be loaded (request ID: %s)", _request_id_var.get(), exc_info=exc)
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No active champion found.") from exc
+
+    gates = load_gate_results(bundle)
+    record = None
+    try:
+        record = ModelRegistryManager(db=db).get_bundle_record(bundle.bundle_id)
+        if record is None:
+            record = ensure_serving_bundle_registered(bundle, db=db)
+    except Exception:
+        logger.warning("Model registry unavailable for /mlops/champion (request ID: %s)", _request_id_var.get(), exc_info=True)
+        record = None
+
+    if record is not None and record.bundle_hash == bundle.bundle_hash:
+        body = record.to_dict()
+        body["gate_evaluation_results"] = body["gate_evaluation_results"] or gates
+        body["serving"] = True
+        return body
+    return {
+        "status": "champion_active_unregistered_db",
+        "bundle_id": bundle.bundle_id,
+        "bundle_hash": bundle.bundle_hash,
+        "model_version": bundle.manifest.get("model_version"),
+        "manifest": bundle.manifest,
+        "gate_evaluation_results": gates,
+        "serving": True,
+    }
 
 
 @app.get("/mlops/models", status_code=status.HTTP_200_OK, summary="List registered models across all lifecycle states")
@@ -1114,9 +1247,20 @@ def list_mlops_models(
     return [m.to_dict() for m in models]
 
 
-@app.post("/mlops/promote", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin_token)], summary="Promote candidate to active champion")
+_REGISTRY_ONLY_NOTE = (
+    "Registry bookkeeping only: the serving model is set by CHAMPION_BUNDLE_DIR and is unchanged. "
+    "Status pages report the bundle that is serving."
+)
+
+
+@app.post("/mlops/promote", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin_token)], summary="Registry bookkeeping: record a candidate as the registry champion (does not change what serves)")
 def promote_candidate(request: PromoteCandidateRequest, db: Session = Depends(get_db)) -> dict[str, Any]:
-    """Promote a candidate model to champion, automatically demoting the previous champion."""
+    """Record a registered candidate as the registry's champion, demoting the previous one.
+
+    This is registry bookkeeping only. What serves is set by the CHAMPION_BUNDLE_DIR deployment
+    setting (and a restart), which /readiness, /mlops/champion and scoring all follow; promoting here
+    does not switch the serving model, and the response says so.
+    """
     manager = ModelRegistryManager(db=db)
     try:
         promoted = manager.promote_to_champion(
@@ -1124,7 +1268,7 @@ def promote_candidate(request: PromoteCandidateRequest, db: Session = Depends(ge
             reason=request.reason,
             actor=request.actor,
         )
-        return {"status": "success", "promoted": promoted.to_dict()}
+        return {"status": "success", "promoted": promoted.to_dict(), "serving_changed": False, "note": _REGISTRY_ONLY_NOTE}
     except ModelNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except ModelIntegrityError as exc:
@@ -1133,9 +1277,13 @@ def promote_candidate(request: PromoteCandidateRequest, db: Session = Depends(ge
         raise _server_error(status.HTTP_500_INTERNAL_SERVER_ERROR, "An error occurred while updating the model registry.", exc) from exc
 
 
-@app.post("/mlops/rollback", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin_token)], summary="Rollback champion to target or previous model")
+@app.post("/mlops/rollback", status_code=status.HTTP_200_OK, dependencies=[Depends(require_admin_token)], summary="Registry bookkeeping: roll the registry champion back (does not change what serves)")
 def rollback_champion(request: RollbackCandidateRequest, db: Session = Depends(get_db)) -> dict[str, Any]:
-    """Execute model rollback to restore previously verified champion."""
+    """Roll the registry's champion back to a target or previous bundle.
+
+    Registry bookkeeping only, like /mlops/promote: it does not change the serving model. To roll
+    the serving model back, point CHAMPION_BUNDLE_DIR at the earlier bundle and restart.
+    """
     manager = ModelRegistryManager(db=db)
     try:
         rolled_back = manager.rollback_champion(
@@ -1143,7 +1291,7 @@ def rollback_champion(request: RollbackCandidateRequest, db: Session = Depends(g
             reason=request.reason,
             actor=request.actor,
         )
-        return {"status": "success", "restored_champion": rolled_back.to_dict()}
+        return {"status": "success", "restored_champion": rolled_back.to_dict(), "serving_changed": False, "note": _REGISTRY_ONLY_NOTE}
     except ModelNotFoundError as exc:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except InvalidStateTransitionError as exc:

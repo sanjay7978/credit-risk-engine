@@ -102,13 +102,23 @@ def configured_champion_dir() -> Path | None:
     return Path(value) if value else None
 
 
+LEGACY_ARTIFACTS_ENV = "ALLOW_LEGACY_ARTIFACTS"
+
+
+def legacy_artifacts_allowed() -> bool:
+    """Whether a bundle that fails to load may fall back to the loose, unverified files in models/."""
+    return os.environ.get(LEGACY_ARTIFACTS_ENV, "").strip() == "1"
+
+
 @lru_cache(maxsize=4)
 def load_engine_artifacts(artifacts_dir: str = "models") -> DecisionEngineArtifacts:
     """Load and cache Phase 1 candidate model, preprocessor, and Phase 2A calibrator.
 
     Prefers verified Phase 9 ModelBundle when available in artifacts_dir or models/bundles/champion-v1.0.0.
     For the default artifacts_dir, CHAMPION_BUNDLE_DIR overrides that choice, and a configured bundle
-    that fails to load is an error rather than a silent fallback to another model.
+    that fails to load is an error rather than a silent fallback to another model. A discovered
+    bundle that fails to load is logged at ERROR and re-raised, unless ALLOW_LEGACY_ARTIFACTS=1 permits
+    the fallback to the loose artifacts in artifacts_dir.
     """
     root = Path(artifacts_dir)
     _ensure_unpickling_compatibility()
@@ -130,7 +140,10 @@ def load_engine_artifacts(artifacts_dir: str = "models") -> DecisionEngineArtifa
             from src.mlops.bundle import ModelBundle
             return _artifacts_from_bundle(ModelBundle.load(target_bundle_path))
         except Exception:
-            pass  # Fallback to direct file loading if bundle loading fails
+            logger.error("The verified model bundle at %s failed to load.", target_bundle_path, exc_info=True)
+            if not legacy_artifacts_allowed():
+                raise
+            logger.error("ALLOW_LEGACY_ARTIFACTS=1: falling back to the unverified loose artifacts in %s.", root)
 
     preprocessor = joblib.load(root / "candidate" / "xgboost_preprocessor.joblib")
     model = joblib.load(root / "candidate" / "xgboost_model.joblib")

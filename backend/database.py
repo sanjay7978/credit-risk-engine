@@ -32,12 +32,13 @@ def normalize_database_url(url: str) -> str:
 
 DATABASE_URL = normalize_database_url(os.getenv("DATABASE_URL", DEFAULT_DATABASE_URL))
 
-# SQLAlchemy 2.0 Engine with pre-ping connection liveness verification
+# SQLAlchemy 2.0 Engine with pre-ping connection liveness verification. The pool is sized for one
+# small worker; raise DB_POOL_SIZE / DB_MAX_OVERFLOW only for a bigger database plan.
 engine = create_engine(
     DATABASE_URL,
     pool_pre_ping=True,
-    pool_size=10,
-    max_overflow=20,
+    pool_size=int(os.getenv("DB_POOL_SIZE", "5")),
+    max_overflow=int(os.getenv("DB_MAX_OVERFLOW", "5")),
 )
 
 SessionLocal = sessionmaker(

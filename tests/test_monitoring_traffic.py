@@ -73,7 +73,7 @@ def test_report_flags_a_population_unlike_the_reference():
 
 
 @pytest.fixture
-def recent_rows():
+def recent_rows(purge_audit_rows):
     """Insert audit rows dated in the future, so they are the most recent, and remove them afterwards."""
     inserted: list[str] = []
 
@@ -81,12 +81,7 @@ def recent_rows():
         _insert_recent(inserted, count, preset, pd_value, decision)
 
     yield insert
-    db = SessionLocal()
-    try:
-        db.query(AssessmentAudit).filter(AssessmentAudit.assessment_id.in_(inserted)).delete(synchronize_session=False)
-        db.commit()
-    finally:
-        db.close()
+    purge_audit_rows(inserted)
 
 
 def _insert_recent(inserted: list[str], count: int, preset: str, pd_value: float, decision: str) -> None:

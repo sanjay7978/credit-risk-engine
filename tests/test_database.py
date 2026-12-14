@@ -14,7 +14,7 @@ def test_database_health_check():
     assert check_database_health() is True
 
 
-def test_create_and_query_assessment_audit():
+def test_create_and_query_assessment_audit(purge_audit_rows):
     """Verify inserting and retrieving an AssessmentAudit record."""
     db = SessionLocal()
     unique_id = str(uuid.uuid4())
@@ -54,12 +54,11 @@ def test_create_and_query_assessment_audit():
 
     finally:
         # Clean up
-        db.query(AssessmentAudit).filter(AssessmentAudit.assessment_id == unique_id).delete()
-        db.commit()
         db.close()
+        purge_audit_rows([unique_id])
 
 
-def test_assessment_id_unique_constraint():
+def test_assessment_id_unique_constraint(purge_audit_rows):
     """Verify that duplicate assessment_ids trigger IntegrityError."""
     db = SessionLocal()
     duplicate_id = str(uuid.uuid4())
@@ -102,6 +101,5 @@ def test_assessment_id_unique_constraint():
 
     finally:
         db.rollback()
-        db.query(AssessmentAudit).filter(AssessmentAudit.assessment_id == duplicate_id).delete()
-        db.commit()
         db.close()
+        purge_audit_rows([duplicate_id])

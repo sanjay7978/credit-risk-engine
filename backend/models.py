@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, Column, Date, DateTime, Float, ForeignKey, Index, Integer, String, text
+from sqlalchemy import Boolean, CheckConstraint, Column, Date, DateTime, Float, ForeignKey, Index, Integer, String, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 from sqlalchemy.types import JSON
@@ -58,6 +58,17 @@ class AssessmentAudit(Base):
     uncertainty = Column(JsonType, nullable=True)
     # Hard policy rules that fired (src/decision.py); null for records written before they existed
     policy_rules = Column(JsonType, nullable=True)
+    # 'live' for real assessments; 'tour' for the guided-tour demo case, which every ledger
+    # aggregate (history, review queue, monitoring, decision mix) leaves out.
+    source = Column(String(10), nullable=False, default="live", server_default="live")
+
+    # Audit rows are append-only (a database trigger rejects UPDATE and DELETE; see the
+    # audit_integrity migration). Probabilities must be probabilities.
+    __table_args__ = (
+        CheckConstraint("calibrated_pd BETWEEN 0 AND 1", name="ck_assessment_audit_calibrated_pd_range"),
+        CheckConstraint("raw_probability BETWEEN 0 AND 1", name="ck_assessment_audit_raw_probability_range"),
+        CheckConstraint("source IN ('live', 'tour')", name="ck_assessment_audit_source"),
+    )
 
     # Relationship to outcome
     outcome = relationship(
@@ -129,6 +140,7 @@ class AssessmentAudit(Base):
             "principal_reasons": self.principal_reasons,
             "uncertainty": self.uncertainty,
             "policy_rules": self.policy_rules or [],
+            "source": self.source or "live",
             "review": self.review.to_dict() if self.review else None,
             "counteroffer": self.counteroffer.to_dict() if self.counteroffer else None,
             "shadow": self.shadow_scores[-1].to_dict() if self.shadow_scores else None,
@@ -253,7 +265,7 @@ class LoanOutcome(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     assessment_id = Column(
         String(36),
-        ForeignKey("assessment_audit.assessment_id", ondelete="CASCADE"),
+        ForeignKey("assessment_audit.assessment_id", ondelete="RESTRICT"),
         unique=True,
         nullable=False,
         index=True,
@@ -295,7 +307,7 @@ class ReviewDecision(Base):
     review_id = Column(String(36), unique=True, nullable=False, index=True, default=lambda: str(uuid.uuid4()))
     assessment_id = Column(
         String(36),
-        ForeignKey("assessment_audit.assessment_id", ondelete="CASCADE"),
+        ForeignKey("assessment_audit.assessment_id", ondelete="RESTRICT"),
         unique=True,
         nullable=False,
         index=True,
@@ -342,7 +354,7 @@ class CounterOffer(Base):
     offer_id = Column(String(36), unique=True, nullable=False, index=True, default=lambda: str(uuid.uuid4()))
     assessment_id = Column(
         String(36),
-        ForeignKey("assessment_audit.assessment_id", ondelete="CASCADE"),
+        ForeignKey("assessment_audit.assessment_id", ondelete="RESTRICT"),
         unique=True,
         nullable=False,
         index=True,
@@ -404,7 +416,7 @@ class ShadowScore(Base):
     id = Column(Integer, primary_key=True, autoincrement=True)
     assessment_id = Column(
         String(36),
-        ForeignKey("assessment_audit.assessment_id", ondelete="CASCADE"),
+        ForeignKey("assessment_audit.assessment_id", ondelete="RESTRICT"),
         nullable=False,
         index=True,
     )
@@ -446,7 +458,7 @@ class DecisionLetter(Base):
     letter_id = Column(String(36), unique=True, nullable=False, index=True, default=lambda: str(uuid.uuid4()))
     assessment_id = Column(
         String(36),
-        ForeignKey("assessment_audit.assessment_id", ondelete="CASCADE"),
+        ForeignKey("assessment_audit.assessment_id", ondelete="RESTRICT"),
         nullable=False,
         index=True,
     )

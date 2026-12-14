@@ -24,7 +24,6 @@ loss, so profit figures are model-based estimates, not forecasts.
 
 from __future__ import annotations
 
-import copy
 import math
 from dataclasses import asdict, dataclass, field
 from typing import Any
@@ -154,7 +153,7 @@ def apr_grid(max_apr: float = APR_CEILING) -> np.ndarray:
 
 def _terms_row(applicant: dict[str, Any], amount: float, payment: float) -> dict[str, Any]:
     """The applicant with only the loan terms changed (amount, goods price cap, payment)."""
-    row = copy.deepcopy(applicant)
+    row = dict(applicant)  # a flat dict of scalars: a shallow copy is a full copy
     goods = applicant.get("AMT_GOODS_PRICE")
     row["AMT_CREDIT"] = round(float(amount), 2)
     row["AMT_ANNUITY"] = round(float(payment), 2)
@@ -168,9 +167,22 @@ def score_terms(
     *,
     decision_policy: DecisionPolicy | None = None,
 ) -> list[dict[str, Any]]:
-    """Score (amount, months, apr) terms in one batch through the production pipeline."""
+    """Score (amount, months, apr) terms in one batch through the production pipeline.
+
+    Terms that produce the same (amount, payment) row after rounding are scored once.
+    """
     rows = [_terms_row(applicant, a, monthly_payment(a, r, n)) for a, n, r in terms]
-    return batch_predict_pd_and_decision(pd.DataFrame(rows), policy=decision_policy)
+    index_of: dict[tuple[float, float], int] = {}
+    unique_rows: list[dict[str, Any]] = []
+    positions: list[int] = []
+    for row in rows:
+        key = (row["AMT_CREDIT"], row["AMT_ANNUITY"])
+        if key not in index_of:
+            index_of[key] = len(unique_rows)
+            unique_rows.append(row)
+        positions.append(index_of[key])
+    scored = batch_predict_pd_and_decision(pd.DataFrame(unique_rows), policy=decision_policy)
+    return [scored[i] for i in positions]
 
 
 def _quote(amount: float, months: int, apr: float, scored: dict[str, Any], policy: PricingPolicy) -> dict[str, Any]:

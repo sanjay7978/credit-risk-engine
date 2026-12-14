@@ -46,23 +46,30 @@ def classify_review_outcome(model_decision: str, final_decision: str) -> str:
     raise ValueError(f"Cannot classify review of {model_decision!r} as {final_decision!r}")
 
 
+def _live_reviews(query):
+    """Restrict a ReviewDecision query to reviews of live (not guided-tour) cases."""
+    return query.join(AssessmentAudit, AssessmentAudit.assessment_id == ReviewDecision.assessment_id).where(AssessmentAudit.source == "live")
+
+
 def review_summary(db: Session) -> dict[str, Any]:
     """Queue size, resolutions and override rate across the whole ledger."""
     decision_counts = dict(
-        db.execute(select(AssessmentAudit.decision, func.count()).group_by(AssessmentAudit.decision)).all()
+        db.execute(
+            select(AssessmentAudit.decision, func.count()).where(AssessmentAudit.source == "live").group_by(AssessmentAudit.decision)
+        ).all()
     )
     outcome_counts = dict(
-        db.execute(select(ReviewDecision.outcome_type, func.count()).group_by(ReviewDecision.outcome_type)).all()
+        db.execute(_live_reviews(select(ReviewDecision.outcome_type, func.count())).group_by(ReviewDecision.outcome_type)).all()
     )
     resolved = dict(
         db.execute(
-            select(ReviewDecision.final_decision, func.count())
+            _live_reviews(select(ReviewDecision.final_decision, func.count()))
             .where(ReviewDecision.outcome_type == "RESOLVED")
             .group_by(ReviewDecision.final_decision)
         ).all()
     )
     categories = dict(
-        db.execute(select(ReviewDecision.reason_category, func.count()).group_by(ReviewDecision.reason_category)).all()
+        db.execute(_live_reviews(select(ReviewDecision.reason_category, func.count())).group_by(ReviewDecision.reason_category)).all()
     )
 
     manual_total = int(decision_counts.get("MANUAL_REVIEW", 0))

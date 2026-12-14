@@ -14,6 +14,11 @@ cap, and the expected profit is positive. Each offer also carries the advisory d
 
 from __future__ import annotations
 
+import copy
+import hashlib
+import json
+import threading
+from collections import OrderedDict
 from typing import Any
 
 import pandas as pd
@@ -55,6 +60,27 @@ def _request_summary(applicant: dict[str, Any], policy: PricingPolicy, decision_
     }
 
 
+CACHE_SIZE = 64
+_cache: OrderedDict[str, dict[str, Any]] = OrderedDict()
+_cache_lock = threading.Lock()
+
+
+def clear_cache() -> None:
+    with _cache_lock:
+        _cache.clear()
+
+
+def _cache_key(applicant: dict[str, Any], policy: PricingPolicy, decision_policy: DecisionPolicy | None, limit: int) -> str:
+    """Hash of everything the result depends on: the applicant, both policies, the limit and the serving model."""
+    artifacts = load_engine_artifacts()
+    payload = json.dumps(
+        [applicant, policy.to_dict(), repr(decision_policy), limit, artifacts.bundle_hash or id(artifacts)],
+        sort_keys=True,
+        default=str,
+    )
+    return hashlib.sha256(payload.encode()).hexdigest()
+
+
 def find_counteroffers(
     applicant: dict[str, Any],
     *,
@@ -62,7 +88,31 @@ def find_counteroffers(
     decision_policy: DecisionPolicy | None = None,
     limit: int = 3,
 ) -> dict[str, Any]:
-    """Up to `limit` priced offers, each at a different amount, closest to the request first."""
+    """Up to `limit` priced offers, each at a different amount, closest to the request first.
+
+    Results are held in a small LRU cache (CACHE_SIZE entries) keyed on a hash of the applicant,
+    policies, limit and serving bundle; repeated requests skip the grid search. Callers get a copy.
+    """
+    key = _cache_key(applicant, policy, decision_policy, limit)
+    with _cache_lock:
+        if key in _cache:
+            _cache.move_to_end(key)
+            return copy.deepcopy(_cache[key])
+    result = _search(applicant, policy=policy, decision_policy=decision_policy, limit=limit)
+    with _cache_lock:
+        _cache[key] = copy.deepcopy(result)
+        while len(_cache) > CACHE_SIZE:
+            _cache.popitem(last=False)
+    return result
+
+
+def _search(
+    applicant: dict[str, Any],
+    *,
+    policy: PricingPolicy,
+    decision_policy: DecisionPolicy | None,
+    limit: int,
+) -> dict[str, Any]:
     request = _request_summary(applicant, policy, decision_policy)
     base = {
         "request": request,

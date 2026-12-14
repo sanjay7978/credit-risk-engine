@@ -381,6 +381,7 @@ class AssessmentHistoryItem(BaseModel):
     ambiguous: bool = Field(default=False, description="The PD range crossed a policy threshold when this case was assessed")
     review_final_decision: str | None = Field(default=None, description="Underwriter's final decision, when reviewed")
     review_outcome_type: str | None = Field(default=None, description="RESOLVED, CONFIRMED, LOW_SIDE_OVERRIDE or HIGH_SIDE_OVERRIDE")
+    source: Literal["live", "tour"] = Field(default="live", description="'tour' marks a guided-tour demo case (listed only with include_demo)")
 
 
 class AssessmentHistoryResponse(BaseModel):
@@ -661,6 +662,28 @@ class AssessmentDetailResponse(BaseModel):
     counteroffer: CounterofferRecord | None = None
     shadow: ShadowScoreItem | None = None
     letter: DecisionLetterRecord | None = None
+    source: Literal["live", "tour"] = "live"
+
+
+class PolicyThresholds(BaseModel):
+    approve_threshold: float
+    review_threshold: float
+
+
+class PolicyHardRules(BaseModel):
+    min_annual_income: float
+    max_credit_to_income: float
+    max_annuity_to_income: float
+    max_credit_amount: float
+
+
+class PolicyResponse(BaseModel):
+    """The decision policy in force: thresholds and hard rules (illustrative, not an industry standard)."""
+
+    policy_version: str
+    thresholds: PolicyThresholds
+    hard_rules: PolicyHardRules
+    disclaimer: str
 
 
 class BatchAssessmentRequest(BaseModel):
@@ -677,12 +700,20 @@ class BatchAssessmentRequest(BaseModel):
         return value
 
 
+class BatchFailure(BaseModel):
+    """One applicant a batch could not assess: its position in the request and a safe message."""
+
+    index: int
+    message: str
+
+
 class BatchAssessmentResponse(BaseModel):
     """Summary and itemized results of batch assessment."""
 
     total_requested: int
     total_successful: int
     total_failed: int = 0
+    failures: list[BatchFailure] = Field(default_factory=list)
     assessments: list[AssessmentResponse]
     summary: dict[str, Any]
 

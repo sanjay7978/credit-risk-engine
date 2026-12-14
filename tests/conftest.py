@@ -13,6 +13,7 @@ _DEV_URL = make_url(os.getenv("DATABASE_URL", "postgresql+psycopg://credit_risk_
 _TEST_URL = make_url(os.getenv("TEST_DATABASE_URL") or _DEV_URL.set(database=f"{_DEV_URL.database}_test"))
 if _TEST_URL.database == _DEV_URL.database and _TEST_URL.host == _DEV_URL.host and _TEST_URL.port == _DEV_URL.port:
     raise RuntimeError("TEST_DATABASE_URL must not point at the development database.")
+os.environ.setdefault("LOG_FORMAT", "plain")
 os.environ["DATABASE_URL"] = _TEST_URL.render_as_string(hide_password=False)
 
 import numpy as np  # noqa: E402
@@ -54,6 +55,25 @@ def _isolated_test_database():
         if tables:
             connection.execute(text(f"TRUNCATE {', '.join(tables)} RESTART IDENTITY CASCADE"))
     yield
+
+
+@pytest.fixture
+def purge_audit_rows():
+    """Remove audit rows a test inserted. The ledger is append-only (a trigger rejects DELETE), so
+    test cleanup, and only test cleanup, disables the trigger inside one transaction."""
+
+    def purge(assessment_ids) -> None:
+        from backend.database import engine
+
+        ids = list(assessment_ids)
+        if not ids:
+            return
+        with engine.begin() as connection:
+            connection.execute(text("ALTER TABLE assessment_audit DISABLE TRIGGER trg_assessment_audit_immutable"))
+            connection.execute(text("DELETE FROM assessment_audit WHERE assessment_id = ANY(:ids)"), {"ids": ids})
+            connection.execute(text("ALTER TABLE assessment_audit ENABLE TRIGGER trg_assessment_audit_immutable"))
+
+    return purge
 
 
 @pytest.fixture
