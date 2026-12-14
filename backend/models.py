@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import Boolean, Column, DateTime, Float, ForeignKey, Index, Integer, String, text
+from sqlalchemy import Boolean, Column, Date, DateTime, Float, ForeignKey, Index, Integer, String, text
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import relationship
 from sqlalchemy.types import JSON
@@ -493,3 +493,13 @@ class GuideAnswer(Base):
     created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))
     hits = Column(Integer, nullable=False, default=0)
     last_hit_at = Column(DateTime(timezone=True), nullable=True)
+
+
+class AIDailySpend(Base):
+    """Estimated AI spend (USD) per UTC day, so the daily budget survives restarts of the API."""
+
+    __tablename__ = "ai_daily_spend"
+
+    day = Column(Date, primary_key=True)
+    spent_usd = Column(Float, nullable=False, default=0.0)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(timezone.utc))

@@ -25,6 +25,7 @@ from sqlalchemy.orm import Session, selectinload
 from backend import ai
 from backend.database import check_database_health, get_db
 from backend.models import AssessmentAudit, CounterOffer, DecisionLetter, GuideAnswer, LoanOutcome, ModelLifecycleEvent, ModelRegistry, ReviewDecision
+from backend.ratelimit import client_ip, rate_limit
 from backend.reviews import classify_review_outcome, review_summary
 from backend.shadow import record_shadow, shadow_summary
 from backend.schemas import (
@@ -331,6 +332,7 @@ def get_presets() -> dict[str, Any]:
 
 @app.post(
     "/assess",
+    dependencies=[Depends(rate_limit("write"))],
     response_model=AssessmentResponse,
     status_code=status.HTTP_200_OK,
     summary="Assess loan applicant risk with audit persistence",
@@ -506,6 +508,7 @@ def get_assessment_detail(
 
 @app.post(
     "/history/{assessment_id}/review",
+    dependencies=[Depends(rate_limit("write"))],
     response_model=ReviewResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Record the underwriter's decision on an assessment",
@@ -578,9 +581,10 @@ def list_recent_reviews(
 
 @app.post(
     "/assess/batch",
+    dependencies=[Depends(rate_limit("write"))],
     response_model=BatchAssessmentResponse,
     status_code=status.HTTP_200_OK,
-    summary="Batch assessment for up to 100 applicants",
+    summary="Batch assessment (up to BATCH_MAX_APPLICANTS applicants, default 25)",
 )
 def assess_batch(
     batch_request: BatchAssessmentRequest,
@@ -640,6 +644,7 @@ def assess_batch(
 
 @app.post(
     "/assess/simulate",
+    dependencies=[Depends(rate_limit("light"))],
     response_model=SimulationResponse,
     status_code=status.HTTP_200_OK,
     summary="Simulate What-If scenario by modifying applicant variables",
@@ -663,6 +668,7 @@ def simulate(request: SimulationRequest) -> dict[str, Any]:
 
 @app.post(
     "/assess/counterfactual",
+    dependencies=[Depends(rate_limit("heavy"))],
     response_model=CounterfactualResponse,
     status_code=status.HTTP_200_OK,
     summary="Discover minimal-change counterfactual scenario toward a target decision tier",
@@ -706,6 +712,7 @@ def pricing_policy() -> dict[str, Any]:
 
 @app.post(
     "/assess/price",
+    dependencies=[Depends(rate_limit("light"))],
     response_model=PriceResponse,
     status_code=status.HTTP_200_OK,
     summary="Break-even and suggested interest rate for an application (not recorded)",
@@ -725,6 +732,7 @@ def price(request: PriceRequest) -> dict[str, Any]:
 
 @app.post(
     "/assess/counteroffers",
+    dependencies=[Depends(rate_limit("heavy"))],
     response_model=CounterofferSearchResponse,
     status_code=status.HTTP_200_OK,
     summary="Priced counteroffers that change only the loan amount and term (not recorded)",
@@ -744,6 +752,7 @@ def counteroffers(request: CounterofferSearchRequest) -> dict[str, Any]:
 
 @app.post(
     "/assess/risk-map",
+    dependencies=[Depends(rate_limit("heavy"))],
     response_model=RiskMapResponse,
     status_code=status.HTTP_200_OK,
     summary="The decision across a grid of loan amounts and terms (not recorded)",
@@ -763,6 +772,7 @@ def risk_map(request: CounterofferSearchRequest) -> dict[str, Any]:
 
 @app.post(
     "/history/{assessment_id}/counteroffer",
+    dependencies=[Depends(rate_limit("write"))],
     response_model=CounterofferRecord,
     status_code=status.HTTP_201_CREATED,
     summary="Issue a counteroffer on a declined or referred case",
@@ -844,8 +854,8 @@ def issue_counteroffer(
 
 
 def _client_key(request: Request) -> str:
-    """Per-visitor key for the AI rate limits (the client address behind the proxy)."""
-    return request.client.host if request.client else "unknown"
+    """Per-visitor key for the AI rate limits (see backend/ratelimit.py client_ip)."""
+    return client_ip(request)
 
 
 @app.get("/ai/status", status_code=status.HTTP_200_OK, summary="Whether the AI features are on, the model, and today's estimated spend")
@@ -930,6 +940,7 @@ def fill_form_from_text(payload: FillFormRequest, request: Request) -> dict[str,
 
 @app.post(
     "/history/{assessment_id}/letter",
+    dependencies=[Depends(rate_limit("write"))],
     response_model=DecisionLetterRecord,
     status_code=status.HTTP_201_CREATED,
     summary="Draft and record the applicant letter for a declined or counteroffered case",

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from typing import Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -13,6 +14,17 @@ from src.validation import (
     MAX_EMPLOYMENT_YEARS,
     MIN_DAYS_EMPLOYED,
 )
+
+DEFAULT_BATCH_MAX = 25
+
+
+def batch_max_applicants() -> int:
+    """Most applicants in one public POST /assess/batch (BATCH_MAX_APPLICANTS, default 25)."""
+    try:
+        return max(1, int(os.getenv("BATCH_MAX_APPLICANTS", DEFAULT_BATCH_MAX)))
+    except ValueError:
+        return DEFAULT_BATCH_MAX
+
 
 # Category fields the champion's encoder knows (values come from its fitted encoder).
 CATEGORY_FIELDS = (
@@ -652,9 +664,17 @@ class AssessmentDetailResponse(BaseModel):
 
 
 class BatchAssessmentRequest(BaseModel):
-    """Batch assessment request containing up to 100 applicants."""
+    """Batch assessment request; the size cap is BATCH_MAX_APPLICANTS (default 25), read per request."""
 
-    applicants: list[ApplicantRequest] = Field(..., min_length=1, max_length=100)
+    applicants: list[ApplicantRequest] = Field(..., min_length=1)
+
+    @field_validator("applicants")
+    @classmethod
+    def _within_batch_cap(cls, value: list[ApplicantRequest]) -> list[ApplicantRequest]:
+        cap = batch_max_applicants()
+        if len(value) > cap:
+            raise ValueError(f"A batch holds at most {cap} applicants.")
+        return value
 
 
 class BatchAssessmentResponse(BaseModel):
