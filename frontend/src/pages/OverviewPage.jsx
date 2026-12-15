@@ -12,6 +12,7 @@ import Skeleton from '../design/components/Skeleton';
 import StatTile from '../design/components/StatTile';
 import { useSpotlight } from '../design/hooks/usePointerEffects';
 import { useDecisionCounts, useRecentCases, useReviewSummary, useServedPolicy } from '../lib/hooks';
+import HardRules from './case/HardRules';
 import { formatPct, formatThreshold } from '../lib/format';
 import { DECISIONS } from '../lib/policy';
 import { formatDateTimeCompact, shortId } from '../lib/time';
@@ -115,7 +116,7 @@ function ReviewCard({ summary }) {
 
 function PolicyCard({ served }) {
   return (
-    <Card as="section" eyebrow="Decision policy" title="Thresholds in force" subtitle="Read from the engine with a scenario call that is not recorded.">
+    <Card as="section" eyebrow="Decision policy" title="Thresholds in force" subtitle="As served by the engine.">
       {served.status === 'loading' && <Skeleton lines={3} height={10} />}
       {served.status === 'error' && <InlineAlert tone="info" title="Engine unavailable">{served.error.message}</InlineAlert>}
       {served.status === 'ready' && (
@@ -126,6 +127,7 @@ function PolicyCard({ served }) {
           <div className="kv__row"><dt>Reject</dt><dd className="ds-num">PD ≥ {formatThreshold(served.policy.thresholds.review_threshold)}</dd></div>
         </dl>
       )}
+      {served.status === 'ready' && <HardRules rules={served.policy.hard_rules} />}
       <p className="card-note">Illustrative project settings, not an approved credit policy.</p>
     </Card>
   );

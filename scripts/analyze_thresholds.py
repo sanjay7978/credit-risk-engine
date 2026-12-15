@@ -18,7 +18,7 @@ from src.validation import TARGET_COLUMN, validate_application_data
 
 def run_threshold_analysis(
     data_path: str | Path = "data/raw/application_train.csv",
-    output_dir: str | Path = "reports/phase4",
+    output_dir: str | Path = "reports/validation",
     models_dir: str | Path = "models",
 ) -> dict:
     """Analyze threshold tradeoffs strictly using the validation split."""

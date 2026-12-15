@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import backend.main
+import backend.routers.assess
 from backend.main import app
 from src import uncertainty
 from src.predict import assess_applicant
@@ -71,7 +72,7 @@ def test_the_monitoring_summary_reports_decision_stability():
 
 
 def test_turning_it_off_leaves_assessments_as_they_were(monkeypatch):
-    monkeypatch.setattr(backend.main, "UNCERTAINTY_ENABLED", False)
+    monkeypatch.setattr(backend.routers.assess, "UNCERTAINTY_ENABLED", False)
     body = client.post("/assess", json=PRESETS["low_risk"]).json()
     assert body["uncertainty"] is None
     detail = client.get(f"/history/{body['assessment_id']}").json()
@@ -97,13 +98,19 @@ def test_an_unavailable_range_never_fails_the_assessment(monkeypatch):
 
 
 def test_older_records_without_a_range_still_read_cleanly():
-    from backend.database import SessionLocal
-    from backend.models import AssessmentAudit
+    import uuid
 
-    case = client.post("/assess", json=PRESETS["low_risk"]).json()["assessment_id"]
+    from backend.database import SessionLocal
+    from backend.main import _build_audit_record
+    from src.predict import assess_applicant
+
+    # The ledger is append-only, so an older record (written before ranges existed) is inserted
+    # without one rather than edited afterwards.
+    case = str(uuid.uuid4())
+    result = assess_applicant(PRESETS["low_risk"])  # no uncertainty block, as before the feature
+    assert "uncertainty" not in result
     with SessionLocal() as db:
-        record = db.query(AssessmentAudit).filter_by(assessment_id=case).one()
-        record.uncertainty = None
+        db.add(_build_audit_record(case, PRESETS["low_risk"], result))
         db.commit()
     detail = client.get(f"/history/{case}")
     assert detail.status_code == 200 and detail.json()["uncertainty"] is None

@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import backend.main
+import backend.routers.assess
 from backend.main import app
 from src.predict import assess_applicant
 
@@ -64,7 +65,7 @@ def test_batch_records_ood_check(applicant, extreme_applicant):
 
 
 def test_ood_check_can_be_switched_off(applicant, monkeypatch):
-    monkeypatch.setattr(backend.main, "OOD_ENABLED", False)
+    monkeypatch.setattr(backend.routers.assess, "OOD_ENABLED", False)
     response = client.post("/assess", json=applicant)
     assert response.status_code == 200
     assert response.json()["ood_assessment"] is None

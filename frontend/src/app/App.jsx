@@ -1,22 +1,23 @@
 import { LazyMotion, MotionConfig } from 'motion/react';
-import { useEffect } from 'react';
+import { lazy, useEffect } from 'react';
 import { Link, Route, Routes, useLocation } from 'react-router-dom';
 
 import ToastProvider from '../design/components/ToastProvider';
-import CasePage from '../pages/CasePage';
-import ChallengerPage from '../pages/ChallengerPage';
-import GuidePage from '../pages/GuidePage';
-import IntakePage from '../pages/IntakePage';
 import LandingPage from '../pages/LandingPage';
-import LedgerPage from '../pages/LedgerPage';
-import ModelPage from '../pages/ModelPage';
-import MonitoringPage from '../pages/MonitoringPage';
-import OverviewPage from '../pages/OverviewPage';
-import PricingPage from '../pages/PricingPage';
-import ReviewQueuePage from '../pages/ReviewQueuePage';
-import TourPage from '../pages/TourPage';
 import PublicLayout from './PublicLayout';
 import Shell from './Shell';
+
+const CasePage = lazy(() => import('../pages/CasePage'));
+const ChallengerPage = lazy(() => import('../pages/ChallengerPage'));
+const GuidePage = lazy(() => import('../pages/GuidePage'));
+const IntakePage = lazy(() => import('../pages/IntakePage'));
+const LedgerPage = lazy(() => import('../pages/LedgerPage'));
+const ModelPage = lazy(() => import('../pages/ModelPage'));
+const MonitoringPage = lazy(() => import('../pages/MonitoringPage'));
+const OverviewPage = lazy(() => import('../pages/OverviewPage'));
+const PricingPage = lazy(() => import('../pages/PricingPage'));
+const ReviewQueuePage = lazy(() => import('../pages/ReviewQueuePage'));
+const TourPage = lazy(() => import('../pages/TourPage'));
 
 const loadMotionFeatures = () => import('./motionFeatures').then((module) => module.default);
 

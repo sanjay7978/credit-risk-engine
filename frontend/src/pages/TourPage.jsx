@@ -51,7 +51,7 @@ export default function TourPage() {
       }
     }
     try {
-      const result = await assess(DEFAULT_PRESETS.high_risk.data, { signal });
+      const result = await assess(DEFAULT_PRESETS.high_risk.data, { signal, source: 'tour' });
       rememberPolicy(result.policy);
       rememberCaseId(result.assessment_id);
       open(result.assessment_id);

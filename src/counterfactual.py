@@ -90,7 +90,7 @@ def batch_predict_pd_and_decision(
     calibrated_pds = artifacts.calibrator.predict_proba(raw_probs)
 
     results: list[dict[str, Any]] = []
-    for (_, row), raw_p, cal_pd in zip(candidates_df.iterrows(), raw_probs, calibrated_pds):
+    for row, raw_p, cal_pd in zip(candidates_df.to_dict("records"), raw_probs, calibrated_pds):
         dec = apply_hard_rules(evaluate_decision(float(cal_pd), policy=policy), row, policy=policy)
         results.append({
             "pd": round(float(cal_pd), 4),

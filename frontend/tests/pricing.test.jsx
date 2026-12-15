@@ -52,6 +52,14 @@ const SEARCH = {
   disclaimer: 'Model-based scenario only.',
 };
 
+/** GET /policy: the served thresholds and hard rules. */
+const SERVED_POLICY = {
+  policy_version: 'illustrative_policy_v1',
+  thresholds: { approve_threshold: 0.1, review_threshold: 0.2 },
+  hard_rules: { min_annual_income: 1000, max_credit_to_income: 20, max_annuity_to_income: 1, max_credit_amount: 5000000 },
+  disclaimer: 'Illustrative project settings, not an approved credit policy.',
+};
+
 function json(body, status = 200) {
   return { ok: status >= 200 && status < 300, status, json: async () => body };
 }
@@ -60,7 +68,9 @@ function mockApi(routes) {
   const fetchMock = vi.fn(async (url, init = {}) => {
     const { pathname } = new URL(url);
     const key = `${init.method ?? 'GET'} ${pathname}`;
-    const handler = routes[key] ?? (pathname === '/health' ? () => json({ status: 'ok' }) : null);
+    const handler = routes[key]
+      ?? (pathname === '/health' ? () => json({ status: 'ok' }) : null)
+      ?? (key === 'GET /policy' ? () => json(SERVED_POLICY) : null);
     if (!handler) throw new Error(`Unmocked request: ${key}`);
     return handler({ body: init.body ? JSON.parse(init.body) : undefined });
   });

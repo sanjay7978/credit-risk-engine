@@ -327,43 +327,95 @@ class ModelRegistryManager:
                 session.close()
 
 
+DEFAULT_CHAMPION_DIR = Path(__file__).resolve().parent.parent.parent / "models" / "bundles" / "champion-v1.0.0"
+
+
 def resolve_active_champion_bundle(
     db: Optional[Session] = None,
     default_bundle_dir: Optional[Path] = None,
 ) -> ModelBundle:
-    """Resolve and load the verified active champion bundle.
+    """Load and verify the bundle that is actually serving: the single source of truth.
 
-    If database is available, queries ModelRegistry for the active champion.
-    If database is unavailable or empty, falls back to default_bundle_dir or models/bundles/champion-v1.0.0.
+    Serving uses CHAMPION_BUNDLE_DIR when set, else models/bundles/champion-v1.0.0 (src/predict.py
+    resolves it the same way). The registry is bookkeeping about bundles, not the switch, so it is
+    deliberately not consulted: a /mlops/promote can never make a status page show a model that
+    is not the one scoring applicants. `db` is accepted for compatibility and unused.
     """
-    # An explicitly configured serving bundle wins, so readiness reports the model that actually serves.
     from src.predict import configured_champion_dir
 
     configured = configured_champion_dir()
     if configured is not None:
         return ModelBundle.load(configured)
 
-    if default_bundle_dir is None:
-        default_bundle_dir = Path(__file__).resolve().parent.parent.parent / "models" / "bundles" / "champion-v1.0.0"
+    bundle_dir = default_bundle_dir or DEFAULT_CHAMPION_DIR
+    if not bundle_dir.exists():
+        raise FileNotFoundError(f"No champion bundle found at {bundle_dir}.")
+    return ModelBundle.load(bundle_dir)
 
-    # Attempt database lookup if connection is healthy
-    if check_database_health() or db is not None:
+
+def load_gate_results(bundle: ModelBundle) -> Optional[dict[str, Any]]:
+    """The gate results packed with a bundle (gates_summary.json), in the registry's stored shape.
+
+    Returned only when the summary was written for this exact bundle hash. Each gate carries its
+    gate_name, as the registry's own gate_evaluation_results do.
+    """
+    import json
+
+    path = Path(bundle.bundle_dir) / "gates_summary.json"
+    if not path.is_file():
+        return None
+    try:
+        summary = json.loads(path.read_text())
+    except (OSError, ValueError):
+        logger.warning("gates_summary.json for %s is unreadable.", bundle.bundle_id)
+        return None
+    if summary.get("bundle_hash") != bundle.bundle_hash:
+        logger.warning("gates_summary.json does not belong to bundle %s (hash mismatch); ignoring it.", bundle.bundle_id)
+        return None
+    gates = {name: {"gate_name": name, **gate} for name, gate in (summary.get("gates") or {}).items()}
+    return {**summary, "gates": gates}
+
+
+def ensure_serving_bundle_registered(bundle: Optional[ModelBundle] = None, db: Optional[Session] = None) -> Optional[ModelRegistry]:
+    """Idempotently put the serving bundle, with its gate results, in the registry. Never raises.
+
+    - Not registered: register it as a candidate.
+    - The registry has no active champion: promote it (the serving bundle is the champion).
+    - Registered without gate results: fill them in from gates_summary.json.
+    A registry that already has a different active champion is left alone (promote/rollback
+    there is bookkeeping and does not change what serves). Returns the record, or None when
+    the database or bundle is unavailable.
+    """
+    session = db
+    try:
+        session = db or SessionLocal()
+        bundle = bundle or resolve_active_champion_bundle()
+        manager = ModelRegistryManager(db=session)
+        gates = load_gate_results(bundle)
+        record = manager.get_bundle_record(bundle.bundle_id, db=session)
+        if record is None:
+            record = manager.register_candidate(bundle, registered_by="system:self-register", db=session)
+        if record.bundle_hash != bundle.bundle_hash:
+            logger.warning("Registry holds %s with a different hash than the serving bundle; not changing it.", bundle.bundle_id)
+            return record
+        if manager.get_champion(db=session) is None:
+            record = manager.promote_to_champion(
+                bundle.bundle_id, reason="Self-registered: the bundle serving this deployment", actor="system:self-register",
+                gate_results=gates, db=session,
+            )
+        elif record.gate_evaluation_results is None and gates is not None:
+            record.gate_evaluation_results = gates
+            session.commit()
+            session.refresh(record)
+        return record
+    except Exception:
+        logger.warning("Could not register the serving bundle in the model registry.", exc_info=True)
         try:
-            manager = ModelRegistryManager(db=db)
-            champ_record = manager.get_champion()
-            if champ_record:
-                bundle_path = Path(champ_record.bundle_path)
-                bundle = ModelBundle.load(bundle_path)
-                if bundle.bundle_hash != champ_record.bundle_hash:
-                    raise ModelIntegrityError(
-                        f"Active champion bundle hash mismatch: registry={champ_record.bundle_hash}, disk={bundle.bundle_hash}"
-                    )
-                return bundle
-        except Exception as e:
-            logger.warning(f"Could not resolve champion from database registry: {e}. Falling back to filesystem.")
-
-    # Filesystem fallback
-    if default_bundle_dir.exists():
-        return ModelBundle.load(default_bundle_dir)
-
-    raise FileNotFoundError(f"No champion bundle found at {default_bundle_dir} and database lookup failed.")
+            if session is not None:
+                session.rollback()
+        except Exception:
+            pass
+        return None
+    finally:
+        if db is None and session is not None:
+            session.close()

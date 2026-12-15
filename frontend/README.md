@@ -73,7 +73,7 @@ src/
 These are enforced in code and covered by tests:
 
 - **Calibrated PD is the headline.** The raw model score appears only under technical details, labelled as uncalibrated.
-- **Policy bands are drawn only from thresholds the API returned for that exact policy version.** Audit records don't store thresholds, so the case view re-reads them through a scenario call that writes nothing to the audit ledger. If the recorded policy is no longer served, the bands are not drawn.
+- **Policy bands are drawn only from thresholds the API returned for that exact policy version.** Audit records don't store thresholds, so the case view re-reads them from `GET /policy`, which writes nothing to the audit ledger. If the recorded policy is no longer served, the bands are not drawn.
 - **Driver values are never invented.** A value is shown only when the feature maps to a submitted input. Derived features are tagged; one-hot categories say whether they match the applicant.
 - **Explanations and scenarios use non-causal language.** Scenarios are never written to the audit ledger.
 - **Reviews sit beside the model assessment, never over it.** The recorded decision and PD stay as they were; a review adds the final decision, reason and note, and is recorded once.

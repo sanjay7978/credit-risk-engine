@@ -42,6 +42,8 @@ services:
         sync: false
       - key: AI_DAILY_BUDGET_USD
         value: "2.00"
+      - key: LOG_FORMAT
+        value: json
       # Header carrying the real client IP, used for the rate limits. It MUST be a header set by the
       # trusted edge (Render fronts the service with Cloudflare, which sets cf-connecting-ip and
       # overwrites any client-supplied copy). Never name a header the client can send unchecked.
@@ -77,3 +79,23 @@ services:
       - path: /assets/*
         name: Cache-Control
         value: public, max-age=31536000, immutable
+      # Security headers on every response. The CSP lists only what the app loads: its own bundle,
+      # Google Fonts (stylesheet + font files), the API origin, and data:/blob: images and workers
+      # (three.js). No inline scripts or style tags exist in the build; React/three.js set element
+      # styles through the CSSOM, which style-src does not block. If the API's Render name changes,
+      # update the connect-src origin below.
+      - path: /*
+        name: Content-Security-Policy
+        value: "default-src 'self'; script-src 'self'; style-src 'self' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://credit-risk-api-u9u7.onrender.com; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+      - path: /*
+        name: X-Frame-Options
+        value: DENY
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: Permissions-Policy
+        value: camera=(), microphone=(), geolocation=()

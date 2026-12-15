@@ -10,6 +10,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import backend.main
+import backend.routers.monitoring
 from backend.database import SessionLocal
 from backend.main import app
 from backend.models import AssessmentAudit
@@ -73,7 +74,7 @@ def test_report_flags_a_population_unlike_the_reference():
 
 
 @pytest.fixture
-def recent_rows():
+def recent_rows(purge_audit_rows):
     """Insert audit rows dated in the future, so they are the most recent, and remove them afterwards."""
     inserted: list[str] = []
 
@@ -81,12 +82,7 @@ def recent_rows():
         _insert_recent(inserted, count, preset, pd_value, decision)
 
     yield insert
-    db = SessionLocal()
-    try:
-        db.query(AssessmentAudit).filter(AssessmentAudit.assessment_id.in_(inserted)).delete(synchronize_session=False)
-        db.commit()
-    finally:
-        db.close()
+    purge_audit_rows(inserted)
 
 
 def _insert_recent(inserted: list[str], count: int, preset: str, pd_value: float, decision: str) -> None:
@@ -134,11 +130,11 @@ def test_summary_validates_window():
 
 
 def test_summary_explains_a_missing_reference(monkeypatch, tmp_path):
-    monkeypatch.setattr(backend.main, "MONITORING_REFERENCE_PATH", tmp_path / "missing.json")
-    backend.main._monitoring_reference.cache_clear()
+    monkeypatch.setattr(backend.routers.monitoring, "MONITORING_REFERENCE_PATH", tmp_path / "missing.json")
+    backend.routers.monitoring._monitoring_reference.cache_clear()
     try:
         response = client.get("/monitoring/summary")
         assert response.status_code == 503
         assert "build_monitoring_reference" in response.json()["detail"]
     finally:
-        backend.main._monitoring_reference.cache_clear()
+        backend.routers.monitoring._monitoring_reference.cache_clear()

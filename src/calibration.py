@@ -99,7 +99,7 @@ def fit_calibration(
     """Fit Platt scaling on the validation split and persist Phase 2A artifacts."""
     root = Path(output_root)
     artifacts = root / "models"
-    reports = root / "reports" / "phase2a"
+    reports = root / "reports" / "calibration_shap"
     reports.mkdir(parents=True, exist_ok=True)
 
     raw = pd.read_csv(data_path)

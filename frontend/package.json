@@ -8,7 +8,7 @@
     "build": "vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "node --test tests/phase6_integration.test.js && vitest run"
+    "test": "node --test tests/applicantInputs.test.js && vitest run"
   },
   "dependencies": {
     "@react-three/drei": "^10.7.9",

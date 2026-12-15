@@ -5,7 +5,7 @@
  */
 
 import { formatAmount } from './format';
-import { SENTINEL_DAYS_EMPLOYED, daysEmployedToYears } from '../phase6Helpers';
+import { SENTINEL_DAYS_EMPLOYED, daysEmployedToYears } from './applicantInputs';
 
 export const MAX_DESCRIPTION_CHARS = 1500;
 

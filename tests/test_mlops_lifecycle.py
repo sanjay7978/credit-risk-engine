@@ -1,4 +1,4 @@
-"""Phase 9 Production MLOps and Model Lifecycle comprehensive test suite.
+"""Production MLOps and Model Lifecycle comprehensive test suite.
 
 Covers:
   1. Non-circular bundle hashing, tamper detection, and dry-run self tests.

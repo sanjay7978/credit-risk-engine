@@ -11,6 +11,7 @@ import Skeleton from '../design/components/Skeleton';
 import { normalizeChampion } from '../lib/champion';
 import { GOVERNANCE } from '../lib/governance';
 import { useServedPolicy } from '../lib/hooks';
+import HardRules from './case/HardRules';
 import { formatThreshold, shortHash } from '../lib/format';
 import { policyBands } from '../lib/policy';
 import { formatDateTime } from '../lib/time';
@@ -118,7 +119,7 @@ function GatesCard({ gates }) {
 
 function PolicyCard({ served }) {
   return (
-    <Card as="section" eyebrow="Decision policy" title="Thresholds in force" subtitle="Read from the engine with a scenario call that is not recorded.">
+    <Card as="section" eyebrow="Decision policy" title="Thresholds in force" subtitle="As served by the engine.">
       {served.status === 'loading' && <Skeleton lines={3} height={10} />}
       {served.status === 'error' && <InlineAlert tone="info" title="Engine unavailable">{served.error.message}</InlineAlert>}
       {served.status === 'ready' && (
@@ -137,6 +138,7 @@ function PolicyCard({ served }) {
               ))}
             </tbody>
           </table>
+          <HardRules rules={served.policy.hard_rules} />
           <p className="card-note">
             Approve below {formatThreshold(served.policy.thresholds.approve_threshold)}, reject at or above {formatThreshold(served.policy.thresholds.review_threshold)}. These are illustrative project settings, not an approved credit policy.
           </p>

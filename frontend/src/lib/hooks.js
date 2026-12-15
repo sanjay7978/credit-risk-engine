@@ -4,10 +4,9 @@
  */
 import { useEffect, useState } from 'react';
 
-import { REVIEWS_EVENT, getAiStatus, getHistory, getReviewSummary, simulate } from '../api/client';
+import { REVIEWS_EVENT, getAiStatus, getHistory, getPolicy, getReviewSummary } from '../api/client';
 import { DECISIONS } from './policy';
 import { rememberPolicy } from './policyCache';
-import { DEFAULT_PRESETS } from '../presets';
 
 /**
  * Recorded decision counts across the whole ledger (one count query per decision, using the
@@ -47,15 +46,15 @@ export function useRecentCases(limit = 8, reloadKey = 0) {
   return state.key === key ? state : { status: 'loading' };
 }
 
-/** The served policy, read with a non-recorded scenario call on a synthetic sample. */
+/** The served policy (thresholds and hard rules), read from GET /policy. */
 export function useServedPolicy() {
   const [state, setState] = useState({ status: 'loading' });
   useEffect(() => {
     const controller = new AbortController();
-    simulate({ applicant: DEFAULT_PRESETS.medium_risk.data, modifications: {} }, { signal: controller.signal })
-      .then((data) => {
-        rememberPolicy(data.policy);
-        setState({ status: 'ready', policy: data.policy, at: new Date().toISOString() });
+    getPolicy({ signal: controller.signal })
+      .then((policy) => {
+        rememberPolicy(policy);
+        setState({ status: 'ready', policy, at: new Date().toISOString() });
       })
       .catch((error) => {
         if (error?.name !== 'AbortError') setState({ status: 'error', error });

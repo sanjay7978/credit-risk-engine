@@ -18,7 +18,7 @@ from src.validation import validate_application_data
 
 def run_monitoring_demo(
     data_path: str | Path = "data/raw/application_train.csv",
-    output_dir: str | Path = "reports/phase4",
+    output_dir: str | Path = "reports/validation",
     models_dir: str | Path = "models",
 ) -> dict:
     """Run baseline vs held-out comparison and simulated stress-batch drift monitoring."""

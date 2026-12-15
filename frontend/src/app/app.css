@@ -464,7 +464,13 @@ a:hover { text-decoration-color: currentColor; }
     border-bottom: 1px solid var(--ds-border);
   }
   .app-brand { padding: 0; }
-  .app-nav { grid-auto-flow: column; justify-content: start; gap: var(--ds-space-1); order: 3; width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .app-nav { grid-auto-flow: column; justify-content: start; gap: var(--ds-space-1); order: 3; width: 100%; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; scroll-padding-inline: 24px; }
+  /* Edge fades show there are more tabs off-screen in that direction. */
+  .app-nav[data-fade-end='true'] { mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent); }
+  .app-nav[data-fade-start='true'] { mask-image: linear-gradient(to left, #000 calc(100% - 48px), transparent); }
+  .app-nav[data-fade-start='true'][data-fade-end='true'] { mask-image: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent); }
+  .app-nav__group { scroll-snap-align: start; }
+  .app-nav__link { scroll-snap-align: center; }
   .app-nav__group { grid-auto-flow: column; }
   .app-nav__label, .app-sidebar__about { display: none; }
   .app-nav__link::before { left: 10px; right: 10px; top: auto; bottom: 0; width: auto; height: 2px; transform: scaleX(0); }
@@ -1481,3 +1487,15 @@ a:hover { text-decoration-color: currentColor; }
 .risk-map__counts { margin: var(--ds-space-3) 0 0; display: flex; flex-wrap: wrap; gap: var(--ds-space-4); font-size: var(--ds-text-13); color: var(--ds-text-2); }
 .risk-map__counts strong { color: var(--ds-text-1); }
 .lab__loaded { margin: 0 0 var(--ds-space-3); font-size: var(--ds-text-13); color: var(--ds-text-2); }
+
+/* ============================================================ Reduced motion: safety net */
+/* Several transitions use fixed durations rather than the duration tokens. Under
+   prefers-reduced-motion every transition completes at once (animations are handled per
+   component above). Content never waits on a transition or a scroll reveal. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; transition-delay: 0s !important; }
+  html { scroll-behavior: auto; }
+}
+@media print {
+  .reveal, .reveal .workflow__step { opacity: 1 !important; transform: none !important; }
+}

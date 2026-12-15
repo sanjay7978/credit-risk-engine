@@ -1,7 +1,7 @@
 /**
  * Behavior tests for the workbench pages, rendered through the real router against a mocked API.
  */
-import { render, screen, within } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { describe, expect, it, vi } from 'vitest';
@@ -41,6 +41,14 @@ const RECORD = {
 const SUMMARY = (pd, decision) => ({ pd, raw_probability: 0.6, risk_category: 'MEDIUM', decision });
 const SIMULATE_SAME = { original: SUMMARY(0.1543, 'MANUAL_REVIEW'), scenario: SUMMARY(0.1543, 'MANUAL_REVIEW'), changes: [], threshold_crossed: false, decision_change: 'NONE', policy: POLICY, disclaimer: '' };
 
+/** GET /policy: the served thresholds and hard rules. */
+const SERVED_POLICY = {
+  policy_version: 'illustrative_policy_v1',
+  thresholds: { approve_threshold: 0.1, review_threshold: 0.2 },
+  hard_rules: { min_annual_income: 1000, max_credit_to_income: 20, max_annuity_to_income: 1, max_credit_amount: 5000000 },
+  disclaimer: 'Illustrative project settings, not an approved credit policy.',
+};
+
 function json(body, status = 200) {
   return { ok: status >= 200 && status < 300, status, json: async () => body };
 }
@@ -50,7 +58,9 @@ function mockApi(routes) {
   const fetchMock = vi.fn(async (url, init = {}) => {
     const { pathname, searchParams } = new URL(url);
     const key = `${init.method ?? 'GET'} ${pathname}`;
-    const handler = routes[key] ?? (pathname === '/health' ? () => json({ status: 'ok' }) : null);
+    const handler = routes[key]
+      ?? (pathname === '/health' ? () => json({ status: 'ok' }) : null)
+      ?? (key === 'GET /policy' ? () => json(SERVED_POLICY) : null);
     if (!handler) throw new Error(`Unmocked request: ${key}`);
     return handler({ searchParams, body: init.body ? JSON.parse(init.body) : undefined });
   });
@@ -63,13 +73,16 @@ function LocationProbe() {
   return <div data-testid="location">{`${location.pathname}${location.search}`}</div>;
 }
 
-function renderAt(path) {
-  return render(
+/** Renders the app and waits for the route's lazily loaded page code. */
+async function renderAt(path) {
+  const view = render(
     <MemoryRouter initialEntries={[path]}>
       <App />
       <LocationProbe />
     </MemoryRouter>,
   );
+  await waitFor(() => expect(screen.queryByText('Loading page')).not.toBeInTheDocument());
+  return view;
 }
 
 describe('New assessment', () => {
@@ -80,7 +93,7 @@ describe('New assessment', () => {
       'POST /assess/simulate': () => json(SIMULATE_SAME),
     });
     const user = userEvent.setup();
-    renderAt('/assess');
+    await renderAt('/assess');
 
     expect(screen.getByRole('heading', { level: 1, name: 'New assessment' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Continue' }));
@@ -114,7 +127,7 @@ describe('New assessment', () => {
       'POST /assess/simulate': () => json(SIMULATE_SAME),
     });
     const user = userEvent.setup();
-    renderAt('/assess');
+    await renderAt('/assess');
     for (let i = 0; i < 3; i += 1) await user.click(screen.getByRole('button', { name: 'Continue' }));
 
     await user.click(screen.getByLabelText('No credit history available'));
@@ -143,7 +156,7 @@ describe('New assessment', () => {
   it('sends no history fields when the history step is skipped', async () => {
     const api = mockApi({ 'POST /assess': () => json({ detail: 'Database audit persistence failed.' }, 503) });
     const user = userEvent.setup();
-    renderAt('/assess');
+    await renderAt('/assess');
     for (let i = 0; i < 4; i += 1) await user.click(screen.getByRole('button', { name: 'Continue' }));
     await user.click(screen.getByRole('button', { name: 'Run assessment' }));
     await screen.findByRole('alert');
@@ -154,7 +167,7 @@ describe('New assessment', () => {
   it('says plainly that nothing was recorded when the audit write fails (503)', async () => {
     mockApi({ 'POST /assess': () => json({ detail: 'Database audit persistence failed.' }, 503) });
     const user = userEvent.setup();
-    renderAt('/assess');
+    await renderAt('/assess');
     for (let i = 0; i < 4; i += 1) await user.click(screen.getByRole('button', { name: 'Continue' }));
     await user.click(screen.getByRole('button', { name: 'Run assessment' }));
 
@@ -164,9 +177,9 @@ describe('New assessment', () => {
     expect(screen.getByTestId('location')).toHaveTextContent('/assess');
   });
 
-  it('offers only categories the serving model knows', () => {
+  it('offers only categories the serving model knows', async () => {
     mockApi({});
-    renderAt('/assess');
+    await renderAt('/assess');
     const options = within(screen.getByLabelText('Housing')).getAllByRole('option').map((o) => o.textContent);
     expect(options).toEqual(['Co-op apartment', 'House / apartment', 'Municipal apartment', 'Office apartment', 'Rented apartment', 'With parents']);
   });
@@ -178,7 +191,7 @@ describe('Case view', () => {
       [`GET /history/${CASE_ID}`]: () => json(RECORD),
       'POST /assess/simulate': () => json(SIMULATE_SAME),
     });
-    renderAt(`/cases/${CASE_ID}`);
+    await renderAt(`/cases/${CASE_ID}`);
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Case 802f9a9a' })).toBeInTheDocument();
     // The heading also shows while the record loads, so wait for the outcome itself.
@@ -199,7 +212,7 @@ describe('Case view', () => {
       [`GET /history/${CASE_ID}`]: () => json({ ...RECORD, policy_version: 'retired_policy_v0' }),
       'POST /assess/simulate': () => json(SIMULATE_SAME),
     });
-    renderAt(`/cases/${CASE_ID}`);
+    await renderAt(`/cases/${CASE_ID}`);
     expect(await screen.findByText('Policy thresholds unavailable')).toBeInTheDocument();
     expect(screen.queryByText(/falls in the manual review band/)).toBeNull();
   });
@@ -210,7 +223,7 @@ describe('Case view', () => {
       [`GET /history/${CASE_ID}`]: () => json({ ...RECORD, calibrated_pd: 0.05, policy_rules: rules }),
       'POST /assess/simulate': () => json(SIMULATE_SAME),
     });
-    renderAt(`/cases/${CASE_ID}`);
+    await renderAt(`/cases/${CASE_ID}`);
     expect(await screen.findByText('Policy rule applied')).toBeInTheDocument();
     expect(screen.getByText(/Repayment is above 1x annual income\./)).toBeInTheDocument();
     expect(screen.getByText(/The model alone would have approved/)).toBeInTheDocument();
@@ -218,7 +231,7 @@ describe('Case view', () => {
 
   it('shows no policy rule notice when none fired', async () => {
     mockApi({ [`GET /history/${CASE_ID}`]: () => json({ ...RECORD, policy_rules: [] }), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
-    renderAt(`/cases/${CASE_ID}`);
+    await renderAt(`/cases/${CASE_ID}`);
     await screen.findByText('Recorded in the audit ledger').catch(() => null);
     expect(screen.queryByText('Policy rule applied')).not.toBeInTheDocument();
   });
@@ -228,13 +241,13 @@ describe('Case view', () => {
       [`GET /history/${CASE_ID}`]: () => json(RECORD),
       'POST /assess/simulate': () => json({ ...SIMULATE_SAME, original: SUMMARY(0.171, 'MANUAL_REVIEW') }),
     });
-    renderAt(`/cases/${CASE_ID}`);
+    await renderAt(`/cases/${CASE_ID}`);
     expect(await screen.findByText('differs from the recorded 15.43%')).toBeInTheDocument();
   });
 
   it('shows a not-found state for an unknown case', async () => {
     mockApi({ [`GET /history/${CASE_ID}`]: () => json({ detail: 'not found' }, 404) });
-    renderAt(`/cases/${CASE_ID}`);
+    await renderAt(`/cases/${CASE_ID}`);
     expect(await screen.findByRole('heading', { level: 1, name: 'Case not found' })).toBeInTheDocument();
   });
 
@@ -252,7 +265,7 @@ describe('Case view', () => {
       disclaimer: '',
     };
     mockApi({ [`GET /history/${CASE_ID}`]: () => json({ ...RECORD, ood_assessment: ood }), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
-    renderAt(`/cases/${CASE_ID}`);
+    await renderAt(`/cases/${CASE_ID}`);
 
     const panel = await screen.findByRole('region', { name: 'Far outside training range' });
     expect(within(panel).getByText('Annual income')).toBeInTheDocument();
@@ -272,7 +285,7 @@ describe('Case view', () => {
       excluded: [{ group: 'region', label: 'Region population density', rationale: 'A geographic characteristic; not stated as a reason because of fair-lending sensitivity.', contribution: 0.3 }],
     };
     mockApi({ [`GET /history/${CASE_ID}`]: () => json({ ...RECORD, decision: 'REJECT', calibrated_pd: 0.2422, principal_reasons: principal }), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
-    renderAt(`/cases/${CASE_ID}`);
+    await renderAt(`/cases/${CASE_ID}`);
 
     const card = await screen.findByRole('region', { name: 'Principal reasons' });
     const statements = within(card).getAllByRole('listitem').map((li) => li.textContent);
@@ -285,20 +298,20 @@ describe('Case view', () => {
 
   it('shows no adverse-action preview for an approval, and explains when an older record has none', async () => {
     mockApi({ [`GET /history/${CASE_ID}`]: () => json({ ...RECORD, decision: 'APPROVE', calibrated_pd: 0.05 }), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
-    const { unmount } = renderAt(`/cases/${CASE_ID}`);
+    const { unmount } = await renderAt(`/cases/${CASE_ID}`);
     expect(await screen.findByRole('heading', { name: 'Approve under policy' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Principal reasons' })).toBeNull();
     unmount();
 
     mockApi({ [`GET /history/${CASE_ID}`]: () => json(RECORD), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
-    renderAt(`/cases/${CASE_ID}`);
+    await renderAt(`/cases/${CASE_ID}`);
     const card = await screen.findByRole('region', { name: 'Principal reasons' });
     expect(within(card).getByText(/recorded before principal reasons were generated/)).toBeInTheDocument();
   });
 
   it('says a case recorded before the check was not checked, instead of implying a pass', async () => {
     mockApi({ [`GET /history/${CASE_ID}`]: () => json(RECORD), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
-    renderAt(`/cases/${CASE_ID}`);
+    await renderAt(`/cases/${CASE_ID}`);
     const panel = await screen.findByRole('region', { name: 'Not checked' });
     expect(within(panel).getByText(/recorded before out-of-distribution checks/)).toBeInTheDocument();
     expect(screen.queryByText('Within training range')).toBeNull();
@@ -332,7 +345,7 @@ describe('Cases ledger', () => {
       },
     });
     const user = userEvent.setup();
-    renderAt('/cases');
+    await renderAt('/cases');
 
     expect(await screen.findByText('1–25 of 42')).toBeInTheDocument();
     const ledgerTable = screen.getByRole('table', { name: 'Recorded assessments' });
@@ -354,7 +367,7 @@ describe('Cases ledger', () => {
 
   it('explains an unavailable ledger', async () => {
     mockApi({ 'GET /history': () => json({ detail: 'db down' }, 503), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
-    renderAt('/cases');
+    await renderAt('/cases');
     expect(await screen.findByText('Audit ledger unavailable')).toBeInTheDocument();
   });
 });
@@ -376,7 +389,7 @@ describe('Model & system', () => {
       'GET /readiness': () => json({ status: 'ready', database: 'connected', champion_bundle: 'healthy', details: {} }),
     });
     const user = userEvent.setup();
-    renderAt('/model');
+    await renderAt('/model');
 
     expect(await screen.findByText('Unregistered')).toBeInTheDocument();
     expect(screen.getByText('model.joblib')).toBeInTheDocument();
@@ -390,9 +403,9 @@ describe('Model & system', () => {
 });
 
 describe('Landing page', () => {
-  it('explains the engine with links into the workbench and a labelled example', () => {
+  it('explains the engine with links into the workbench and a labelled example', async () => {
     mockApi({});
-    renderAt('/');
+    await renderAt('/');
     expect(screen.getByRole('heading', { level: 1, name: /calibrated, explained and on the record/ })).toBeInTheDocument();
     const main = screen.getByRole('main');
     expect(within(main).getAllByRole('link', { name: /Open workbench/ })[0]).toHaveAttribute('href', '/overview');
@@ -406,7 +419,7 @@ describe('Landing page', () => {
 
   it('shows a still of the sculpture with a text summary under reduced motion, and no theme switch', async () => {
     mockApi({});
-    renderAt('/');
+    await renderAt('/');
     const still = await screen.findByRole('img', { name: /^Crystal sculpture of 46,127 held-out applications scored by champion-v1\.0\.0/ });
     expect(still.getAttribute('aria-label')).toMatch(/73\.9% fall inside the 10% ring \(approve\)/);
     expect(document.querySelector('canvas')).toBeNull();
@@ -417,9 +430,9 @@ describe('Landing page', () => {
     expect(document.querySelector('.rail')).toBeNull();
   });
 
-  it('keeps the floating header to the logo, section links and the workbench button', () => {
+  it('keeps the floating header to the logo, section links and the workbench button', async () => {
     mockApi({});
-    renderAt('/');
+    await renderAt('/');
     const header = screen.getByRole('banner');
     expect(within(header).getByRole('link', { name: 'Open workbench' })).toHaveAttribute('href', '/overview');
     const sections = within(within(header).getByRole('navigation', { name: 'Page sections' })).getAllByRole('link');
@@ -430,15 +443,15 @@ describe('Landing page', () => {
 
   it('names the dataset behind the sculpture in the section that explains it', async () => {
     mockApi({});
-    renderAt('/');
+    await renderAt('/');
     const section = screen.getByRole('region', { name: 'Every held-out application, in glass' });
     expect(await within(section).findByText(/46,127 applications from the public Home Credit Default Risk dataset/)).toBeInTheDocument();
     expect(within(section).getByText(/Thresholds are illustrative project settings/)).toBeInTheDocument();
   });
 
-  it('pulls the example case view apart into labelled layers', () => {
+  it('pulls the example case view apart into labelled layers', async () => {
     mockApi({});
-    renderAt('/');
+    await renderAt('/');
     const section = screen.getByRole('region', { name: 'Score, policy and explanation, layer by layer' });
     expect([...section.querySelectorAll('.layered__tag')].map((tag) => tag.textContent)).toEqual(['Decision', 'Policy bands', 'Explanation']);
     expect(within(section).getByText(/Example output for a synthetic sample \(Sample B\)/)).toBeInTheDocument();
@@ -459,7 +472,7 @@ describe('Overview', () => {
       'POST /assess/simulate': () => json(SIMULATE_SAME),
       'GET /reviews/summary': () => json({ pending: 4, manual_review_total: 55, reviewed_total: 51, resolved: { APPROVE: 30, REJECT: 21 }, confirmed: 0, overrides: { low_side: 2, high_side: 1 }, automatic_decisions_total: 100, override_rate: 0.03, reason_categories: {} }),
     });
-    renderAt('/overview');
+    await renderAt('/overview');
     expect(await screen.findByText('155')).toBeInTheDocument();
     expect(screen.getByText('54% of recorded decisions')).toBeInTheDocument();
     expect(await screen.findByText('5.49%')).toBeInTheDocument();
@@ -471,7 +484,7 @@ describe('Overview', () => {
 
   it('explains an unavailable ledger instead of showing zeros', async () => {
     mockApi({ 'GET /history': () => json({ detail: 'db down' }, 503), 'POST /assess/simulate': () => json(SIMULATE_SAME), 'GET /reviews/summary': () => json({ detail: 'db down' }, 503) });
-    renderAt('/overview');
+    await renderAt('/overview');
     expect(await screen.findByText('Audit ledger unavailable')).toBeInTheDocument();
     expect(screen.queryByText('0')).toBeNull();
   });
@@ -497,20 +510,20 @@ describe('Cases visuals honesty', () => {
 
   it('draws threshold lines only for a single policy version the engine returned', async () => {
     mockApi({ 'GET /history': historyWith([row(1, 0.05, 'APPROVE', 'illustrative_policy_v1'), row(2, 0.15, 'MANUAL_REVIEW', 'illustrative_policy_v1')]), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
-    renderAt('/cases');
+    await renderAt('/cases');
     expect(await screen.findByText('Approve below 10%')).toBeInTheDocument();
   });
 
   it('shows no threshold lines for mixed policy versions', async () => {
     mockApi({ 'GET /history': historyWith([row(1, 0.05, 'APPROVE', 'illustrative_policy_v1'), row(2, 0.15, 'APPROVE', 'legacy_policy_v0')]), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
-    renderAt('/cases');
+    await renderAt('/cases');
     expect(await screen.findByText(/decided under different policy versions; thresholds not shown/)).toBeInTheDocument();
     expect(screen.queryByText('Approve below 10%')).toBeNull();
   });
 
   it('keeps the true PD when the meter clamps', async () => {
     mockApi({ 'GET /history': historyWith([row(1, 0.492, 'REJECT', 'illustrative_policy_v1')]), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
-    renderAt('/cases');
+    await renderAt('/cases');
     const table = await screen.findByRole('table', { name: 'Recorded assessments' });
     expect(await within(table).findByText('49.20%')).toBeInTheDocument();
     expect(within(table).getByRole('img', { name: '49.20%, beyond the 30% meter range' })).toBeInTheDocument();
@@ -536,7 +549,7 @@ describe('Review workflow', () => {
       [`POST /history/${CASE_ID}/review`]: ({ body }) => json({ ...REVIEW, ...body }, 201),
     });
     const user = userEvent.setup();
-    renderAt(`/cases/${CASE_ID}`);
+    await renderAt(`/cases/${CASE_ID}`);
 
     const panel = await screen.findByRole('region', { name: 'Record the underwriter’s decision' });
     await user.click(within(panel).getByRole('button', { name: 'Record decision' }));
@@ -564,7 +577,7 @@ describe('Review workflow', () => {
   it('keeps overrides of automatic decisions behind a button and names their direction', async () => {
     mockApi({ [`GET /history/${CASE_ID}`]: () => json({ ...RECORD, decision: 'APPROVE', calibrated_pd: 0.05 }), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
     const user = userEvent.setup();
-    renderAt(`/cases/${CASE_ID}`);
+    await renderAt(`/cases/${CASE_ID}`);
 
     const panel = await screen.findByRole('region', { name: 'Reviewer decision' });
     expect(within(panel).queryByRole('button', { name: 'Record decision' })).toBeNull();
@@ -576,7 +589,7 @@ describe('Review workflow', () => {
 
   it('shows a recorded review instead of the form, and explains a conflicting one', async () => {
     mockApi({ [`GET /history/${CASE_ID}`]: () => json({ ...RECORD, review: { ...REVIEW, final_decision: 'REJECT', reason_category: 'AFFORDABILITY' } }), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
-    renderAt(`/cases/${CASE_ID}`);
+    await renderAt(`/cases/${CASE_ID}`);
     const panel = await screen.findByRole('region', { name: 'Reviewer decision' });
     expect(within(panel).getByText('Affordability concern')).toBeInTheDocument();
     expect(within(panel).getByText('a.underwriter')).toBeInTheDocument();
@@ -592,7 +605,7 @@ describe('Review workflow', () => {
       [`POST /history/${CASE_ID}/review`]: () => json({ detail: 'A reviewer decision is already recorded for this case.' }, 409),
     });
     const user = userEvent.setup();
-    renderAt(`/cases/${CASE_ID}`);
+    await renderAt(`/cases/${CASE_ID}`);
     const panel = await screen.findByRole('region', { name: 'Record the underwriter’s decision' });
     await user.click(within(panel).getByRole('radio', { name: 'Reject' }));
     await user.selectOptions(within(panel).getByLabelText('Main reason'), 'AFFORDABILITY');
@@ -615,7 +628,7 @@ describe('Review workflow', () => {
       }),
       'POST /assess/simulate': () => json(SIMULATE_SAME),
     });
-    renderAt('/review');
+    await renderAt('/review');
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Review queue' })).toBeInTheDocument();
     expect(await screen.findByText('of 12 manual-review cases')).toBeInTheDocument();
@@ -637,7 +650,7 @@ describe('Review workflow', () => {
       'GET /history': () => json({ items: [], total_count: 0, limit: 25, offset: 0 }),
       'POST /assess/simulate': () => json(SIMULATE_SAME),
     });
-    renderAt('/review');
+    await renderAt('/review');
     expect(await screen.findByText('The queue is clear')).toBeInTheDocument();
     expect(await screen.findByText('No reviews recorded yet')).toBeInTheDocument();
   });
@@ -665,7 +678,7 @@ describe('Monitoring', () => {
   it('shows input and prediction drift against the reference, with honest sample caveats', async () => {
     const api = mockApi({ 'GET /monitoring/summary': () => json(REPORT) });
     const user = userEvent.setup();
-    renderAt('/monitoring');
+    await renderAt('/monitoring');
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Monitoring' })).toBeInTheDocument();
     expect(await screen.findByText('Indicative only')).toBeInTheDocument();
@@ -690,7 +703,7 @@ describe('Monitoring', () => {
 
   it('withholds drift on a tiny sample instead of showing noisy PSI', async () => {
     mockApi({ 'GET /monitoring/summary': () => json({ ...REPORT, sample_size: 12, sample_status: 'insufficient', features: [], prediction: null }) });
-    renderAt('/monitoring');
+    await renderAt('/monitoring');
     expect(await screen.findByText('Too few cases to measure drift')).toBeInTheDocument();
     expect(screen.getByText('Not computed for this sample.')).toBeInTheDocument();
     expect(screen.queryByRole('table', { name: 'Reference vs recent cases by PD decile' })).toBeNull();
@@ -698,7 +711,7 @@ describe('Monitoring', () => {
 
   it('explains when monitoring is unavailable', async () => {
     mockApi({ 'GET /monitoring/summary': () => json({ detail: 'Monitoring reference not found. Run: PYTHONPATH=. python scripts/build_monitoring_reference.py' }, 503) });
-    renderAt('/monitoring');
+    await renderAt('/monitoring');
     expect(await screen.findByText('Monitoring unavailable')).toBeInTheDocument();
   });
 });
@@ -735,7 +748,7 @@ describe('Champion vs challenger', () => {
 
   it('shows the shadow score on the case without changing the recorded decision', async () => {
     mockApi({ [`GET /history/${CASE_ID}`]: () => json({ ...RECORD, shadow: SHADOW }), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
-    renderAt(`/cases/${CASE_ID}`);
+    await renderAt(`/cases/${CASE_ID}`);
     const panel = await screen.findByRole('region', { name: 'Challenger (shadow)' });
     expect(within(panel).getByText('Differs')).toBeInTheDocument();
     expect(within(panel).getByText('23.18%')).toBeInTheDocument();
@@ -747,7 +760,7 @@ describe('Champion vs challenger', () => {
 
   it('says so when a case was not shadow-scored', async () => {
     mockApi({ [`GET /history/${CASE_ID}`]: () => json({ ...RECORD, shadow: null }), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
-    renderAt(`/cases/${CASE_ID}`);
+    await renderAt(`/cases/${CASE_ID}`);
     const panel = await screen.findByRole('region', { name: 'Challenger (shadow)' });
     expect(within(panel).getByText('Not shadow-scored')).toBeInTheDocument();
   });
@@ -755,7 +768,7 @@ describe('Champion vs challenger', () => {
   it('compares offline test metrics, live agreement and disagreements', async () => {
     const api = mockApi({ 'GET /mlops/shadow/summary': () => json(SUMMARY_OK) });
     const user = userEvent.setup();
-    renderAt('/challenger');
+    await renderAt('/challenger');
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Champion vs challenger' })).toBeInTheDocument();
     expect(await screen.findByRole('table', { name: 'Test metrics by model' })).toBeInTheDocument();
@@ -781,7 +794,7 @@ describe('Champion vs challenger', () => {
 
   it('explains an empty comparison instead of showing zeros', async () => {
     mockApi({ 'GET /mlops/shadow/summary': () => json({ ...SUMMARY_OK, status: 'no_scores', live: { ...SUMMARY_OK.live, scored: 0, agreement_rate: null, history_provided_share: null, latency_ms: null, disagreements: [] } }) });
-    renderAt('/challenger');
+    await renderAt('/challenger');
     expect(await screen.findByText('No shadow scores yet')).toBeInTheDocument();
     expect(screen.queryByRole('table', { name: 'Champion decision by challenger decision' })).toBeNull();
   });
@@ -794,7 +807,7 @@ describe('Sidebar rail', () => {
   it('lists every page, shows the live review count, and expands on hover', async () => {
     mockApi({ 'GET /reviews/summary': () => json({ pending: 4 }), 'GET /mlops/champion': () => json(CHAMPION) });
     const user = userEvent.setup();
-    renderAt('/assess');
+    await renderAt('/assess');
 
     const nav = screen.getByRole('navigation', { name: 'Primary' });
     expect(within(nav).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(
@@ -812,7 +825,7 @@ describe('Sidebar rail', () => {
 
   it('hides the count when nothing is waiting and loads the status card only once opened', async () => {
     const api = mockApi({ 'GET /reviews/summary': () => json({ pending: 0 }), 'GET /mlops/champion': () => json(CHAMPION) });
-    renderAt('/assess');
+    await renderAt('/assess');
     const nav = screen.getByRole('navigation', { name: 'Primary' });
     await vi.waitFor(() => expect(api.mock.calls.some(([url]) => url.includes('/reviews/summary'))).toBe(true));
     expect(within(nav).queryByRole('link', { name: /waiting/ })).toBeNull();
@@ -826,7 +839,7 @@ describe('Sidebar rail', () => {
       'GET /history': ({ searchParams }) => json({ items: searchParams.get('q') === '9a9a' ? [FOUND] : [], total_count: 1, limit: 5, offset: 0 }),
     });
     const user = userEvent.setup();
-    renderAt('/assess');
+    await renderAt('/assess');
 
     await user.keyboard('{Meta>}k{/Meta}');
     const box = screen.getByRole('combobox', { name: 'Search cases and pages' });

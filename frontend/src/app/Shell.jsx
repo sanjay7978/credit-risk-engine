@@ -1,9 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 
 import AmbientBackdrop from '../design/components/AmbientBackdrop';
 import Icon from '../design/components/Icon';
 import SegmentedControl from '../design/components/SegmentedControl';
+import Skeleton from '../design/components/Skeleton';
 import { useThemePreference } from '../design/hooks/useThemePreference';
 import { useReviewPending } from '../lib/hooks';
 import Mark from './Mark';
@@ -60,6 +61,41 @@ function useRail() {
   return { expanded, opened, open, close };
 }
 
+/** Shown while a workbench page's code loads (route-level code splitting). */
+function PageLoading() {
+  return (
+    <div className="page" role="status" aria-live="polite">
+      <Skeleton lines={4} height={14} />
+      <span className="ds-visually-hidden">Loading page</span>
+    </div>
+  );
+}
+
+/**
+ * When the horizontal nav (narrow screens) overflows, mark which edges still have hidden items so
+ * CSS can fade them, and keep the current page's tab in view. Links stay ordinary focusable
+ * anchors, so keyboard users reach every tab (focus scrolls it into view).
+ */
+function useNavOverflow(ref, pathname) {
+  useEffect(() => {
+    const nav = ref.current;
+    if (!nav) return undefined;
+    const update = () => {
+      const max = nav.scrollWidth - nav.clientWidth;
+      nav.dataset.fadeStart = String(nav.scrollLeft > 4);
+      nav.dataset.fadeEnd = String(max > 4 && nav.scrollLeft < max - 4);
+    };
+    update();
+    nav.querySelector('.active')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
+    nav.addEventListener('scroll', update, { passive: true });
+    window.addEventListener('resize', update);
+    return () => {
+      nav.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+    };
+  }, [ref, pathname]);
+}
+
 export default function Shell() {
   const [theme, setTheme] = useThemePreference();
   const { pathname } = useLocation();
@@ -67,7 +103,9 @@ export default function Shell() {
   const rail = useRail();
   const asideRef = useRef(null);
   const searchRef = useRef(null);
+  const navRef = useRef(null);
   const { open, close } = rail;
+  useNavOverflow(navRef, pathname);
 
   // ⌘K / Ctrl+K opens the rail and focuses search, from anywhere.
   useEffect(() => {
@@ -118,7 +156,7 @@ export default function Shell() {
 
           <SidebarSearch ref={searchRef} pages={PAGES} onDone={doneNavigating} />
 
-          <nav className="app-nav" aria-label="Primary">
+          <nav ref={navRef} className="app-nav" aria-label="Primary">
             {NAV_GROUPS.map((group) => (
               <div key={group.label} className="app-nav__group">
                 <div className="app-nav__label app-rail__text">{group.label}</div>
@@ -160,7 +198,9 @@ export default function Shell() {
         </div>
       </aside>
       <main id="main" className="app-main" tabIndex={-1}>
-        <Outlet />
+        <Suspense fallback={<PageLoading />}>
+          <Outlet />
+        </Suspense>
       </main>
     </div>
   );

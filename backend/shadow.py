@@ -150,7 +150,7 @@ def shadow_summary(db: Session, window: int = 1000) -> dict[str, Any]:
                ShadowScore.calibrated_pd, ShadowScore.decision, ShadowScore.history_provided, ShadowScore.latency_ms, LoanOutcome.realized_default)
         .join(ShadowScore, ShadowScore.assessment_id == AssessmentAudit.assessment_id)
         .outerjoin(LoanOutcome, LoanOutcome.assessment_id == AssessmentAudit.assessment_id)
-        .where(ShadowScore.bundle_id == bundle.bundle_id)
+        .where(ShadowScore.bundle_id == bundle.bundle_id, AssessmentAudit.source == "live")
         .order_by(AssessmentAudit.created_at.desc())
         .limit(window)
     ).all()

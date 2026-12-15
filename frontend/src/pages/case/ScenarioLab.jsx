@@ -13,7 +13,7 @@ import { formatAmount, formatPct } from '../../lib/format';
 import { decisionMeta } from '../../lib/policy';
 import { rememberPolicy } from '../../lib/policyCache';
 import { baselineInputs, inputsFromCounterfactual, inputsFromTerms, toDeltaChanges } from '../../lib/scenario';
-import { buildSimulatePayload, getSliderBounds } from '../../phase6Helpers';
+import { buildSimulatePayload, getSliderBounds } from '../../lib/applicantInputs';
 
 const DEBOUNCE_MS = 350;
 
@@ -141,7 +141,7 @@ export default function ScenarioLab({ applicant, baseline, thresholds, policyVer
             <legend className="lab__group-title">Loan</legend>
           <Slider label="Credit amount" value={inputs.credit} {...bounds.credit} onChange={update('credit')} format={formatAmount} />
           <Slider
-            label="Annuity"
+            label="Monthly repayment"
             value={inputs.annuity === '' ? 0 : inputs.annuity}
             {...bounds.annuity}
             onChange={update('annuity')}

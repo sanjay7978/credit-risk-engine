@@ -117,7 +117,7 @@ def compute_realized_drift(
     query = (
         db.query(AssessmentAudit.calibrated_pd, LoanOutcome.realized_default, AssessmentAudit.bundle_id)
         .join(LoanOutcome, AssessmentAudit.assessment_id == LoanOutcome.assessment_id)
-        .filter(LoanOutcome.realized_default.isnot(None))
+        .filter(LoanOutcome.realized_default.isnot(None), AssessmentAudit.source == "live")
     )
 
     if bundle_id:

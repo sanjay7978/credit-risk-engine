@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 import backend.main as main
+from backend.routers import assess as assess_router, health as health_router
 from backend.main import app
 
 client = TestClient(app)
@@ -73,7 +74,7 @@ def test_scoring_value_error_is_not_leaked(monkeypatch, applicant):
     def boom(*args, **kwargs):
         raise ValueError("Input X contains infinity or a value too large for dtype('float64')")
 
-    monkeypatch.setattr(main, "assess_applicant", boom)
+    monkeypatch.setattr(assess_router, "assess_applicant", boom)
     response = client.post("/assess", json=applicant, headers={"X-Request-ID": "rid-1"})
     assert response.status_code == 422
     assert "dtype" not in response.text and "Input X" not in response.text
@@ -84,7 +85,7 @@ def test_runtime_error_is_not_leaked(monkeypatch, applicant):
     def boom(*args, **kwargs):
         raise RuntimeError("secret internal path /srv/x")
 
-    monkeypatch.setattr(main, "assess_applicant", boom)
+    monkeypatch.setattr(assess_router, "assess_applicant", boom)
     response = client.post("/assess", json=applicant, headers={"X-Request-ID": "rid-2"})
     assert response.status_code == 500
     assert "secret" not in response.text and "request ID: rid-2" in response.json()["detail"]
@@ -101,7 +102,7 @@ def test_unhandled_error_is_clean_500_with_cors(monkeypatch):
         def exists(self):
             raise RuntimeError("database password is hunter2")
 
-    monkeypatch.setattr(main, "PRESETS_PATH", Boom())
+    monkeypatch.setattr(health_router, "PRESETS_PATH", Boom())
     origin = main.LOCAL_ORIGINS[0]
     response = TestClient(app, raise_server_exceptions=False).get(
         "/presets", headers={"Origin": origin, "X-Request-ID": "rid-3"}
@@ -150,3 +151,19 @@ def test_history_rejects_unknown_filter_values(query):
 
 def test_history_accepts_known_filter_values():
     assert client.get("/history?decision=REJECT&risk_category=HIGH").status_code == 200
+
+
+def test_database_error_is_a_generic_503_with_request_id(monkeypatch):
+    from sqlalchemy.exc import OperationalError
+
+    from backend.routers import reviews as reviews_router
+
+    def boom(db):
+        raise OperationalError("SELECT secret_table", {}, Exception("connection to 10.0.0.5 refused"))
+
+    monkeypatch.setattr(reviews_router, "review_summary", boom)
+    response = TestClient(app).get("/reviews/summary", headers={"X-Request-ID": "req-db-1"})
+    assert response.status_code == 503
+    detail = response.json()["detail"]
+    assert "req-db-1" in detail
+    assert "secret_table" not in detail and "10.0.0.5" not in detail

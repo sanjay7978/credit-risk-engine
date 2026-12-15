@@ -50,7 +50,7 @@ The decision engine is intended for **origination-time credit risk assessment** 
 
 ### Engineered Application Ratios
 - `credit_to_income`: Total credit amount relative to annual income.
-- `annuity_to_income`: Annual payment obligations relative to annual income (debt-service ratio proxy).
+- `annuity_to_income`: Monthly repayment (`AMT_ANNUITY`) relative to annual income (debt-service ratio proxy).
 - `goods_to_credit`: Ratio of goods price to financed credit amount.
 - `employment_years`: Transformed employment duration, safely handling the `365243` days pensioner/unemployed sentinel value.
 - `employment_missing`: Indicator flag for applicants missing employment records.
@@ -141,6 +141,7 @@ Production scoring utilizes Population Stability Index (PSI) to detect data and 
   - `raw_probability`, `calibrated_pd`, `risk_category`, `decision`
   - `reason_codes` (JSONB TreeSHAP attributions)
   - `model_version`, `calibration_version`, `feature_pipeline_version`, `policy_version`
+- **Immutability**: a database trigger rejects any `UPDATE` or `DELETE` of an `assessment_audit` row, and the foreign keys from reviews, counteroffers, letters and shadow scores are `ON DELETE RESTRICT`. Guided-tour cases are stored with `source='tour'` and excluded from aggregates.
 - **Fail-Safe Integrity Policy**: If PostgreSQL audit persistence fails, the API raises an HTTP 503 error, preventing untracked credit decisions from being issued.
 
 ### Advisory PD range

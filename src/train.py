@@ -90,7 +90,7 @@ def select_model(validation_metrics: dict[str, dict]) -> str:
 def train_and_evaluate(data_path: str | Path, output_root: str | Path = ".") -> dict:
     """Run the approved Phase 1 workflow and persist real results and artifacts."""
     root = Path(output_root)
-    artifacts, reports, processed = root / "models", root / "reports" / "phase1", root / "data" / "processed"
+    artifacts, reports, processed = root / "models", root / "reports" / "baseline", root / "data" / "processed"
     for directory in [artifacts / "baseline", artifacts / "candidate", reports, processed]:
         directory.mkdir(parents=True, exist_ok=True)
 

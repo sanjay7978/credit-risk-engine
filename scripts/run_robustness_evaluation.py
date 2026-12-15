@@ -9,8 +9,8 @@ This script:
 6. Conducts guarded subgroup segment evaluation (N >= 100, E >= 10).
 7. Evaluates OOD false positive rate on test data and anomaly detection on synthetic outliers.
 8. Synthesizes governance verdict and generates:
-   - reports/phase7/robustness_metrics.json
-   - reports/phase7/ROBUSTNESS_REPORT.md
+   - reports/robustness/robustness_metrics.json
+   - reports/robustness/ROBUSTNESS_REPORT.md
 """
 
 import os
@@ -89,7 +89,7 @@ def main() -> None:
     start_time = time.time()
     _ensure_unpickling_compatibility()
 
-    output_dir = Path("reports/phase7")
+    output_dir = Path("reports/robustness")
     output_dir.mkdir(parents=True, exist_ok=True)
     models_dir = Path("models")
 

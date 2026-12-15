@@ -86,10 +86,12 @@ The registry strictly enforces that **only one model bundle can be active champi
 
 ### Emergency Rollback
 
-The rollback mechanism restores a prior verified champion with zero downtime:
+The rollback mechanism restores a prior verified champion in the registry:
 ```bash
 python scripts/promote_model.py rollback --reason "Realized default rate spike detected in v1.1.0 cohort"
 ```
+
+Promote and rollback (the CLI and `POST /mlops/promote`, `/mlops/rollback`) are registry bookkeeping: they record which bundle is the registry champion and log the lifecycle event, but they do not change what serves. The serving bundle is set by `CHAMPION_BUNDLE_DIR` and takes effect after a restart. The `/mlops` write routes need the `X-Admin-Token` header (`ADMIN_TOKEN`).
 
 ---
 
@@ -164,7 +166,7 @@ The service exposes separated operational probes:
 # Evaluate quality gates on candidate bundle without promoting
 python scripts/promote_model.py evaluate --bundle-path models/bundles/champion-v1.0.0
 
-# Promote candidate bundle to active champion
+# Record a candidate bundle as the registry champion (registry bookkeeping; it does not change what serves)
 python scripts/promote_model.py promote --bundle-path models/bundles/champion-v1.0.0 --reason "Phase 9 champion signoff"
 
 # Rollback active champion to previous verified model

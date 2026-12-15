@@ -6,6 +6,7 @@ import { askGuide } from '../api/client';
 import Button from '../design/components/Button';
 import Icon from '../design/components/Icon';
 import InlineAlert from '../design/components/InlineAlert';
+import { usePrefersReducedMotion } from '../design/hooks/usePrefersReducedMotion';
 import { useAiStatus } from '../lib/hooks';
 
 const MAX_QUESTION = 1000;
@@ -124,10 +125,11 @@ export default function GuidePage() {
   const [asking, setAsking] = useState(false);
   const [failure, setFailure] = useState(null);
   const endRef = useRef(null);
+  const reducedMotion = usePrefersReducedMotion();
 
   useEffect(() => {
-    if (turns.length || asking) endRef.current?.scrollIntoView?.({ block: 'end', behavior: 'smooth' });
-  }, [turns.length, asking]);
+    if (turns.length || asking) endRef.current?.scrollIntoView?.({ block: 'end', behavior: reducedMotion ? 'auto' : 'smooth' });
+  }, [turns.length, asking, reducedMotion]);
 
   const enabled = status.status === 'ready' && status.data.enabled;
   const full = turns.length >= MAX_MESSAGES - 1;

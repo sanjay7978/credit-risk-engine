@@ -1,5 +1,5 @@
 /**
- * Phase 6 What-If Simulator & Counterfactual Explanation Client Helpers
+ * What-If Simulator & Counterfactual Explanation Client Helpers
  *
  * Provides request builders, response parsers, input validation, unit conversions,
  * and counterfactual-to-simulator mapping aligned with FastAPI Pydantic schemas.
@@ -84,7 +84,7 @@ export function validateWhatIfInputs({ credit, income, annuity, empYears, goodsP
     return 'Annual income must be greater than zero.';
   }
   if (annuity !== '' && annuity !== undefined && Number(annuity) < 0) {
-    return 'Annual loan annuity payment must be non-negative.';
+    return 'Monthly loan repayment must be non-negative.';
   }
   if (empYears !== '' && empYears !== undefined && Number(empYears) < 0) {
     return 'Employment years must be non-negative.';
@@ -320,9 +320,9 @@ export function validateStep(step, formData) {
       errors.AMT_CREDIT = tooBig('Requested loan amount', MAX_CREDIT);
     }
     if (formData.AMT_ANNUITY != null && Number(formData.AMT_ANNUITY) < 0) {
-      errors.AMT_ANNUITY = 'Annual loan annuity payment must be non-negative.';
+      errors.AMT_ANNUITY = 'Monthly loan repayment must be non-negative.';
     } else if (formData.AMT_ANNUITY != null && Number(formData.AMT_ANNUITY) > MAX_ANNUITY) {
-      errors.AMT_ANNUITY = tooBig('Annual loan annuity payment', MAX_ANNUITY);
+      errors.AMT_ANNUITY = tooBig('Monthly loan repayment', MAX_ANNUITY);
     }
     if (formData.AMT_GOODS_PRICE != null && Number(formData.AMT_GOODS_PRICE) < 0) {
       errors.AMT_GOODS_PRICE = 'Price of goods must be non-negative.';

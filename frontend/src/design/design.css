@@ -1376,8 +1376,8 @@
 }
 
 /* ============================================================ Viz: risk map */
-.ds-riskmap { margin: 0; display: grid; gap: var(--ds-space-3); }
-.ds-riskmap__scroll { overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: 2px; }
+.ds-riskmap { margin: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ds-space-3); min-width: 0; }
+.ds-riskmap__scroll { min-width: 0; max-width: 100%; overflow-x: auto; overscroll-behavior-x: contain; padding-bottom: 2px; }
 .ds-riskmap__frame {
   min-width: 560px;
   display: grid;

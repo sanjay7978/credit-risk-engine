@@ -1,4 +1,4 @@
-"""Automated unit and integration tests for Phase 8 Fairness & Bias Analysis Framework."""
+"""Automated unit and integration tests for the Fairness & Bias Analysis Framework."""
 
 from __future__ import annotations
 
@@ -332,8 +332,8 @@ def test_potential_contributing_factors_covariates():
 # 9. Backward Compatibility Tests (Phase 5 Helpers)
 # ==============================================================================
 
-def test_backward_compatibility_phase5_helpers():
-    """Verify Phase 5 helper functions in src/fairness.py continue functioning identically."""
+def test_backward_compatibility_legacy_helpers():
+    """Verify legacy helper functions in src/fairness.py continue functioning identically."""
     days = pd.Series([-9000, -14000])
     cats = categorize_age_days(days)
     assert cats.iloc[0] == "< 25"
