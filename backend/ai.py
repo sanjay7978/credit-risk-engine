@@ -586,36 +586,55 @@ def guide_sections() -> tuple[dict[str, Any], ...]:
 
     sections = []
     for rel, title, text in guide_documents():
+        heading = ""
         for part in re.split(r"(?m)^(?=#{1,4} )", text):
             part = part.strip()
             if not part:
                 continue
+            if part.startswith("#"):
+                heading = part.split("\n", 1)[0].lstrip("#").strip()
             chunk = ""
             for para in part.split("\n\n"):
                 if chunk and len(chunk) + len(para) > 2500:
-                    sections.append((rel, title, chunk))
+                    sections.append((rel, title, heading, chunk))
                     chunk = ""
                 chunk = f"{chunk}\n\n{para}" if chunk else para
             if chunk:
-                sections.append((rel, title, chunk))
+                sections.append((rel, title, heading, chunk))
     out = []
-    for i, (rel, title, chunk) in enumerate(sections):
+    for i, (rel, title, heading, chunk) in enumerate(sections):
         terms = Counter(_tokens(f"{title} {chunk}"))
-        out.append({"order": i, "path": rel, "title": title, "text": chunk, "terms": terms, "length": sum(terms.values())})
+        out.append({"order": i, "path": rel, "title": title, "heading": heading, "text": chunk, "terms": terms,
+                    "length": sum(terms.values())})
     return tuple(out)
 
 
-def relevant_sections(question: str, budget: int = EXCERPT_BUDGET) -> list[dict[str, Any]]:
-    """BM25 over the sections, plus the README's opening for context, in document order."""
+def opening_section() -> dict[str, Any] | None:
+    """The README's title section (what the project is), sent with every question.
+
+    The README starts with a centred-logo <div> before its first heading, so the first section is
+    not the opening; the evals caught the guide sending that 20-character fragment instead.
+    """
+    sections = guide_sections()
+    return next((s for s in sections if s["path"] == "README.md" and s["text"].startswith("# ")), sections[0] if sections else None)
+
+
+def rank_sections(question: str) -> list[tuple[float, dict[str, Any]]]:
+    """BM25 score of every section except the README opening, best first (ties keep document order).
+
+    relevant_sections() packs from this ranking; evals/ scores it directly (recall@k).
+    """
     import math
 
     sections = guide_sections()
-    if not sections:
+    opening = opening_section()
+    if len(sections) < 2:
         return []
     query = set(_tokens(question))
     n = len(sections)
     avg = sum(s["length"] for s in sections) / n or 1
     df = {t: sum(1 for s in sections if t in s["terms"]) for t in query}
+
     def score(sec):
         total = 0.0
         for t in query:
@@ -625,10 +644,18 @@ def relevant_sections(question: str, budget: int = EXCERPT_BUDGET) -> list[dict[
                 total += idf * f * 2.5 / (f + 1.5 * (0.25 + 0.75 * sec["length"] / avg))
         return total
 
-    chosen = [sections[0]]  # the README opening: what the project is
-    used = len(sections[0]["text"])
-    for sec in sorted(sections[1:], key=score, reverse=True):
-        if score(sec) <= 0 or used + len(sec["text"]) > budget:
+    return sorted(((score(sec), sec) for sec in sections if sec is not opening), key=lambda pair: pair[0], reverse=True)
+
+
+def relevant_sections(question: str, budget: int = EXCERPT_BUDGET) -> list[dict[str, Any]]:
+    """BM25 over the sections, plus the README's opening for context, in document order."""
+    opening = opening_section()
+    if opening is None:
+        return []
+    chosen = [opening]  # what the project is
+    used = len(opening["text"])
+    for score, sec in rank_sections(question):
+        if score <= 0 or used + len(sec["text"]) > budget:
             continue
         chosen.append(sec)
         used += len(sec["text"])

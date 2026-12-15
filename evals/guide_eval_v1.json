@@ -1,0 +1,717 @@
+{
+ "version": "guide_eval_v1",
+ "description": "Questions for the project guide with the document sections that answer them and facts a correct answer states. key_facts are verbatim (after markdown/whitespace normalisation) in at least one expected source; expected_sources match a section when the path is equal and the section heading contains the given heading.",
+ "items": [
+  {
+   "id": "q01",
+   "category": "overview",
+   "question": "What does this project do, in two sentences?",
+   "expected_sources": [
+    {
+     "path": "README.md",
+     "heading": "Explainable Credit Risk Decision Engine"
+    }
+   ],
+   "key_facts": [
+    "calibrate the probability of default",
+    "audit record"
+   ]
+  },
+  {
+   "id": "q02",
+   "category": "calibration",
+   "question": "How is the probability of default calibrated, and why does it matter?",
+   "expected_sources": [
+    {
+     "path": "docs/calibration.md",
+     "heading": "Why Calibration Is Needed"
+    },
+    {
+     "path": "docs/model_card.md",
+     "heading": "Probability Calibration"
+    }
+   ],
+   "key_facts": [
+    "0.0716",
+    "Platt"
+   ]
+  },
+  {
+   "id": "q03",
+   "category": "data",
+   "question": "How do you prevent data leakage?",
+   "expected_sources": [
+    {
+     "path": "docs/leakage_analysis.md",
+     "heading": "Prediction boundary"
+    },
+    {
+     "path": "docs/leakage_analysis.md",
+     "heading": "Column decisions"
+    }
+   ],
+   "key_facts": [
+    "TARGET is never a model input"
+   ]
+  },
+  {
+   "id": "q04",
+   "category": "challenger",
+   "question": "What is the challenger model, and why isn't it serving yet?",
+   "expected_sources": [
+    {
+     "path": "reports/challenger/REPORT.md"
+    },
+    {
+     "path": "README.md",
+     "heading": "Challenger: credit history"
+    }
+   ],
+   "key_facts": [
+    "0.7311"
+   ]
+  },
+  {
+   "id": "q05",
+   "category": "explainability",
+   "question": "How are decline reasons chosen, and which factors are never stated?",
+   "expected_sources": [
+    {
+     "path": "README.md",
+     "heading": "Features"
+    },
+    {
+     "path": "docs/decision_engine.md",
+     "heading": "Why Reason Codes Are Not Causal"
+    }
+   ],
+   "key_facts": [
+    "up to four statements",
+    "household composition"
+   ]
+  },
+  {
+   "id": "q06",
+   "category": "overview",
+   "question": "What are the main limitations?",
+   "expected_sources": [
+    {
+     "path": "README.md",
+     "heading": "Limitations and responsible use"
+    },
+    {
+     "path": "docs/model_card.md",
+     "heading": "Known Limitations"
+    }
+   ],
+   "key_facts": [
+    "not a production lending system"
+   ]
+  },
+  {
+   "id": "q07",
+   "category": "policy",
+   "question": "What PD cutoffs separate approve, manual review and reject?",
+   "expected_sources": [
+    {
+     "path": "docs/decision_engine.md",
+     "heading": "Illustrative Policy Thresholds"
+    },
+    {
+     "path": "docs/decision_policy.md",
+     "heading": "Current Illustrative Policy Architecture"
+    }
+   ],
+   "key_facts": [
+    "illustrative_policy_v2",
+    "0.20"
+   ]
+  },
+  {
+   "id": "q08",
+   "category": "policy",
+   "question": "Why have a manual review band instead of just approving or rejecting?",
+   "expected_sources": [
+    {
+     "path": "docs/decision_policy.md",
+     "heading": "Role of the Manual Review Band"
+    }
+   ],
+   "key_facts": [
+    "21.99%"
+   ]
+  },
+  {
+   "id": "q09",
+   "category": "policy",
+   "question": "In the cost analysis, how expensive is a missed default compared with turning away a good borrower?",
+   "expected_sources": [
+    {
+     "path": "docs/decision_policy.md",
+     "heading": "Cost-Sensitive Scenario"
+    }
+   ],
+   "key_facts": [
+    "5 units",
+    "1 unit"
+   ]
+  },
+  {
+   "id": "q10",
+   "category": "robustness",
+   "question": "How does the system spot applications that look unlike anything it was trained on?",
+   "expected_sources": [
+    {
+     "path": "docs/robustness.md",
+     "heading": "Methodology & Architecture"
+    },
+    {
+     "path": "README.md",
+     "heading": "Features"
+    }
+   ],
+   "key_facts": [
+    "isolation forest",
+    "quantile envelopes"
+   ]
+  },
+  {
+   "id": "q11",
+   "category": "robustness",
+   "question": "What is the false-positive rate of the out-of-distribution check?",
+   "expected_sources": [
+    {
+     "path": "docs/robustness.md",
+     "heading": "Empirical Results"
+    },
+    {
+     "path": "README.md",
+     "heading": "Features"
+    },
+    {
+     "path": "reports/robustness/ROBUSTNESS_REPORT.md",
+     "heading": "Safeguard Performance"
+    }
+   ],
+   "key_facts": [
+    "1.35%"
+   ]
+  },
+  {
+   "id": "q12",
+   "category": "fairness",
+   "question": "Does the model pass the four-fifths rule for applicants under 25?",
+   "expected_sources": [
+    {
+     "path": "reports/fairness_screen/fairness_analysis.md",
+     "heading": "Disparate Impact"
+    },
+    {
+     "path": "reports/fairness/FAIRNESS_REPORT.md",
+     "heading": "Age Cohort"
+    }
+   ],
+   "key_facts": [
+    "0.660"
+   ]
+  },
+  {
+   "id": "q13",
+   "category": "fairness",
+   "question": "Which age group is the reference cohort in the fairness analysis?",
+   "expected_sources": [
+    {
+     "path": "reports/fairness_screen/fairness_analysis.md",
+     "heading": "Disparate Impact"
+    },
+    {
+     "path": "reports/fairness/FAIRNESS_REPORT.md",
+     "heading": "Age Cohort"
+    }
+   ],
+   "key_facts": [
+    "35-49"
+   ]
+  },
+  {
+   "id": "q14",
+   "category": "mlops",
+   "question": "How is a model bundle's integrity verified when it loads?",
+   "expected_sources": [
+    {
+     "path": "docs/mlops_lifecycle.md",
+     "heading": "Non-Circular SHA-256"
+    }
+   ],
+   "key_facts": [
+    "sort_keys=True",
+    "bundle_hash"
+   ]
+  },
+  {
+   "id": "q15",
+   "category": "mlops",
+   "question": "What gates must a candidate model pass before it can be promoted?",
+   "expected_sources": [
+    {
+     "path": "docs/mlops_lifecycle.md",
+     "heading": "Five Production Promotion Quality Gates"
+    }
+   ],
+   "key_facts": [
+    "0.6800",
+    "55 expected feature columns"
+   ]
+  },
+  {
+   "id": "q16",
+   "category": "mlops",
+   "question": "Can two models be champion at the same time?",
+   "expected_sources": [
+    {
+     "path": "docs/mlops_lifecycle.md",
+     "heading": "Single-Champion Invariant"
+    }
+   ],
+   "key_facts": [
+    "uq_active_champion"
+   ]
+  },
+  {
+   "id": "q17",
+   "category": "mlops",
+   "question": "Does rolling back a model change what the API actually serves?",
+   "expected_sources": [
+    {
+     "path": "docs/mlops_lifecycle.md",
+     "heading": "Emergency Rollback"
+    }
+   ],
+   "key_facts": [
+    "CHAMPION_BUNDLE_DIR",
+    "X-Admin-Token"
+   ]
+  },
+  {
+   "id": "q18",
+   "category": "mlops",
+   "question": "When does a loan count as a default once real repayment outcomes come in?",
+   "expected_sources": [
+    {
+     "path": "docs/mlops_lifecycle.md",
+     "heading": "Repayment Mapping Chain"
+    }
+   ],
+   "key_facts": [
+    "90+ DPD Override Rule"
+   ]
+  },
+  {
+   "id": "q19",
+   "category": "api",
+   "question": "What are the API rate limits?",
+   "expected_sources": [
+    {
+     "path": "docs/api.md",
+     "heading": "Rate limits"
+    }
+   ],
+   "key_facts": [
+    "20/60",
+    "RATE_LIMIT_ENABLED=0"
+   ]
+  },
+  {
+   "id": "q20",
+   "category": "ai",
+   "question": "Can I describe an applicant in plain English and have the form filled in for me?",
+   "expected_sources": [
+    {
+     "path": "docs/api.md",
+     "heading": "Describe the applicant"
+    }
+   ],
+   "key_facts": [
+    "scores nothing, writes nothing and stores nothing",
+    "1,500 characters"
+   ]
+  },
+  {
+   "id": "q21",
+   "category": "uncertainty",
+   "question": "What is the PD range, and can it change the decision?",
+   "expected_sources": [
+    {
+     "path": "docs/api.md",
+     "heading": "PD range"
+    },
+    {
+     "path": "README.md",
+     "heading": "PD range and band ambiguity"
+    }
+   ],
+   "key_facts": [
+    "never changes"
+   ]
+  },
+  {
+   "id": "q22",
+   "category": "pricing",
+   "question": "What assumptions does the risk-based pricing use?",
+   "expected_sources": [
+    {
+     "path": "docs/api.md",
+     "heading": "Pricing and counteroffers"
+    }
+   ],
+   "key_facts": [
+    "LGD 60%",
+    "rate cap 36%"
+   ]
+  },
+  {
+   "id": "q23",
+   "category": "api",
+   "question": "How many applicants can I score in one batch request?",
+   "expected_sources": [
+    {
+     "path": "docs/api.md",
+     "heading": "Batch assessment"
+    }
+   ],
+   "key_facts": [
+    "default 25"
+   ]
+  },
+  {
+   "id": "q24",
+   "category": "api",
+   "question": "How do I check that the API is up?",
+   "expected_sources": [
+    {
+     "path": "docs/api.md",
+     "heading": "Health Check"
+    }
+   ],
+   "key_facts": [
+    "GET /health"
+   ]
+  },
+  {
+   "id": "q25",
+   "category": "data",
+   "question": "How was the data split into training, validation and test sets?",
+   "expected_sources": [
+    {
+     "path": "docs/modeling_strategy.md",
+     "heading": "Split strategy"
+    },
+    {
+     "path": "docs/model_card.md",
+     "heading": "Dataset & Splitting"
+    }
+   ],
+   "key_facts": [
+    "70% train",
+    "random_state=42"
+   ]
+  },
+  {
+   "id": "q26",
+   "category": "data",
+   "question": "How do you deal with defaults being so rare in the data?",
+   "expected_sources": [
+    {
+     "path": "docs/modeling_strategy.md",
+     "heading": "Imbalance handling"
+    }
+   ],
+   "key_facts": [
+    "8.073%",
+    "No resampling"
+   ]
+  },
+  {
+   "id": "q27",
+   "category": "calibration",
+   "question": "How much did calibration improve the Brier score on unseen test data?",
+   "expected_sources": [
+    {
+     "path": "docs/calibration.md",
+     "heading": "Empirical Test Set Results"
+    },
+    {
+     "path": "docs/model_card.md",
+     "heading": "Probability Calibration"
+    }
+   ],
+   "key_facts": [
+    "0.071610",
+    "67.2%"
+   ]
+  },
+  {
+   "id": "q28",
+   "category": "performance",
+   "question": "What ROC-AUC does the selected model reach compared with the logistic regression baseline?",
+   "expected_sources": [
+    {
+     "path": "README.md",
+     "heading": "Discrimination"
+    },
+    {
+     "path": "docs/model_card.md",
+     "heading": "Benchmark Performance"
+    }
+   ],
+   "key_facts": [
+    "0.6813",
+    "0.6570"
+   ]
+  },
+  {
+   "id": "q29",
+   "category": "explainability",
+   "question": "Which features matter most to the model overall?",
+   "expected_sources": [
+    {
+     "path": "docs/explainability.md",
+     "heading": "Global Explanations"
+    }
+   ],
+   "key_facts": [
+    "employment_years"
+   ]
+  },
+  {
+   "id": "q30",
+   "category": "errors",
+   "question": "Why does the model miss some borrowers who later default?",
+   "expected_sources": [
+    {
+     "path": "docs/error_analysis.md",
+     "heading": "Diagnostic Findings"
+    },
+    {
+     "path": "docs/error_analysis.md",
+     "heading": "Why False Negatives Occur"
+    }
+   ],
+   "key_facts": [
+    "Post-Origination Shocks"
+   ]
+  },
+  {
+   "id": "q31",
+   "category": "robustness",
+   "question": "How much does the predicted PD move when income or loan amount changes slightly?",
+   "expected_sources": [
+    {
+     "path": "docs/robustness.md",
+     "heading": "Empirical Sensitivity Distribution"
+    },
+    {
+     "path": "reports/robustness/ROBUSTNESS_REPORT.md",
+     "heading": "Empirical Sensitivity Distribution"
+    }
+   ],
+   "key_facts": [
+    "1,500 continuous perturbations"
+   ]
+  },
+  {
+   "id": "q32",
+   "category": "data",
+   "question": "Why isn't the held-out test data in the repository?",
+   "expected_sources": [
+    {
+     "path": "data/evaluation/README.md",
+     "heading": "Held-out evaluation benchmark"
+    }
+   ],
+   "key_facts": [
+    "46,127",
+    "forbid redistribution"
+   ]
+  },
+  {
+   "id": "q33",
+   "category": "ai",
+   "question": "How does the Gemini version of the guide decide which documents to read?",
+   "expected_sources": [
+    {
+     "path": "README.md",
+     "heading": "Features"
+    }
+   ],
+   "key_facts": [
+    "~4k tokens instead of ~52k"
+   ]
+  },
+  {
+   "id": "q34",
+   "category": "engineering",
+   "question": "What does CI check on every pull request?",
+   "expected_sources": [
+    {
+     "path": "README.md",
+     "heading": "Testing and CI"
+    }
+   ],
+   "key_facts": [
+    "Postgres 16 service",
+    "fake Claude and Gemini clients"
+   ]
+  },
+  {
+   "id": "q35",
+   "category": "data",
+   "question": "How big is the training dataset and what share of loans defaulted?",
+   "expected_sources": [
+    {
+     "path": "docs/problem_definition.md",
+     "heading": "Verified dataset facts"
+    }
+   ],
+   "key_facts": [
+    "307,511 rows",
+    "8.073%"
+   ]
+  },
+  {
+   "id": "q36",
+   "category": "policy",
+   "question": "Can the risk committee change thresholds without retraining the model?",
+   "expected_sources": [
+    {
+     "path": "docs/decision_policy.md",
+     "heading": "Policy Governance"
+    },
+    {
+     "path": "docs/decision_engine.md",
+     "heading": "Model Versioning & Policy Versioning"
+    }
+   ],
+   "key_facts": [
+    "without retraining models"
+   ]
+  },
+  {
+   "id": "q37",
+   "category": "mlops",
+   "question": "Which version identifiers are tracked for the champion?",
+   "expected_sources": [
+    {
+     "path": "docs/mlops_lifecycle.md",
+     "heading": "Decoupled 4-Dimension Version Provenance"
+    }
+   ],
+   "key_facts": [
+    "platt_v1.0.0",
+    "features_v1.0.0"
+   ]
+  },
+  {
+   "id": "q38",
+   "category": "fairness",
+   "question": "Are young men treated differently from young women?",
+   "expected_sources": [
+    {
+     "path": "reports/fairness/FAIRNESS_REPORT.md",
+     "heading": "Intersectional"
+    }
+   ],
+   "key_facts": [
+    "0.776"
+   ]
+  },
+  {
+   "id": "q39",
+   "category": "governance",
+   "question": "What is the model not suitable for?",
+   "expected_sources": [
+    {
+     "path": "docs/model_card.md",
+     "heading": "Out-of-Scope"
+    }
+   ],
+   "key_facts": [
+    "Commercial & Corporate Underwriting"
+   ]
+  },
+  {
+   "id": "q40",
+   "category": "monitoring",
+   "question": "How is data drift monitored in production?",
+   "expected_sources": [
+    {
+     "path": "docs/model_card.md",
+     "heading": "Data Drift & Production Monitoring"
+    }
+   ],
+   "key_facts": [
+    "Population Stability Index"
+   ]
+  },
+  {
+   "id": "q41",
+   "category": "governance",
+   "question": "What happens if the audit record can't be written?",
+   "expected_sources": [
+    {
+     "path": "README.md",
+     "heading": "Features"
+    }
+   ],
+   "key_facts": [
+    "503"
+   ]
+  },
+  {
+   "id": "q42",
+   "category": "workbench",
+   "question": "What screens does the underwriter workbench have?",
+   "expected_sources": [
+    {
+     "path": "frontend/README.md",
+     "heading": "Screens"
+    },
+    {
+     "path": "README.md",
+     "heading": "The workbench"
+    }
+   ],
+   "key_facts": [
+    "Five-step intake"
+   ]
+  },
+  {
+   "id": "q43",
+   "category": "explainability",
+   "question": "Why doesn't SHAP decide whether a loan is approved?",
+   "expected_sources": [
+    {
+     "path": "docs/decision_engine.md",
+     "heading": "Why SHAP Does Not Determine"
+    }
+   ],
+   "key_facts": [
+    "MUST NOT directly determine"
+   ]
+  },
+  {
+   "id": "q44",
+   "category": "challenger",
+   "question": "How does the challenger use credit history without leaking information from after the application?",
+   "expected_sources": [
+    {
+     "path": "README.md",
+     "heading": "Features"
+    }
+   ],
+   "key_facts": [
+    "time-safely"
+   ]
+  }
+ ]
+}
