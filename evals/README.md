@@ -69,7 +69,7 @@ Answers (`--answer`):
 Gemini answers carry no citations (that path asks for plain text), so the citation scores are
 empty there.
 
-## Results (2026-12-15, corpus `2dc2afc4bc9b59fe`)
+## Results (2026-12-15, corpus `89c01cf6f0708e37`)
 
 | Retriever | hit@1 | hit@3 | hit@5 | recall@5 | recall@10 | MRR | context fact recall | context has source |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
