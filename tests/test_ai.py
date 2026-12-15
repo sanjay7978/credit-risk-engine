@@ -300,7 +300,7 @@ def test_retrieval_ranks_the_matching_document_first():
     sections = ai.relevant_sections("challenger shadow model promotion gates history")
     titles = [sec["title"] for sec in sections]
     assert titles[0].startswith("README") and "Challenger model report" in titles
-    assert sum(len(sec["text"]) for sec in sections) <= ai.EXCERPT_BUDGET + len(ai.guide_sections()[0]["text"])
+    assert sum(len(sec["text"]) for sec in sections) <= ai.EXCERPT_BUDGET
 
 
 def quota_error(seconds="3600s"):

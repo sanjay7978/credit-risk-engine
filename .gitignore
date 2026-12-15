@@ -30,3 +30,6 @@ data/evaluation/*.csv.gz
 
 # Matplotlib font cache
 .mpl_cache/
+
+# AI guide eval: cached provider embeddings
+evals/.cache/

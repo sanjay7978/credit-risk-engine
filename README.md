@@ -573,7 +573,7 @@ Default rates rise steadily across the bands.
 
 `npm test` in `frontend/` runs both frontend suites. The API and database tests need Postgres running (step 2 of the quickstart) and `httpx` (`pip install httpx`). They run against a separate `<database>_test` database (created and migrated automatically; override with `TEST_DATABASE_URL`), so they never touch the workbench's audit ledger.
 
-[GitHub Actions](.github/workflows/ci.yml) runs every push and pull request to `main`. It verifies both bundles' hashes, dry-runs them, and checks their recorded gate results. It then runs the backend suite against a Postgres 16 service on Python 3.12, followed by oxlint, both frontend suites, and a production build on Node 20. No competition data or API key is needed: tests use synthetic applications (`tests/synthetic.py`) and fake Claude and Gemini clients.
+[GitHub Actions](.github/workflows/ci.yml) runs every push and pull request to `main`. It verifies both bundles' hashes, dry-runs them, and checks their recorded gate results. It then runs the backend suite against a Postgres 16 service on Python 3.12, followed by oxlint, both frontend suites, and a production build on Node 20. No competition data or API key is needed: tests use synthetic applications (`tests/synthetic.py`) and fake Claude and Gemini clients. A separate job scores the AI guide's retrieval on a 44-question eval set and fails below documented floors ([`evals/`](evals/README.md)).
 
 ---
 
@@ -659,6 +659,7 @@ PYTHONPATH=. python scripts/record_loan_outcomes.py evaluate --min-samples 30
 | Decision engine design | [`decision_engine.md`](docs/decision_engine.md) |
 | Threshold and policy analysis | [`decision_policy.md`](docs/decision_policy.md) |
 | Error analysis | [`error_analysis.md`](docs/error_analysis.md) |
+| AI guide evaluation (retrieval and answers) | [`evals/README.md`](evals/README.md) |
 | Robustness and OOD | [`robustness.md`](docs/robustness.md) |
 | MLOps lifecycle | [`mlops_lifecycle.md`](docs/mlops_lifecycle.md) |
 | Model card | [`model_card.md`](docs/model_card.md) |

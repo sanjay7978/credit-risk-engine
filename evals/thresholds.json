@@ -1,0 +1,10 @@
+{
+ "_comment": "CI floors for production retrieval (BM25) on guide_eval_v1. Measured 2026-12-15: hit@5 0.705, recall@5 0.625, mrr 0.638, context_fact_recall 0.875, context_has_source 0.886. Each floor sits about two questions (2 x 1/44) below the measured value, so a doc edit that moves one answer doesn't fail CI but a real retrieval regression does. Raise them when retrieval improves; see evals/README.md.",
+ "bm25": {
+  "hit@5": 0.65,
+  "recall@5": 0.58,
+  "mrr": 0.58,
+  "context_fact_recall": 0.82,
+  "context_has_source": 0.84
+ }
+}

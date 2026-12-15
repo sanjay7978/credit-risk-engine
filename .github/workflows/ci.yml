@@ -82,6 +82,32 @@ jobs:
         run: |
           python -m pytest -v --durations=10
 
+  # Retrieval quality of the AI guide on the versioned eval set (evals/guide_eval_v1.json).
+  # No provider calls and no database: it fails when BM25 retrieval drops below evals/thresholds.json
+  # or when a doc edit leaves an eval question pointing at a heading or figure that no longer exists.
+  ai-guide-eval:
+    name: AI Guide Retrieval Eval
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install the pinned packages the guide's retrieval imports
+        run: |
+          grep -hE '^(pydantic|pandas|numpy)==' requirements.txt backend/requirements.txt > eval-requirements.txt
+          pip install -r eval-requirements.txt
+
+      - name: Score retrieval and enforce thresholds
+        shell: bash
+        run: |
+          PYTHONPATH=. python evals/guide_eval.py --check | tee -a "$GITHUB_STEP_SUMMARY"
+
   frontend:
     name: Frontend Quality & Tests
     runs-on: ubuntu-latest
