@@ -58,7 +58,7 @@ function ChampionCard({ champion }) {
         <Row label="Model"><code className="mono">{m.model_version ?? r?.model_version ?? '—'}</code></Row>
         <Row label="Calibration"><code className="mono">{m.calibration_version ?? r?.calibration_version ?? '—'}</code></Row>
         <Row label="Feature pipeline"><code className="mono">{m.feature_pipeline_version ?? r?.feature_pipeline_version ?? '—'}</code> {m.feature_columns && <span className="muted">· {m.feature_columns.length} features</span>}</Row>
-        <Row label="Policy"><code className="mono">{m.policy_version ?? r?.policy_version ?? '—'}</code></Row>
+        <Row label="Policy at packaging"><code className="mono">{m.policy_version ?? r?.policy_version ?? '—'}</code></Row>
         <Row label="Packaged">{formatDateTime(m.created_at) ?? '—'}</Row>
         <Row label="Source commit">{m.git_commit ? <code className="mono">{m.git_commit.slice(0, 12)}</code> : '—'}</Row>
         {r && <Row label="Promoted">{formatDateTime(r.promoted_at) ?? '—'}{r.promotion_reason ? <span className="muted"> · {r.promotion_reason}</span> : null}</Row>}
@@ -75,19 +75,21 @@ function ArtifactsCard({ manifest }) {
       {artifacts.length === 0 ? (
         <p className="muted">The manifest lists no artifacts.</p>
       ) : (
-        <table className="ds-table">
-          <caption className="ds-visually-hidden">Bundle artifacts</caption>
-          <thead><tr><th scope="col">File</th><th scope="col" className="is-num">Size</th><th scope="col">SHA-256</th></tr></thead>
-          <tbody>
-            {artifacts.map(([file, meta]) => (
-              <tr key={file}>
-                <th scope="row"><code className="mono">{file}</code></th>
-                <td className="is-num">{meta.size_bytes != null ? `${(meta.size_bytes / 1024).toLocaleString('en-US', { maximumFractionDigits: 1 })} KB` : '—'}</td>
-                <td><span className="inline-copy"><code className="mono muted-cell">{shortHash(meta.sha256, 16)}</code><CopyButton value={meta.sha256} label={`Copy SHA-256 of ${file}`} /></span></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div className="ds-table-scroll">
+          <table className="ds-table">
+            <caption className="ds-visually-hidden">Bundle artifacts</caption>
+            <thead><tr><th scope="col">File</th><th scope="col" className="is-num">Size</th><th scope="col">SHA-256</th></tr></thead>
+            <tbody>
+              {artifacts.map(([file, meta]) => (
+                <tr key={file}>
+                  <th scope="row"><code className="mono">{file}</code></th>
+                  <td className="is-num">{meta.size_bytes != null ? `${(meta.size_bytes / 1024).toLocaleString('en-US', { maximumFractionDigits: 1 })} KB` : '—'}</td>
+                  <td><span className="inline-copy"><code className="mono muted-cell">{shortHash(meta.sha256, 16)}</code><CopyButton value={meta.sha256} label={`Copy SHA-256 of ${file}`} /></span></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
     </Card>
   );

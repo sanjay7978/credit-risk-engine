@@ -1,4 +1,5 @@
-import { cloneElement, useId, useRef, useState } from 'react';
+import { cloneElement, useId, useLayoutEffect, useRef, useState } from 'react';
+import { edgeShift } from './edgeShift.js';
 
 /**
  * Tooltip for supplementary detail. Opens on hover (after a short delay) and on keyboard
@@ -9,6 +10,15 @@ export default function Tooltip({ content, children, placement = 'top', delay = 
   const id = useId();
   const [open, setOpen] = useState(false);
   const timer = useRef(null);
+  const bubble = useRef(null);
+
+  useLayoutEffect(() => {
+    const node = bubble.current;
+    if (!open || !node) return;
+    const anchor = node.parentElement.getBoundingClientRect();
+    const shift = edgeShift(anchor.left + anchor.width / 2, node.offsetWidth, document.documentElement.clientWidth);
+    node.style.setProperty('--shift', `${shift}px`);
+  }, [open, content]);
 
   const show = (withDelay) => {
     clearTimeout(timer.current);
@@ -34,6 +44,7 @@ export default function Tooltip({ content, children, placement = 'top', delay = 
     >
       {cloneElement(children, { 'aria-describedby': id })}
       <span
+        ref={bubble}
         role="tooltip"
         id={id}
         className={`ds-tooltip ds-tooltip--${placement} ${open ? 'is-open' : ''}`}
