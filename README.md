@@ -567,7 +567,7 @@ Default rates rise steadily across the bands.
 
 | Suite | Command | Result |
 |---|---|---|
-| Backend (ML, API, database, MLOps, AI) | `PYTHONPATH=. python -m pytest` | **217 passed** |
+| Backend (ML, API, database, MLOps, AI) | `PYTHONPATH=. python -m pytest` | **435 passed** |
 | Frontend components, pages and logic (Vitest) | `cd frontend && npx vitest run` | **197 passed** |
 | Frontend contract tests (node:test) | `cd frontend && node --test tests/applicantInputs.test.js` | **17 passed** |
 
