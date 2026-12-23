@@ -23,10 +23,10 @@ services:
     dockerfilePath: ./Dockerfile
     healthCheckPath: /health
     envVars:
+      # Set by hand in the Render dashboard, so the database can live on any Postgres host. Render
+      # keeps the current value on every sync and only asks for one when the blueprint is new.
       - key: DATABASE_URL
-        fromDatabase:
-          name: credit-risk-db
-          property: connectionString
+        sync: false
       # Only the deployed site may call the API from a browser. `host` is the bare service name
       # (e.g. credit-risk-web-23vi); the API turns it into https://<name>.onrender.com.
       - key: CORS_ORIGINS
