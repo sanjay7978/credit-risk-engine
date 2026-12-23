@@ -1,0 +1,35 @@
+/* Header links, section tabs and the public bar. Selectors are two deep so import order with app.css does not matter. */
+.app-main .app-help { display: flex; justify-content: flex-end; gap: var(--ds-space-1); padding: var(--ds-space-2) var(--ds-space-4) 0; }
+.app-main .app-help__link { display: inline-flex; align-items: center; min-height: 32px; padding: 0 var(--ds-space-2); border-radius: var(--ds-radius-sm); color: var(--ds-text-2); font-size: var(--ds-text-14); font-weight: var(--ds-weight-medium); text-decoration: none; }
+.app-main .app-help__link:hover { color: var(--ds-text-1); background: var(--ds-surface-3); }
+.app-main .app-help__link.active { color: var(--ds-text-1); text-decoration: underline; text-underline-offset: 4px; }
+
+.app-main .section-tabs { box-sizing: border-box; width: 100%; max-width: 1160px; margin: 0 auto; padding: var(--ds-space-2) var(--ds-space-8) 0; }
+.section-tabs .section-tabs__list { display: flex; gap: var(--ds-space-1); overflow-x: auto; border-bottom: 1px solid var(--ds-border); }
+.section-tabs .section-tabs__link { display: inline-flex; flex: none; align-items: center; min-height: 36px; padding: 0 var(--ds-space-3); border-bottom: 2px solid transparent; color: var(--ds-text-2); font-size: var(--ds-text-14); font-weight: var(--ds-weight-medium); text-decoration: none; }
+.section-tabs .section-tabs__link:hover { color: var(--ds-text-1); background: var(--ds-surface-3); }
+.section-tabs .section-tabs__link.active { border-bottom-color: var(--ds-text-1); color: var(--ds-text-1); font-weight: var(--ds-weight-semibold); }
+/* Inset, so the scrolling strip does not clip the ring. */
+.section-tabs .section-tabs__link:focus-visible { outline: 2px solid var(--ds-focus-ring); outline-offset: -2px; }
+
+.app-main .app-help + .page,
+.app-main .section-tabs + .page { padding-top: var(--ds-space-6); }
+/* The guide fills the viewport; leave room for the header links above it. */
+.app-main .app-help + .guide-page { min-height: calc(100dvh - 40px); padding-top: var(--ds-space-4); }
+
+.public-bar .public-bar__actions a:not(.ds-button) { color: var(--ds-text-2); font-size: var(--ds-text-14); font-weight: var(--ds-weight-medium); text-decoration: none; white-space: nowrap; }
+.public-bar .public-bar__actions a:not(.ds-button):hover { color: var(--ds-text-1); }
+.public-footer .public-footer__nav { flex-wrap: wrap; }
+
+@media (max-width: 960px) {
+  .app-main .app-help__link,
+  .section-tabs .section-tabs__link { min-height: 40px; }
+  .app-main .section-tabs { padding-inline: var(--ds-space-4); }
+  .app-main .app-help + .guide-page { min-height: calc(100dvh - 48px); }
+  .public-bar .public-bar__actions .public-bar__help { display: none; }
+  .public-bar .public-bar__actions a { display: inline-flex; align-items: center; min-height: 40px; }
+}
+
+@media (max-width: 480px) {
+  .public-bar .public-bar__brand .app-brand__name { display: none; }
+}

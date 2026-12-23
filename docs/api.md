@@ -74,7 +74,7 @@ Evaluates an applicant's raw application-time information, generating a calibrat
 * **Endpoint:** `POST /assess`
 * **Request Content-Type:** `application/json`
 * **Response Status:** `200 OK` (or `422 Unprocessable Entity` on validation failure, `429` over the rate limit, `503` if the audit record cannot be written)
-* **Query parameter `source`:** `live` (default) or `tour`. `tour` marks the guided-tour demo case; it is recorded, but kept out of the history list, counts, review queue and monitoring unless `GET /history?include_demo=true` is used.
+* **Query parameter `source`:** `live` (default) or `tour`. `tour` marks the demo case (`/demo` and the guided tour); it is recorded, but kept out of the history list, counts, review queue and monitoring unless `GET /history?include_demo=true` is used.
 
 #### Request Body Structure
 

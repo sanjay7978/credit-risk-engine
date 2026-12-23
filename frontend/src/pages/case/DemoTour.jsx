@@ -134,7 +134,7 @@ export default function DemoTour({ sections, onClose, onDemo }) {
           {last ? (
             <>
               <Link ref={nextRef} to="/guide" className="ds-button ds-button--primary ds-button--sm" onClick={onClose}>
-                <span className="ds-button__content">Open the Project guide</span>
+                <span className="ds-button__content">Open the AI guide</span>
               </Link>
               <Link to="/assess" className="ds-button ds-button--secondary ds-button--sm" onClick={onClose}>
                 <span className="ds-button__content">Run an assessment</span>

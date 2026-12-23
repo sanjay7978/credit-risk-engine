@@ -13,6 +13,7 @@ import Skeleton from '../design/components/Skeleton';
 import DecisionHero from '../design/viz/DecisionHero';
 import DriverChart from '../design/viz/DriverChart';
 import PdBandBar from '../design/viz/PdBandBar';
+import { plainDecision } from '../lib/plain';
 import { recallPolicy, rememberPolicy } from '../lib/policyCache';
 import { onSectionLinkClick, scrollToId } from '../lib/scroll';
 import { formatDateTime, shortId } from '../lib/time';
@@ -30,6 +31,7 @@ import LetterPanel from './case/LetterPanel';
 import RiskMapPanel from './case/RiskMapPanel';
 import ScenarioLab from './case/ScenarioLab';
 import ShadowPanel from './case/ShadowPanel';
+import './demo.css';
 
 const NO_OFFERS = [];
 
@@ -169,6 +171,12 @@ export default function CasePage() {
   const thresholds = policy?.thresholds ?? null;
   const policyRetired = served && data && served.policy_version !== data.policy_version && !recalled;
 
+  // An underwriter who overturned an automatic decision makes "so this one was" misleading.
+  const overturned = review && data && data.decision !== 'MANUAL_REVIEW' && review.final_decision !== data.decision;
+  const plain = data && !overturned
+    ? plainDecision({ decision: data.decision, pd: data.calibrated_pd, thresholds, policyRules: data.policy_rules })
+    : null;
+
   const crumb = <Link to="/cases" className="crumb-link">Cases</Link>;
 
   if (record.status === 'loading') {
@@ -234,6 +242,7 @@ export default function CasePage() {
       <div className="case case-layout">
         <div className="case-layout__main">
           <div id="decision" className="case-area case-area--hero">
+            {plain && <p className="plain-decision">{plain}</p>}
             <DecisionHero
               decision={data.decision}
               riskCategory={data.risk_category}

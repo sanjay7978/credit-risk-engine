@@ -1,7 +1,7 @@
 /**
  * What the system does and does not claim. Each line is verified against the code
  * (src/decision.py, src/calibration.py, src/explain.py, src/mlops/gates.py,
- * src/predict.py). Shared by the landing page and the Model & system page so both say the
+ * src/predict.py). Shared by the landing page and the Model page so both say the
  * same thing.
  */
 export const GOVERNANCE = [

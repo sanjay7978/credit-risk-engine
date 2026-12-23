@@ -125,6 +125,7 @@ describe('Tour setup page', () => {
     const alert = await screen.findByRole('alert');
     expect(within(alert).getByText('Decision not recorded')).toBeInTheDocument();
     expect(within(alert).getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    expect(within(alert).getByRole('link', { name: 'Back to Assess' })).toHaveAttribute('href', '/assess');
   });
 });
 
@@ -150,7 +151,7 @@ describe('Tour on the case page', () => {
 
     for (let i = 0; i < 7; i += 1) await user.click(within(tour).getByRole('button', { name: 'Next' }));
     expect(within(tour).getByText('That’s the tour')).toBeInTheDocument();
-    expect(within(tour).getByRole('link', { name: 'Open the Project guide' })).toHaveAttribute('href', '/guide');
+    expect(within(tour).getByRole('link', { name: 'Open the AI guide' })).toHaveAttribute('href', '/guide');
     expect(within(tour).getByRole('link', { name: 'Run an assessment' })).toHaveAttribute('href', '/assess');
   });
 

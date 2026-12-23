@@ -71,18 +71,10 @@ $$\text{Prediction} \;\neq\; \text{Calibration} \;\neq\; \text{Explanation} \;\n
 
 ## The workbench
 
-A React interface for analysts. Every screen below is the real application running against the local API. Screenshots follow your GitHub light or dark theme.
-
-### Overview
-Recorded-decision counts, the most recent cases, and the policy currently in force.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.png" />
-  <img alt="Overview page with decision counts, recent cases, and the thresholds in force" src="docs/images/overview-light.png" width="100%" />
-</picture>
+A React interface for analysts: Assess, Cases, Model and Business impact, with Tour and AI guide in the header. Screenshots predate this layout.
 
 ### Case view
-Each case answers four questions in order: the decision, the calibrated PD and where it sits in the policy bands, why the model scored it that way, and the reviewer's next step. A provenance panel records the exact bundle, hash, and versions that produced the decision.
+Each case answers four questions in order: the decision, the calibrated PD and where it sits in the policy bands, why the model scored it that way, and the reviewer's next step. A provenance panel records the exact bundle, hash, and versions that produced the decision. A plain sentence compares the estimate with the policy threshold, unless thresholds are unknown or a hard rule decided.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/case-dark.png" />
@@ -115,7 +107,7 @@ Each case answers four questions in order: the decision, the calibrated PD and w
 </table>
 
 ### Cases (audit ledger)
-Every recorded assessment, newest first. The PD histogram colors each case by its *recorded* decision; it never re-applies today's policy to old cases. The ledger is append-only: a database trigger rejects any `UPDATE` or `DELETE` of an audit row, and the foreign keys from reviews, counteroffers, letters and shadow scores use `ON DELETE RESTRICT`, so a case cannot be removed or rewritten. Cases from the guided tour are stored with `source='tour'` and left out of the history list, counts, review queue and monitoring unless asked for.
+Every recorded assessment, newest first. The PD histogram colors each case by its *recorded* decision; it never re-applies today's policy to old cases. The ledger is append-only: a database trigger rejects any `UPDATE` or `DELETE` of an audit row, and the foreign keys from reviews, counteroffers, letters and shadow scores use `ON DELETE RESTRICT`, so a case cannot be removed or rewritten. Cases from the demo and guided tour are stored with `source='tour'` and left out of the history list, counts, review queue and monitoring unless asked for.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/cases-dark.png" />
@@ -138,7 +130,7 @@ The shadow challenger's held-out test metrics beside the champion's, its promoti
   <img alt="Champion vs challenger page: test ROC-AUC 0.681 to 0.731, metrics table with and without credit history, five passed promotion gates" src="docs/images/challenger-light.png" width="100%" />
 </picture>
 
-The workbench also has a **Review queue** (manual-review cases oldest first, with each case's data check and recent reviewer decisions), a **Monitoring** page (drift of recent assessments against the reference population), a **Guided tour** (`/tour`, two minutes through one declined case), and a **Champion vs challenger** page (the shadow model's offline evidence, live agreement and disagreements). Each case shows its out-of-distribution check, the challenger's shadow score, the principal reasons a decline would state, and the reviewer's decision.
+The workbench also has a **Review queue** tab (manual-review cases oldest first, with each case's data check and recent reviewer decisions), **Monitoring** and **Challenger** tabs (drift against the reference population; the shadow model's offline evidence, live agreement and disagreements) and a **Guided tour** (`/tour`; `/demo` skips the overlay). Each case shows its out-of-distribution check, the challenger's shadow score, the principal reasons a decline would state, and the reviewer's decision.
 
 The workbench also includes a **scenario lab** for what-if simulation and counterfactual search. Scenarios are never written to the audit ledger. Frontend design rules and screen details are in [`frontend/README.md`](frontend/README.md).
 
@@ -167,7 +159,7 @@ The workbench also includes a **scenario lab** for what-if simulation and counte
 - **Promotion is a setting**: `CHAMPION_BUNDLE_DIR` chooses the serving bundle. Each case records the bundle that decided it, and removing the setting rolls back.
 
 **AI features (Gemini free tier or Claude)**
-- **Project guide** (`/guide`): a chat page where visitors ask how the engine works and get short, plain-language answers written by AI from the project's own documents (README, model card, policy, fairness and robustness reports, and more).
+- **AI guide** (`/guide`): a chat page where visitors ask how the engine works and get short, plain-language answers written by AI from the project's own documents (README, model card, policy, fairness and robustness reports, and more).
   - With Gemini, each question sends only the most relevant document sections, picked by a small keyword search over the 20 documents (~4k tokens instead of ~52k). Answers take a few seconds.
   - Answers to opening questions are stored in the database (`guide_answers`). Asking the same question again, regardless of case or punctuation, returns the saved answer instantly with no AI call, until the documents change.
 - **Applicant letters** on declined or counteroffered cases: a plain-language letter that explains each stated principal reason and presents any issued counteroffer.
@@ -204,7 +196,7 @@ The workbench also includes a **scenario lab** for what-if simulation and counte
   - Each rate is scored at the monthly payment it implies, so the PD behind a quote matches its price.
   - Loan economics: expected profit = (1 − PD) × interest − PD × LGD × amount − carrying cost.
   - The assumptions are a versioned, illustrative `PricingPolicy` (`illustrative_pricing_v1`).
-- **Pricing & profit page**: change the loan economics and backtest every approval cutoff on the 46,127 held-out applications, valued by their observed outcomes.
+- **Business impact page**: change the loan economics and backtest every approval cutoff on the 46,127 held-out applications, valued by their observed outcomes.
   - The most profitable cutoff is marked; with the default assumptions it is 12.25% against the 10% policy cutoff.
   - A rate ladder shows the rate each PD level needs.
   - Figures are illustrative estimates, and amounts carry no currency.
@@ -248,7 +240,7 @@ flowchart LR
 - **Serving:** `src/predict.py` loads the hash-verified bundle in `models/bundles/champion-v1.0.0/`, or the bundle named by `CHAMPION_BUNDLE_DIR`. It falls back to the loose artifacts in `models/` only if no bundle is present, and never when a bundle is configured.
 - **Shadow:** `backend/shadow.py` scores the challenger (`CHALLENGER_BUNDLE_DIR`, default `models/bundles/challenger-v2.0.0`) after each recorded assessment. `ENABLE_SHADOW=0` turns it off.
 - **Persistence:** SQLAlchemy 2.0 with Alembic migrations. Nine tables: `assessment_audit`, `review_decisions`, `counteroffers`, `shadow_scores`, `decision_letters`, `guide_answers`, `model_registry`, `model_lifecycle_events`, `loan_outcomes`.
-- **AI:** `backend/ai.py` calls Gemini (Google GenAI SDK) or Claude (Anthropic SDK) for the project guide, letter wording and the describe-the-applicant form fill. Configure it with `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` (in `.env` locally, a secret in Render), plus optional `AI_PROVIDER`, `AI_MODEL`, `AI_DAILY_BUDGET_USD`, `AI_GUIDE_RATE`, `AI_LETTER_RATE` and `AI_FILL_RATE`. The rate limits and budget are kept in memory and reset when the API restarts.
+- **AI:** `backend/ai.py` calls Gemini (Google GenAI SDK) or Claude (Anthropic SDK) for the AI guide, letter wording and the describe-the-applicant form fill. Configure it with `GEMINI_API_KEY` or `ANTHROPIC_API_KEY` (in `.env` locally, a secret in Render), plus optional `AI_PROVIDER`, `AI_MODEL`, `AI_DAILY_BUDGET_USD`, `AI_GUIDE_RATE`, `AI_LETTER_RATE` and `AI_FILL_RATE`. The rate limits and budget are kept in memory and reset when the API restarts.
 - **Isolation:** `/assess/simulate` and `/assess/counterfactual` run the same pipeline in memory and never write audit records.
 
 ### In production
@@ -419,7 +411,7 @@ The API image installs only the runtime packages: the notebook and test tools in
 | `GET` | `/monitoring/summary` | Input and prediction drift of recent assessments, OOD rate, share near a policy threshold, realized performance | — |
 | `GET` | `/ai/status` | Whether the AI features are on, the model, today's estimated spend, and the guide's suggested questions | — |
 | `POST` | `/ai/fill-form` | Read a plain-text description of an applicant into New-assessment form fields (verified server-side; nothing recorded or stored; rate-limited) | — |
-| `POST` | `/ai/guide` | Ask the project guide; answers come from the project documents (rate-limited). Answers to opening questions are saved and reused for repeats (`saved: true`). | guide answer |
+| `POST` | `/ai/guide` | Ask the AI guide; answers come from the project documents (rate-limited). Answers to opening questions are saved and reused for repeats (`saved: true`). | guide answer |
 | `POST` | `/history/{id}/letter` | Draft the applicant letter for a declined or counteroffered case (AI wording, validated, or the template) | letter |
 | `GET` | `/mlops/champion` | Active champion metadata | — |
 | `GET` | `/mlops/shadow/summary` | Champion vs shadow challenger: offline test metrics, gates, live agreement, disagreements, realized performance (`window` = recent cases) | — |
@@ -619,7 +611,7 @@ PYTHONPATH=. python -m scripts.analyze_errors
 PYTHONPATH=. python -m scripts.run_monitoring_demo
 PYTHONPATH=. python scripts/build_monitoring_reference.py   # rebuild the live-monitoring reference after a champion change
 PYTHONPATH=. python scripts/build_landing_sculpture.py       # rebuild the landing page's crystal-sculpture data
-PYTHONPATH=. python scripts/build_pricing_backtest.py        # rebuild the Pricing & profit page's cutoff backtest
+PYTHONPATH=. python scripts/build_pricing_backtest.py        # rebuild the Business impact page's cutoff backtest
 PYTHONPATH=. python scripts/build_uncertainty.py             # refit the PD-range profile after a champion change
 PYTHONPATH=. python scripts/evaluate_uncertainty.py          # re-measure it on the test split and rewrite its report
 PYTHONPATH=. python scripts/run_robustness_evaluation.py

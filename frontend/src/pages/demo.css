@@ -1,0 +1,22 @@
+/* The plain-language decision sentence (case page, /demo, landing) and the /demo waiting state. */
+.plain-decision {
+  margin: 0 0 var(--ds-space-4);
+  max-width: 68ch;
+  font-size: var(--ds-text-20);
+  line-height: 1.5;
+  color: var(--ds-text-1);
+  text-wrap: pretty;
+}
+.layered > .plain-decision { margin: 0 auto var(--ds-space-6); text-align: center; }
+.demo-status { margin: 0; font-size: var(--ds-text-16); color: var(--ds-text-2); }
+.demo-example { display: grid; gap: var(--ds-space-3); }
+.demo-example .plain-decision { margin: 0; }
+.demo-example__label { margin: 0; font-size: var(--ds-text-16); color: var(--ds-text-2); }
+.demo-example__label strong {
+  margin-right: var(--ds-space-2);
+  padding: 3px 10px;
+  border-radius: var(--ds-radius-pill);
+  border: 1px solid currentColor;
+  font-size: var(--ds-text-13);
+  color: var(--ds-text-1);
+}

@@ -1,5 +1,5 @@
 /**
- * AI features: the project guide page and the applicant letter on the case page.
+ * AI features: the AI guide page and the applicant letter on the case page.
  */
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -86,7 +86,7 @@ function LocationProbe() {
 const renderAt = (path) => render(<MemoryRouter initialEntries={[path]}><App /><LocationProbe /></MemoryRouter>);
 const posted = (api, path) => api.mock.calls.filter(([url, init]) => new URL(url).pathname === path && init?.method === 'POST').map(([, init]) => JSON.parse(init.body));
 
-describe('Project guide', () => {
+describe('AI guide', () => {
   it('answers suggested and follow-up questions, without listing sources', async () => {
     const answers = [
       { answer: 'Every feature is checked for **availability at origination**.\n\n- External scores are excluded\n- Dates are relative', parts: [{ text: 'Every feature…', citations: [{ document: 'Leakage analysis', path: 'docs/leakage_analysis.md', quote: 'EXT_SOURCE_* are excluded.' }] }], sources: [{ document: 'Leakage analysis', path: 'docs/leakage_analysis.md' }], model: 'claude-opus-5-5', prompt_version: 'guide_v1', usage: {} },
@@ -96,7 +96,7 @@ describe('Project guide', () => {
     const user = userEvent.setup();
     renderAt('/guide');
 
-    expect(await screen.findByRole('heading', { level: 1, name: 'Project guide' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { level: 1, name: 'AI guide' })).toBeInTheDocument();
     await user.click(await screen.findByRole('button', { name: 'How do you prevent data leakage?' }));
 
     const answer = await screen.findByRole('article', { name: 'Guide answer' });

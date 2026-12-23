@@ -51,10 +51,9 @@ const TYPE_SCALE = [
   ['32 · Title', 'var(--ds-text-32)', 600, 'Case overview'],
   ['24 · Heading', 'var(--ds-text-24)', 600, 'Why the model assessed this risk'],
   ['20 · Subheading', 'var(--ds-text-20)', 600, 'Model-based scenario'],
-  ['16 · Body strong', 'var(--ds-text-16)', 500, 'Manual review recommended by policy'],
-  ['14 · Body', 'var(--ds-text-14)', 400, 'Calibrated probability of default from the champion bundle.'],
-  ['13 · UI', 'var(--ds-text-13)', 500, 'Credit bureau enquiries (last quarter)'],
-  ['12 · Caption', 'var(--ds-text-12)', 500, 'Log-odds contribution (uncalibrated model)'],
+  ['16 · Body', 'var(--ds-text-16)', 500, 'Manual review recommended by policy'],
+  ['14 · Data', 'var(--ds-text-14)', 400, 'Calibrated probability of default from the champion bundle.'],
+  ['13 · UI / Caption', 'var(--ds-text-13)', 500, 'Credit bureau enquiries (last quarter)'],
 ];
 
 // What-if result observed from the running engine (/assess/simulate): synthetic medium preset

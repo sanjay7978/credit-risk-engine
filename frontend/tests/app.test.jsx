@@ -372,7 +372,7 @@ describe('Cases ledger', () => {
   });
 });
 
-describe('Model & system', () => {
+describe('Model', () => {
   it('shows the champion, artifacts, served policy and an on-demand readiness check', async () => {
     mockApi({
       'GET /mlops/champion': () => json({
@@ -406,10 +406,10 @@ describe('Landing page', () => {
   it('explains the engine with links into the workbench and a labelled example', async () => {
     mockApi({});
     await renderAt('/');
-    expect(screen.getByRole('heading', { level: 1, name: /calibrated, explained and on the record/ })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: /Should this loan be approved/ })).toBeInTheDocument();
     const main = screen.getByRole('main');
-    expect(within(main).getAllByRole('link', { name: /Open workbench/ })[0]).toHaveAttribute('href', '/overview');
-    expect(within(main).getAllByRole('link', { name: 'Run an assessment' })[0]).toHaveAttribute('href', '/assess');
+    expect(within(main).getAllByRole('link', { name: /See a real decision/ })[0]).toHaveAttribute('href', '/demo');
+    expect(within(main).getAllByRole('link', { name: /Try your own application/ })[0]).toHaveAttribute('href', '/assess');
     expect(screen.getByText(/Example output for a synthetic sample \(Sample B\)/)).toBeInTheDocument();
     // The real pipeline, in order.
     const steps = within(screen.getByRole('list', { name: 'Assessment workflow steps' })).getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
@@ -430,11 +430,13 @@ describe('Landing page', () => {
     expect(document.querySelector('.rail')).toBeNull();
   });
 
-  it('keeps the floating header to the logo, section links and the workbench button', async () => {
+  it('keeps the floating header to the logo, section links, help links and the workbench button', async () => {
     mockApi({});
     await renderAt('/');
     const header = screen.getByRole('banner');
-    expect(within(header).getByRole('link', { name: 'Open workbench' })).toHaveAttribute('href', '/overview');
+    expect(within(header).getByRole('link', { name: 'Open workbench' })).toHaveAttribute('href', '/assess');
+    expect(within(header).getByRole('link', { name: 'Tour' })).toHaveAttribute('href', '/tour');
+    expect(within(header).getByRole('link', { name: 'AI guide' })).toHaveAttribute('href', '/guide');
     const sections = within(within(header).getByRole('navigation', { name: 'Page sections' })).getAllByRole('link');
     expect(sections.map((link) => link.textContent)).toEqual(['Workflow', 'Capabilities', 'Limits']);
     // No engine status on the landing page, so a failed health check never puts a red chip there.
@@ -457,36 +459,6 @@ describe('Landing page', () => {
     expect(within(section).getByText(/Example output for a synthetic sample \(Sample B\)/)).toBeInTheDocument();
     // Under reduced motion (the test default) the layers simply stack.
     expect(section.querySelector('.layered__stage')).not.toHaveClass('is-3d');
-  });
-});
-
-describe('Overview', () => {
-  it('shows recorded decision counts, recent cases and the served policy from existing endpoints', async () => {
-    mockApi({
-      'GET /history': ({ searchParams }) => {
-        const limit = Number(searchParams.get('limit'));
-        const decision = searchParams.get('decision');
-        if (limit === 1) return json({ items: [], total_count: { APPROVE: 84, MANUAL_REVIEW: 55, REJECT: 16 }[decision], limit, offset: 0 });
-        return json({ items: [{ ...RECORD, calibrated_pd: 0.0549, decision: 'APPROVE', policy_version: 'illustrative_policy_v1' }], total_count: 155, limit, offset: 0 });
-      },
-      'POST /assess/simulate': () => json(SIMULATE_SAME),
-      'GET /reviews/summary': () => json({ pending: 4, manual_review_total: 55, reviewed_total: 51, resolved: { APPROVE: 30, REJECT: 21 }, confirmed: 0, overrides: { low_side: 2, high_side: 1 }, automatic_decisions_total: 100, override_rate: 0.03, reason_categories: {} }),
-    });
-    await renderAt('/overview');
-    expect(await screen.findByText('155')).toBeInTheDocument();
-    expect(screen.getByText('54% of recorded decisions')).toBeInTheDocument();
-    expect(await screen.findByText('5.49%')).toBeInTheDocument();
-    expect(await screen.findByText('PD < 10%')).toBeInTheDocument();
-    const reviews = screen.getByRole('region', { name: 'Underwriter decisions' });
-    expect(await within(reviews).findByText('3.0%')).toBeInTheDocument();
-    expect(within(reviews).getByRole('link', { name: 'Open queue' })).toHaveAttribute('href', '/review');
-  });
-
-  it('explains an unavailable ledger instead of showing zeros', async () => {
-    mockApi({ 'GET /history': () => json({ detail: 'db down' }, 503), 'POST /assess/simulate': () => json(SIMULATE_SAME), 'GET /reviews/summary': () => json({ detail: 'db down' }, 503) });
-    await renderAt('/overview');
-    expect(await screen.findByText('Audit ledger unavailable')).toBeInTheDocument();
-    expect(screen.queryByText('0')).toBeNull();
   });
 });
 
@@ -628,7 +600,7 @@ describe('Review workflow', () => {
       }),
       'POST /assess/simulate': () => json(SIMULATE_SAME),
     });
-    await renderAt('/review');
+    await renderAt('/cases/review');
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Review queue' })).toBeInTheDocument();
     expect(await screen.findByText('of 12 manual-review cases')).toBeInTheDocument();
@@ -650,7 +622,7 @@ describe('Review workflow', () => {
       'GET /history': () => json({ items: [], total_count: 0, limit: 25, offset: 0 }),
       'POST /assess/simulate': () => json(SIMULATE_SAME),
     });
-    await renderAt('/review');
+    await renderAt('/cases/review');
     expect(await screen.findByText('The queue is clear')).toBeInTheDocument();
     expect(await screen.findByText('No reviews recorded yet')).toBeInTheDocument();
   });
@@ -678,7 +650,7 @@ describe('Monitoring', () => {
   it('shows input and prediction drift against the reference, with honest sample caveats', async () => {
     const api = mockApi({ 'GET /monitoring/summary': () => json(REPORT) });
     const user = userEvent.setup();
-    await renderAt('/monitoring');
+    await renderAt('/model/monitoring');
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Monitoring' })).toBeInTheDocument();
     expect(await screen.findByText('Indicative only')).toBeInTheDocument();
@@ -703,7 +675,7 @@ describe('Monitoring', () => {
 
   it('withholds drift on a tiny sample instead of showing noisy PSI', async () => {
     mockApi({ 'GET /monitoring/summary': () => json({ ...REPORT, sample_size: 12, sample_status: 'insufficient', features: [], prediction: null }) });
-    await renderAt('/monitoring');
+    await renderAt('/model/monitoring');
     expect(await screen.findByText('Too few cases to measure drift')).toBeInTheDocument();
     expect(screen.getByText('Not computed for this sample.')).toBeInTheDocument();
     expect(screen.queryByRole('table', { name: 'Reference vs recent cases by PD decile' })).toBeNull();
@@ -711,7 +683,7 @@ describe('Monitoring', () => {
 
   it('explains when monitoring is unavailable', async () => {
     mockApi({ 'GET /monitoring/summary': () => json({ detail: 'Monitoring reference not found. Run: PYTHONPATH=. python scripts/build_monitoring_reference.py' }, 503) });
-    await renderAt('/monitoring');
+    await renderAt('/model/monitoring');
     expect(await screen.findByText('Monitoring unavailable')).toBeInTheDocument();
   });
 });
@@ -768,7 +740,7 @@ describe('Champion vs challenger', () => {
   it('compares offline test metrics, live agreement and disagreements', async () => {
     const api = mockApi({ 'GET /mlops/shadow/summary': () => json(SUMMARY_OK) });
     const user = userEvent.setup();
-    await renderAt('/challenger');
+    await renderAt('/model/challenger');
 
     expect(await screen.findByRole('heading', { level: 1, name: 'Champion vs challenger' })).toBeInTheDocument();
     expect(await screen.findByRole('table', { name: 'Test metrics by model' })).toBeInTheDocument();
@@ -794,7 +766,7 @@ describe('Champion vs challenger', () => {
 
   it('explains an empty comparison instead of showing zeros', async () => {
     mockApi({ 'GET /mlops/shadow/summary': () => json({ ...SUMMARY_OK, status: 'no_scores', live: { ...SUMMARY_OK.live, scored: 0, agreement_rate: null, history_provided_share: null, latency_ms: null, disagreements: [] } }) });
-    await renderAt('/challenger');
+    await renderAt('/model/challenger');
     expect(await screen.findByText('No shadow scores yet')).toBeInTheDocument();
     expect(screen.queryByRole('table', { name: 'Champion decision by challenger decision' })).toBeNull();
   });
@@ -811,9 +783,9 @@ describe('Sidebar rail', () => {
 
     const nav = screen.getByRole('navigation', { name: 'Primary' });
     expect(within(nav).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(
-      ['/overview', '/assess', '/cases', '/review', '/guide', '/model', '/monitoring', '/challenger', '/pricing'],
+      ['/assess', '/cases', '/model', '/business-impact'],
     );
-    expect(await within(nav).findByRole('link', { name: 'Review queue, 4 waiting' })).toBeInTheDocument();
+    expect(await within(nav).findByRole('link', { name: 'Cases, 4 waiting for review' })).toBeInTheDocument();
 
     const rail = screen.getByTestId('app-rail');
     expect(rail).not.toHaveClass('is-expanded');

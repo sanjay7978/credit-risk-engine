@@ -192,7 +192,7 @@ export default function ModelPage() {
   const served = useServedPolicy();
   return (
     <div className="page">
-      <PageHeader title="Model & system" description="What is serving decisions, how it is verified, and the limits of what it claims." />
+      <PageHeader title="Model" description="What is serving decisions, how it is verified, and the limits of what it claims." />
 
       <div className="model-grid">
         <div className="model-grid__main">

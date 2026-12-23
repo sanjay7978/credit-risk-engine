@@ -1,6 +1,7 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 
+import { API_BASE_URL } from '../api/client';
 import Icon from '../design/components/Icon';
 import SectionHeading from '../design/components/SectionHeading';
 import StatTile from '../design/components/StatTile';
@@ -14,6 +15,7 @@ import ScenarioDelta from '../design/viz/ScenarioDelta';
 import { ENGINE_FIXTURES } from '../lib/fixtures';
 import { formatPct, shortHash } from '../lib/format';
 import { GOVERNANCE } from '../lib/governance';
+import { plainDecision } from '../lib/plain';
 import { DEFAULT_PRESETS } from '../presets';
 import LayeredCase from '../studio/LayeredCase';
 import LightRail from '../studio/LightRail';
@@ -23,6 +25,7 @@ import ReadTheSculpture from '../studio/ReadTheSculpture';
 import SculptureStage from '../studio/SculptureStage';
 import { useMediaQuery } from '../studio/hooks';
 import '../studio/studio.css';
+import './demo.css';
 
 // Captured engine output for synthetic Sample B (see src/lib/fixtures.js). Shown only as a
 // labelled example, never as live data.
@@ -33,13 +36,13 @@ const EXAMPLE_CF = ENGINE_FIXTURES.medium_risk_counterfactual;
 // The assessment pipeline in the order src/predict.py runs it, then audit persistence in
 // backend/routers/assess.py. Each step names where it is visible in the workbench.
 const WORKFLOW = [
-  ['Application', 'file', 'Income, credit, employment, household and bureau fields from the Home Credit application table.', '/assess', 'New assessment'],
+  ['Application', 'file', 'Income, credit, employment, household and bureau fields from the Home Credit application table.', '/assess', 'Assess'],
   ['Validation', 'shield', 'Required fields, identifiers and domain rules are checked; invalid input is rejected before scoring.', '/assess', 'Intake errors'],
-  ['Feature pipeline', 'sliders', 'Raw fields plus engineered ratios such as credit-to-income, then imputed and encoded: 55 model features.', '/model', 'Model & system'],
-  ['Model score', 'tree', 'Gradient-boosted trees (XGBoost) produce a raw, class-weighted score.', '/model', 'Model & system'],
+  ['Feature pipeline', 'sliders', 'Raw fields plus engineered ratios such as credit-to-income, then imputed and encoded: 55 model features.', '/model', 'Model'],
+  ['Model score', 'tree', 'Gradient-boosted trees (XGBoost) produce a raw, class-weighted score.', '/model', 'Model'],
   ['Calibration', 'gauge', 'Platt scaling, fitted on a held-out validation split, turns the score into a probability of default.', '/cases', 'Case view'],
   ['Explanation', 'bars', 'TreeSHAP attributes the score to individual inputs; reason codes summarize the largest factors.', '/cases', 'Case view'],
-  ['Decision policy', 'scale', 'Approve, manual review or reject from versioned PD thresholds. The current thresholds are illustrative.', '/model', 'Model & system'],
+  ['Decision policy', 'scale', 'Approve, manual review or reject from versioned PD thresholds. The current thresholds are illustrative.', '/model', 'Model'],
   ['Audit record', 'archive', 'Inputs, PD, decision, reason codes, component versions and the model bundle hash are written to the ledger.', '/cases', 'Cases'],
 ];
 
@@ -63,23 +66,17 @@ function StudioHero() {
         <SculptureStage track={track} onZoomChange={setZoom} />
         <div className="studio-hero__copy">
           <span className="studio-chip">Credit risk decision engine</span>
-          <h1 id="landing-title" className="studio-hero__title">Every credit decision calibrated, explained and on the record.</h1>
+          <h1 id="landing-title" className="studio-hero__title">Should this loan be approved? See the decision, and why.</h1>
           <p className="studio-hero__lead">
-            The engine scores a loan application, turns the score into a calibrated probability of default, applies a
-            versioned decision policy, explains which inputs moved the model, and writes the outcome to an audit ledger.
+            This project scores a loan application, decides approve, review or reject, explains the reasons in plain
+            words, and keeps a permanent record.
           </p>
           <div className="landing-hero__actions">
-            <Link to="/overview" className="ds-button ds-button--primary ds-button--md">
-              <span className="ds-button__content">Open workbench <Icon name="arrowRight" size={16} /></span>
+            <Link to="/demo" className="ds-button ds-button--primary ds-button--md">
+              <span className="ds-button__content">See a real decision <Icon name="arrowRight" size={16} /></span>
             </Link>
             <Link to="/assess" className="ds-button ds-button--secondary ds-button--md">
-              <span className="ds-button__content">Run an assessment</span>
-            </Link>
-            <Link to="/tour" className="ds-button ds-button--ghost ds-button--md">
-              <span className="ds-button__content"><Icon name="arrowRight" size={16} /> Take the 2-minute tour</span>
-            </Link>
-            <Link to="/guide" className="ds-button ds-button--ghost ds-button--md">
-              <span className="ds-button__content"><Icon name="chat" size={16} /> Ask the project guide</span>
+              <span className="ds-button__content">Try your own application</span>
             </Link>
           </div>
         </div>
@@ -91,6 +88,8 @@ function StudioHero() {
 function OneApplication() {
   return (
     <LayeredCase
+      description="A made-up applicant, scored by the engine: what was decided, where the estimate falls, and what moved it."
+      summary={plainDecision({ decision: EXAMPLE.decision, pd: EXAMPLE.pd, thresholds: EXAMPLE.policy.thresholds, policyRules: EXAMPLE.policy_rules })}
       caption="Example output for a synthetic sample (Sample B), captured from the engine."
       layers={[
         {
@@ -273,7 +272,7 @@ function Limits() {
         id="limits-title"
         eyebrow="Limits"
         title="What this system does not claim"
-        description="The same statements appear on the Model & system page."
+        description="The same statements appear on the Model page."
       />
       <dl className="limits">
         {GOVERNANCE.map(([label, text], i) => (
@@ -304,12 +303,28 @@ function Closing() {
   );
 }
 
+/** One silent request so a sleeping server starts waking before the visitor clicks through. */
+function useWakeEngine() {
+  useEffect(() => {
+    const controller = new AbortController();
+    (async () => {
+      try {
+        await fetch(`${API_BASE_URL}/health`, { signal: controller.signal });
+      } catch {
+        // Only a head start: the pages that need the engine report their own failures.
+      }
+    })();
+    return () => controller.abort();
+  }, []);
+}
+
 export default function LandingPage() {
+  useWakeEngine();
   return (
     <div className="landing studio-stage">
       <StudioHero />
-      <ReadTheSculpture />
       <OneApplication />
+      <ReadTheSculpture />
       <Workflow />
       <Capabilities />
       <Limits />

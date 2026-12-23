@@ -10,12 +10,12 @@ const CASE_ID = /^[0-9a-f-]{4,36}$/i;
 const IS_MAC = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform || navigator.userAgent || '');
 const SEARCH_SHORTCUT = IS_MAC ? '⌘K' : 'Ctrl K';
 
-/** Pages whose name matches the query (any word starting with it, or containing it). */
+/** Pages whose name contains the query, or with a name word or keyword starting with it. */
 function matchPages(pages, query) {
   const q = query.trim().toLowerCase();
   if (!q) return [];
   return pages
-    .filter((page) => page.label.toLowerCase().includes(q) || page.label.toLowerCase().split(/\s+/).some((w) => w.startsWith(q)))
+    .filter((page) => page.label.toLowerCase().includes(q) || `${page.label} ${page.keywords ?? ''}`.toLowerCase().split(/\s+/).some((w) => w.startsWith(q)))
     .slice(0, 5)
     .map((page) => ({ kind: 'page', key: page.to, to: page.to, label: page.label, icon: page.icon }));
 }

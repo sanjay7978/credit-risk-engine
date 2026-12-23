@@ -100,7 +100,7 @@ function RateLadder({ assumptions, amount, targetMargin, maxApr }) {
 }
 
 /**
- * Pricing & profit: choose the loan economics, see what each approval cutoff would have earned
+ * Business impact: choose the loan economics, see what each approval cutoff would have earned
  * on the held-out applications (observed outcomes), and the rate each PD level needs.
  */
 export default function PricingPage() {
@@ -128,8 +128,8 @@ export default function PricingPage() {
   return (
     <div className="page pricing">
       <PageHeader
-        title="Pricing & profit"
-        description="Choose the loan economics, then see what each approval cutoff would have earned on the held-out applications, and the rate each risk level needs."
+        title="Business impact"
+        description="What each approval cutoff would have earned on past applications, and what interest rate each risk level needs."
       />
       {served.status === 'error' && (
         <InlineAlert tone="info" title="Using illustrative defaults">The engine couldn’t be reached for the served pricing assumptions, so the page starts from the illustrative defaults. The backtest still works.</InlineAlert>

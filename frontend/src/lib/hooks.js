@@ -30,22 +30,6 @@ export function useDecisionCounts(reloadKey = 0) {
   return state.reloadKey === reloadKey ? state : { status: 'loading' };
 }
 
-/** The most recent recorded cases (same /history contract as the ledger). */
-export function useRecentCases(limit = 8, reloadKey = 0) {
-  const [state, setState] = useState({ key: null });
-  const key = `${limit}|${reloadKey}`;
-  useEffect(() => {
-    const controller = new AbortController();
-    getHistory({ limit }, { signal: controller.signal })
-      .then((data) => setState({ key, status: 'ready', data }))
-      .catch((error) => {
-        if (error?.name !== 'AbortError') setState({ key, status: 'error', error });
-      });
-    return () => controller.abort();
-  }, [limit, key]);
-  return state.key === key ? state : { status: 'loading' };
-}
-
 /** The served policy (thresholds and hard rules), read from GET /policy. */
 export function useServedPolicy() {
   const [state, setState] = useState({ status: 'loading' });
