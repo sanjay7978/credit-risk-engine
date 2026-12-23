@@ -14,8 +14,8 @@ describe('mobile navigation', () => {
     const sizes = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(900);
     const widths = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(375);
     render(
-      <MemoryRouter initialEntries={['/overview']}>
-        <Routes><Route element={<Shell />}><Route path="overview" element={<p>page</p>} /></Route></Routes>
+      <MemoryRouter initialEntries={['/cases']}>
+        <Routes><Route element={<Shell />}><Route path="cases" element={<p>page</p>} /></Route></Routes>
       </MemoryRouter>,
     );
     const nav = screen.getByRole('navigation', { name: 'Primary' });
@@ -25,7 +25,7 @@ describe('mobile navigation', () => {
     fireEvent.scroll(nav);
     expect(nav.dataset.fadeStart).toBe('true');
     // Every tab stays a real, focusable link.
-    expect(screen.getAllByRole('link', { name: /Overview|Cases|Monitoring/ }).length).toBeGreaterThan(2);
+    expect(screen.getAllByRole('link', { name: /Assess|Cases|Model/ }).length).toBeGreaterThan(2);
     sizes.mockRestore();
     widths.mockRestore();
   });

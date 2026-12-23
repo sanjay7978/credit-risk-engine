@@ -69,11 +69,26 @@ export default function RiskMap({ map, pins = [], onSelect }) {
   // On narrow screens the map scrolls sideways: open it centred on the submitted application.
   useLayoutEffect(() => {
     const box = scrollRef.current;
-    if (!box || box.scrollWidth <= box.clientWidth) return;
-    const cell = gridRef.current?.querySelector(`[data-r="${request.row}"][data-c="${request.col}"]`);
-    if (!cell) return;
-    const offset = cell.getBoundingClientRect().left - box.getBoundingClientRect().left + box.scrollLeft;
-    box.scrollLeft = offset - box.clientWidth / 2;
+    if (!box) return undefined;
+    const centre = () => {
+      if (box.scrollWidth <= box.clientWidth) return;
+      const cell = gridRef.current?.querySelector(`[data-r="${request.row}"][data-c="${request.col}"]`);
+      if (!cell) return;
+      const offset = cell.getBoundingClientRect().left - box.getBoundingClientRect().left + box.scrollLeft;
+      box.scrollLeft = offset - box.clientWidth / 2;
+    };
+    if (box.clientWidth > 0 || typeof ResizeObserver === 'undefined') {
+      centre();
+      return undefined;
+    }
+    // Mounted inside a closed tab: centre once, when the tab first shows it.
+    const observer = new ResizeObserver(() => {
+      if (box.clientWidth === 0) return;
+      centre();
+      observer.disconnect();
+    });
+    observer.observe(box);
+    return () => observer.disconnect();
   }, [request.row, request.col]);
   const [focus, setFocus] = useState({ row: request.row, col: request.col });
   const [active, setActive] = useState(null);

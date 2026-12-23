@@ -9,7 +9,7 @@ import { useMediaQuery } from './hooks';
  * diagram of obsidian slabs and swing toward the viewer as the section scrolls past, while a
  * spotlight travels across them. Below 900px or under reduced motion the panels simply stack.
  */
-export default function LayeredCase({ layers, caption }) {
+export default function LayeredCase({ description, summary, note, layers, caption }) {
   const ref = useRef(null);
   const reduced = useReducedMotion();
   const wide = useMediaQuery('(min-width: 900px)');
@@ -20,14 +20,14 @@ export default function LayeredCase({ layers, caption }) {
   const spread = useTransform(scrollYProgress, [0.1, 0.5, 0.9], [0, 1, 0.35]);
   const spot = useTransform(scrollYProgress, [0.1, 0.9], ['8%', '92%']);
   const depths = [
-    useTransform(spread, (s) => s * 140),
+    useTransform(spread, (s) => s * 70),
     useTransform(spread, () => 0),
-    useTransform(spread, (s) => s * -140),
+    useTransform(spread, (s) => s * -70),
   ];
   const shifts = [
-    useTransform(spread, (s) => s * -60),
+    useTransform(spread, (s) => s * -24),
     useTransform(spread, () => 0),
-    useTransform(spread, (s) => s * 60),
+    useTransform(spread, (s) => s * 24),
   ];
 
   return (
@@ -36,8 +36,10 @@ export default function LayeredCase({ layers, caption }) {
         id="layered-title"
         eyebrow="One application"
         title="Score, policy and explanation, layer by layer"
-        description="The case view, pulled apart: the decision on top, where the PD sits in the policy, and which inputs moved the model."
+        description={description}
       />
+      {summary && <p className="plain-decision">{summary}</p>}
+      {note && <div className="layered__notes">{note}</div>}
       <figure className="layered__figure">
         <m.div
           className={`layered__stage ${animate ? 'is-3d' : ''}`}

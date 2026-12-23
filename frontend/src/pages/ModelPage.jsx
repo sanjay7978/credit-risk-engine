@@ -8,6 +8,7 @@ import Card from '../design/components/Card';
 import CopyButton from '../design/components/CopyButton';
 import InlineAlert from '../design/components/InlineAlert';
 import Skeleton from '../design/components/Skeleton';
+import TermNote from '../design/components/TermNote';
 import { normalizeChampion } from '../lib/champion';
 import { GOVERNANCE } from '../lib/governance';
 import { useServedPolicy } from '../lib/hooks';
@@ -126,6 +127,7 @@ function PolicyCard({ served }) {
       {served.status === 'error' && <InlineAlert tone="info" title="Engine unavailable">{served.error.message}</InlineAlert>}
       {served.status === 'ready' && (
         <>
+          <TermNote terms={['PD']} />
           <p className="policy-version"><code className="mono">{served.policy.policy_version}</code></p>
           <table className="ds-table">
             <caption className="ds-visually-hidden">Policy bands</caption>
@@ -192,7 +194,7 @@ export default function ModelPage() {
   const served = useServedPolicy();
   return (
     <div className="page">
-      <PageHeader title="Model & system" description="What is serving decisions, how it is verified, and the limits of what it claims." />
+      <PageHeader title="Model" description="What is serving decisions, how it is verified, and the limits of what it claims." />
 
       <div className="model-grid">
         <div className="model-grid__main">

@@ -172,7 +172,7 @@ describe('Review queue', () => {
       'POST /assess/simulate': () => json(SIMULATE_SAME),
     });
     const user = userEvent.setup();
-    renderAt('/review');
+    renderAt('/cases/review');
     const table = await screen.findByRole('table', { name: 'Cases waiting for review, oldest first' });
     // Wait for the loaded rows: while the queue loads, skeleton rows are in the table too.
     await vi.waitFor(() => expect(within(table).getAllByRole('row')).toHaveLength(3));
@@ -197,7 +197,7 @@ describe('Monitoring', () => {
       realized_performance: { status: 'INSUFFICIENT_DATA', sample_size: 4, min_required: 30, alert_level: 'INFO', message: '' },
     };
     mockApi({ 'GET /monitoring/summary': () => json(report), 'GET /reviews/summary': () => json({ pending: 0 }) });
-    renderAt('/monitoring');
+    renderAt('/model/monitoring');
     expect(await screen.findByText('Near a policy threshold')).toBeInTheDocument();
     expect(await screen.findByText('15.0%')).toBeInTheDocument();
     expect(screen.getByText(/27 of 180 cases with a PD range · median width 0\.9%/)).toBeInTheDocument();

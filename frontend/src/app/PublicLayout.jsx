@@ -3,6 +3,8 @@ import { Link, Outlet, useLocation } from 'react-router-dom';
 
 import AmbientBackdrop from '../design/components/AmbientBackdrop';
 import Mark from './Mark';
+import { GITHUB_URL } from './links';
+import './nav.css';
 import { onSectionLinkClick, scrollToTop } from '../lib/scroll';
 
 const SECTIONS = [
@@ -33,6 +35,12 @@ export default function PublicLayout() {
     event.preventDefault();
     scrollToTop();
   };
+  // A section link opens its closed disclosure first, so the page is tall enough to scroll to it.
+  const onSectionClick = (event) => {
+    const target = document.getElementById(event.currentTarget.getAttribute('href').slice(1));
+    if (target instanceof HTMLDetailsElement) target.open = true;
+    onSectionLinkClick(event);
+  };
   return (
     <div className="public">
       <AmbientBackdrop intensity="full" />
@@ -44,10 +52,13 @@ export default function PublicLayout() {
             <span className="app-brand__name">Credit Risk Workbench</span>
           </Link>
           <nav className="public-bar__nav" aria-label="Page sections">
-            {SECTIONS.map(([href, label]) => <a key={href} href={href} onClick={onSectionLinkClick}>{label}</a>)}
+            {SECTIONS.map(([href, label]) => <a key={href} href={href} onClick={onSectionClick}>{label}</a>)}
           </nav>
           <div className="public-bar__actions">
-            <Link to="/overview" className="ds-button ds-button--primary ds-button--sm public-bar__cta">
+            <Link to="/tour" className="public-bar__help">Tour</Link>
+            <Link to="/guide" className="public-bar__help">AI guide</Link>
+            <a href={GITHUB_URL} target="_blank" rel="noreferrer">GitHub</a>
+            <Link to="/assess" className="ds-button ds-button--primary ds-button--sm public-bar__cta">
               <span className="ds-button__content">Open workbench</span>
             </Link>
           </div>
@@ -61,9 +72,12 @@ export default function PublicLayout() {
           <span className="public-footer__brand"><Mark size={16} /> Credit Risk Workbench</span>
           <span className="muted">Portfolio project on the public Home Credit dataset. Decision thresholds are illustrative, not an approved credit policy.</span>
           <nav className="public-footer__nav" aria-label="Footer">
-            <Link to="/overview">Workbench</Link>
-            <Link to="/assess">New assessment</Link>
-            <Link to="/model">Model & system</Link>
+            <Link to="/assess">Assess</Link>
+            <Link to="/cases">Cases</Link>
+            <Link to="/model">Model</Link>
+            <Link to="/tour">Tour</Link>
+            <Link to="/guide">AI guide</Link>
+            <a href={GITHUB_URL} target="_blank" rel="noreferrer">GitHub</a>
           </nav>
         </div>
       </footer>

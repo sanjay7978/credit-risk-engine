@@ -1,5 +1,5 @@
 /**
- * Counteroffers on the case page, the Pricing & profit page, and the shared loan economics.
+ * Counteroffers on the case page, the Business impact page, and the shared loan economics.
  */
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -116,6 +116,7 @@ describe('Counteroffers on the case page', () => {
     });
     renderAt(`/cases/${CASE_ID}`);
 
+    await userEvent.click(await screen.findByRole('tab', { name: /^Counteroffer/ }));
     const card = await screen.findByRole('region', { name: 'Counteroffers' });
     const options = within(within(card).getByRole('list', { name: 'Counteroffer options' })).getAllByRole('listitem');
     expect(options).toHaveLength(2);
@@ -144,17 +145,18 @@ describe('Counteroffers on the case page', () => {
       'POST /assess/price': () => json({ amount: 675000, months: 24, break_even: { ...quote, apr: 0.13 }, suggested: quote, break_even_within_max_apr: true, suggested_within_max_apr: true, pricing: PRICING, notes: [] }),
     });
     renderAt(`/cases/${CASE_ID}`);
+    await userEvent.click(await screen.findByRole('tab', { name: /^Counteroffer/ }));
     const card = await screen.findByRole('region', { name: 'Risk-based price' });
     expect(within(card).getByRole('heading', { name: 'Suggested rate 16.5% APR' })).toBeInTheDocument();
     expect(within(card).getByText(/Break-even at 13.0%/)).toBeInTheDocument();
   });
 });
 
-describe('Pricing & profit page', () => {
+describe('Business impact page', () => {
   it('backtests the approval cutoff and marks the most profitable one', async () => {
     mockApi({ 'GET /pricing/policy': () => json(PRICING) });
-    renderAt('/pricing');
-    expect(await screen.findByRole('heading', { level: 1, name: 'Pricing & profit' })).toBeInTheDocument();
+    renderAt('/business-impact');
+    expect(await screen.findByRole('heading', { level: 1, name: 'Business impact' })).toBeInTheDocument();
     const backtestCard = screen.getByRole('region', { name: 'Cutoff backtest' });
     expect(within(backtestCard).getByText('73.9%')).toBeInTheDocument();
     expect(within(backtestCard).getByRole('img', { name: /Highest at a cutoff of/ })).toBeInTheDocument();
@@ -163,7 +165,7 @@ describe('Pricing & profit page', () => {
 
   it('still works from the illustrative defaults when the engine is unreachable', async () => {
     mockApi({ 'GET /pricing/policy': () => { throw new TypeError('Failed to fetch'); } });
-    renderAt('/pricing');
+    renderAt('/business-impact');
     expect(await screen.findByText('Using illustrative defaults')).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Cutoff backtest' })).toBeInTheDocument();
   });

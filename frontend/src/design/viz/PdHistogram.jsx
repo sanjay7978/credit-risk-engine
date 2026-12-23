@@ -86,15 +86,17 @@ export default function PdHistogram({ items, title, thresholds = null, policyVer
         {note && <span>{note}</span>}
       </div>
 
-      <table className="ds-visually-hidden">
-        <caption>{title}</caption>
-        <thead><tr><th scope="col">PD range</th><th scope="col">Cases</th>{ORDER.map((d) => <th key={d} scope="col">{DECISIONS[d].label}</th>)}</tr></thead>
-        <tbody>
-          {bins.filter((b) => b.total).map((b) => (
-            <tr key={b.from}><th scope="row">{formatPct(b.from, 0)}–{formatPct(b.to, 0)}</th><td>{b.total}</td>{ORDER.map((d) => <td key={d}>{b.byDecision[d]}</td>)}</tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="ds-visually-hidden">
+        <table>
+          <caption>{title}</caption>
+          <thead><tr><th scope="col">PD range</th><th scope="col">Cases</th>{ORDER.map((d) => <th key={d} scope="col">{DECISIONS[d].label}</th>)}</tr></thead>
+          <tbody>
+            {bins.filter((b) => b.total).map((b) => (
+              <tr key={b.from}><th scope="row">{formatPct(b.from, 0)}–{formatPct(b.to, 0)}</th><td>{b.total}</td>{ORDER.map((d) => <td key={d}>{b.byDecision[d]}</td>)}</tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </figure>
   );
 }

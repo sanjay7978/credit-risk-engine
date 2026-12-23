@@ -12,6 +12,7 @@ import Skeleton from '../design/components/Skeleton';
 import { formatPct } from '../lib/format';
 import StatTile from '../design/components/StatTile';
 import StatusBadge from '../design/components/StatusBadge';
+import TermNote from '../design/components/TermNote';
 import PdHistogram from '../design/viz/PdHistogram';
 import PdMeter from '../design/viz/PdMeter';
 import { useDecisionCounts, useServedPolicy } from '../lib/hooks';
@@ -136,6 +137,8 @@ export default function LedgerPage() {
         description="Every assessment written to the audit ledger, newest first."
         actions={<Button variant="primary" icon="plus" onClick={() => navigate('/assess')}>New assessment</Button>}
       />
+
+      <TermNote terms={['PD']} />
 
       <DecisionTiles counts={counts} />
 

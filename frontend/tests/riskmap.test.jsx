@@ -104,7 +104,8 @@ function mockApi(routes) {
   return fetchMock;
 }
 
-const renderCase = () => render(<MemoryRouter initialEntries={[`/cases/${CASE_ID}`]}><App /></MemoryRouter>);
+// The map sits in the Counteroffer tab, which its #section link opens.
+const renderCase = () => render(<MemoryRouter initialEntries={[`/cases/${CASE_ID}#risk-map`]}><App /></MemoryRouter>);
 
 // jsdom has no layout: picking a cell scrolls the scenario lab into view.
 beforeEach(() => { Element.prototype.scrollIntoView = vi.fn(); });

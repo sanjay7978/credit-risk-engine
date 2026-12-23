@@ -22,7 +22,7 @@ export const TOUR_STEPS = [
   { id: 'letter', title: 'A letter to the applicant', ask: 'How are the applicant letters written and checked?',
     text: 'A plain-language letter, written by AI around the recorded facts. The reasons and amounts always come from the case record.' },
   { id: null, title: 'That\u2019s the tour',
-    text: 'Ask the Project guide anything about how the engine works, or run an assessment of your own.' },
+    text: 'Ask the AI guide anything about how the engine works, or run an assessment of your own.' },
 ];
 
 /** Steps for the sections the page is showing (`present`: element ids), plus the closing step. */

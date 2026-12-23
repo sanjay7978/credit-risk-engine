@@ -25,15 +25,17 @@ export default function BinCompare({ bins, labelFor, title, referenceLabel = 'Re
           </div>
         ))}
       </div>
-      <table className="ds-visually-hidden">
-        <caption>{title}</caption>
-        <thead><tr><th scope="col">Bin</th><th scope="col">{referenceLabel}</th><th scope="col">{currentLabel}</th></tr></thead>
-        <tbody>
-          {bins.map((bin) => (
-            <tr key={bin.bin_index}><th scope="row">{labelFor(bin)}</th><td>{pct(bin.expected_proportion)}</td><td>{pct(bin.actual_proportion)}</td></tr>
-          ))}
-        </tbody>
-      </table>
+      <div className="ds-visually-hidden">
+        <table>
+          <caption>{title}</caption>
+          <thead><tr><th scope="col">Bin</th><th scope="col">{referenceLabel}</th><th scope="col">{currentLabel}</th></tr></thead>
+          <tbody>
+            {bins.map((bin) => (
+              <tr key={bin.bin_index}><th scope="row">{labelFor(bin)}</th><td>{pct(bin.expected_proportion)}</td><td>{pct(bin.actual_proportion)}</td></tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </figure>
   );
 }

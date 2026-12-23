@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEffect, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
 
 import { assess } from '../api/client';
 import PageHeader from '../app/PageHeader';
@@ -14,7 +14,9 @@ import { describeAssessError } from '../lib/errors';
 import { formatAmount } from '../lib/format';
 import { HISTORY_FIELDS, HISTORY_GROUPS, fromFormValue, noRecordsHistory, providedHistory, toFormValue, validateHistory } from '../lib/history';
 import { rememberPolicy } from '../lib/policyCache';
+import { scrollToId } from '../lib/scroll';
 import DescribeBox from './intake/DescribeBox';
+import SampleCards from './intake/SampleCards';
 import { MODEL_CATEGORIES, ORGANIZATION_NOTE, categoryOptions } from '../lib/vocab';
 import {
   MAX_ANNUITY,
@@ -30,6 +32,7 @@ import {
   yearsToDaysPhone,
 } from '../lib/applicantInputs';
 import { DEFAULT_PRESETS } from '../presets';
+import './assess.css';
 
 const STEPS = ['Applicant', 'Income & employment', 'Loan request', 'Credit history', 'Review'];
 const HISTORY_STEP = 4;
@@ -168,13 +171,25 @@ export default function IntakePage() {
   const [data, setData] = useState(DEFAULT_PRESETS.medium_risk.data);
   const [step, setStep] = useState(1);
   const [errors, setErrors] = useState({});
-  const [submitting, setSubmitting] = useState(false);
+  // null, 'form' or a sample key: only one scoring request runs at a time.
+  const [scoring, setScoring] = useState(null);
+  const inFlight = useRef(false);
+  const [sampleFailure, setSampleFailure] = useState(null);
   const [failure, setFailure] = useState(null);
   const [historyOn, setHistoryOn] = useState(false);
   const [history, setHistory] = useState({});
   const [described, setDescribed] = useState(false);
   const [fromText, setFromText] = useState(() => new Set());
   const payload = historyOn ? { ...data, ...providedHistory(history) } : data;
+
+  const { hash } = useLocation();
+
+  // Deferred so it runs after the app's scroll-to-top on route change.
+  useEffect(() => {
+    if (hash !== '#own-details') return undefined;
+    const timer = setTimeout(() => scrollToId('own-details', { updateHash: false }));
+    return () => clearTimeout(timer);
+  }, [hash]);
 
   const notEmployed = Number(data.DAYS_EMPLOYED) === SENTINEL_DAYS_EMPLOYED;
   const set = (key) => (value) => {
@@ -240,7 +255,26 @@ export default function IntakePage() {
     if (Object.keys(found).length === 0) setStep((s) => Math.min(REVIEW_STEP, s + 1));
   };
 
-  const submit = async (event) => {
+  const score = async (source, applicant, onFailure) => {
+    if (inFlight.current) return;
+    inFlight.current = true;
+    setScoring(source);
+    setFailure(null);
+    setSampleFailure(null);
+    try {
+      const result = await assess(applicant);
+      rememberPolicy(result.policy);
+      navigate(`/cases/${result.assessment_id}`, { state: { result, applicant } });
+    } catch (error) {
+      onFailure(describeAssessError(error));
+      inFlight.current = false;
+      setScoring(null);
+    }
+  };
+
+  const scoreSample = (key) => score(key, DEFAULT_PRESETS[key].data, (found) => setSampleFailure({ key, ...found }));
+
+  const submit = (event) => {
     event.preventDefault();
     // The stepper lets you jump to Review, so check the required steps here too.
     for (const required of [1, 2, 3]) {
@@ -251,16 +285,7 @@ export default function IntakePage() {
         return;
       }
     }
-    setSubmitting(true);
-    setFailure(null);
-    try {
-      const result = await assess(payload);
-      rememberPolicy(result.policy);
-      navigate(`/cases/${result.assessment_id}`, { state: { result, applicant: payload } });
-    } catch (error) {
-      setFailure(describeAssessError(error));
-      setSubmitting(false);
-    }
+    score('form', payload, setFailure);
   };
 
   const sections = applicantSections(payload);
@@ -270,20 +295,25 @@ export default function IntakePage() {
   return (
     <div className="page page--intake">
       <PageHeader
-        title="New assessment"
-        description="Score an application with the serving model. The result and its inputs are written to the audit ledger."
-        actions={
-          <div className="sample-picker">
-            <span className="sample-picker__label" id="sample-label">Start from</span>
-            <SegmentedControl size="sm" label="Start from a synthetic sample" value={described ? '' : sample} onChange={loadSample} options={SAMPLE_OPTIONS} />
-          </div>
-        }
+        title="Assess an applicant"
+        description="See whether a loan application would be approved, sent for review or rejected. Every result is saved to a permanent record."
       />
+
+      <SampleCards scoring={scoring} failure={sampleFailure} onScore={scoreSample} />
+
+      <section className="assess-own" aria-labelledby="own-details">
+      <div className="assess-own__header">
+        <h2 className="assess-heading" id="own-details">Enter your own details</h2>
+        <div className="sample-picker">
+          <span className="sample-picker__label" id="sample-label">Start from</span>
+          <SegmentedControl size="sm" label="Start from a synthetic sample" value={described ? '' : sample} onChange={loadSample} options={SAMPLE_OPTIONS} />
+        </div>
+      </div>
 
       <p className="page-note">
         {described
           ? 'The form was filled from your description. Edit any field before running the assessment, or pick a synthetic sample to start over.'
-          : `Samples are synthetic applicants with invented values, not rows from the training data (${DEFAULT_PRESETS[sample].description.toLowerCase()}). Edit any field before running the assessment.`}
+          : `The form starts from a synthetic sample (${DEFAULT_PRESETS[sample].description.toLowerCase()}). Edit any field before running the assessment.`}
       </p>
 
       <DescribeBox onFilled={handleFilled} onGoToStep={goToStep} />
@@ -383,7 +413,7 @@ export default function IntakePage() {
 
             {step === REVIEW_STEP && (
               <div className="form-section">
-                <h2 className="form-section__title">Review</h2>
+                <h3 className="form-section__title">Review</h3>
                 <p className="form-section__lead">These are the exact inputs sent to the model.</p>
                 <div className="review">
                   {sections.map((section, index) => (
@@ -452,7 +482,7 @@ export default function IntakePage() {
               {step < REVIEW_STEP ? (
                 <Button key="continue" variant="primary" onClick={next}>Continue</Button>
               ) : (
-                <Button key="run" variant="primary" type="submit" loading={submitting}>Run assessment</Button>
+                <Button key="run" variant="primary" type="submit" loading={scoring === 'form'} disabled={scoring !== null}>Run assessment</Button>
               )}
             </div>
           </Card>
@@ -475,6 +505,7 @@ export default function IntakePage() {
           </Card>
         </aside>
       </div>
+      </section>
     </div>
   );
 }

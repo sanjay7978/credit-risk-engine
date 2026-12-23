@@ -13,6 +13,10 @@
  * checked for WCAG AA by tests/design.tokens.test.jsx.
  */
 
+html {
+  font-size: 100%;
+}
+
 .ds-root {
   color-scheme: light dark;
 
@@ -23,7 +27,6 @@
   --ds-font-display: 'Geist', ui-sans-serif, system-ui, -apple-system, sans-serif;
   --ds-weight-display: 600;
 
-  --ds-text-12: 0.75rem;
   --ds-text-13: 0.8125rem;
   --ds-text-14: 0.875rem;
   --ds-text-16: 1rem;

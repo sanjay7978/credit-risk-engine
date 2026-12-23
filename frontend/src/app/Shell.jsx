@@ -11,32 +11,23 @@ import Mark from './Mark';
 import SidebarSearch from './SidebarSearch';
 import SidebarStatus from './SidebarStatus';
 import { THEME_OPTIONS } from './theme';
+import './nav.css';
 
-const NAV_GROUPS = [
-  {
-    label: 'Workbench',
-    items: [
-      { to: '/overview', label: 'Overview', icon: 'monitor' },
-      { to: '/assess', label: 'New assessment', icon: 'plus' },
-      { to: '/cases', label: 'Cases', icon: 'list' },
-      { to: '/review', label: 'Review queue', icon: 'review', badge: 'reviews' },
-      { to: '/guide', label: 'Project guide', icon: 'chat', tag: 'AI' },
-    ],
-  },
-  {
-    label: 'Model',
-    items: [
-      { to: '/model', label: 'Model & system', icon: 'layers' },
-      { to: '/monitoring', label: 'Monitoring', icon: 'gauge' },
-      { to: '/challenger', label: 'Champion vs challenger', icon: 'scale' },
-    ],
-  },
-  {
-    label: 'Business',
-    items: [{ to: '/pricing', label: 'Pricing & profit', icon: 'bars' }],
-  },
+const NAV_ITEMS = [
+  { to: '/assess', label: 'Assess', icon: 'plus' },
+  { to: '/cases', label: 'Cases', icon: 'list', badge: 'reviews', keywords: 'overview history' },
+  { to: '/model', label: 'Model', icon: 'layers' },
+  { to: '/business-impact', label: 'Business impact', icon: 'bars', keywords: 'pricing profit' },
 ];
-const PAGES = NAV_GROUPS.flatMap((group) => group.items);
+// What search can open: the sidebar entries, their tabs and the header links. Keywords are not shown.
+const SEARCH_PAGES = [
+  ...NAV_ITEMS,
+  { to: '/cases/review', label: 'Review queue', icon: 'review' },
+  { to: '/model/challenger', label: 'Challenger', icon: 'scale', keywords: 'champion shadow compare' },
+  { to: '/model/monitoring', label: 'Monitoring', icon: 'gauge', keywords: 'drift' },
+  { to: '/guide', label: 'AI guide', icon: 'chat', keywords: 'project help' },
+  { to: '/tour', label: 'Guided tour', icon: 'monitor', keywords: 'guide demo' },
+];
 const CLOSE_DELAY_MS = 150;
 
 /**
@@ -154,50 +145,46 @@ export default function Shell() {
             <span className="app-brand__name app-rail__text">Credit Risk Workbench</span>
           </Link>
 
-          <SidebarSearch ref={searchRef} pages={PAGES} onDone={doneNavigating} />
+          <SidebarSearch ref={searchRef} pages={SEARCH_PAGES} onDone={doneNavigating} />
 
           <nav ref={navRef} className="app-nav" aria-label="Primary">
-            {NAV_GROUPS.map((group) => (
-              <div key={group.label} className="app-nav__group">
-                <div className="app-nav__label app-rail__text">{group.label}</div>
-                {group.items.map((item) => {
-                  const count = item.badge === 'reviews' && pending > 0 ? pending : null;
-                  return (
-                    <NavLink
-                      key={item.to}
-                      to={item.to}
-                      className="app-nav__link"
-                      title={rail.expanded ? undefined : item.label}
-                      aria-label={count ? `${item.label}, ${count} waiting` : undefined}
-                      onClick={doneNavigating}
-                    >
-                      <span className="app-nav__icon">
-                        <Icon name={item.icon} size={18} />
-                        {count && <span className="app-nav__dot" aria-hidden="true" />}
-                      </span>
-                      <span className="app-nav__text app-rail__text">{item.label}</span>
-                      {item.tag && <span className="app-nav__tag app-rail__text" aria-hidden="true">{item.tag}</span>}
-                      {count && <span className="app-nav__count app-rail__text" aria-hidden="true">{count > 99 ? '99+' : count}</span>}
-                    </NavLink>
-                  );
-                })}
-              </div>
-            ))}
+            <div className="app-nav__group">
+              {NAV_ITEMS.map((item) => {
+                const count = item.badge === 'reviews' && pending > 0 ? pending : null;
+                return (
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    className="app-nav__link"
+                    title={rail.expanded ? undefined : item.label}
+                    aria-label={count ? `${item.label}, ${count} waiting for review` : undefined}
+                    onClick={doneNavigating}
+                  >
+                    <span className="app-nav__icon">
+                      <Icon name={item.icon} size={18} />
+                      {count && <span className="app-nav__dot" aria-hidden="true" />}
+                    </span>
+                    <span className="app-nav__text app-rail__text">{item.label}</span>
+                    {count && <span className="app-nav__count app-rail__text" aria-hidden="true">{count > 99 ? '99+' : count}</span>}
+                  </NavLink>
+                );
+              })}
+            </div>
           </nav>
 
           <div className="app-sidebar__footer">
             <SidebarStatus load={rail.opened} />
             <div className="app-rail__extras">
               <SegmentedControl size="sm" label="Color theme" value={theme} onChange={setTheme} options={THEME_OPTIONS} />
-              <Link to="/" className="app-sidebar__about" onClick={doneNavigating}>
-                <Icon name="info" size={14} />
-                <span>Product overview</span>
-              </Link>
             </div>
           </div>
         </div>
       </aside>
       <main id="main" className="app-main" tabIndex={-1}>
+        <nav className="app-help" aria-label="Help">
+          <NavLink to="/tour" className="app-help__link">Tour</NavLink>
+          <NavLink to="/guide" className="app-help__link">AI guide</NavLink>
+        </nav>
         <Suspense fallback={<PageLoading />}>
           <Outlet />
         </Suspense>

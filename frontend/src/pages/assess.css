@@ -1,0 +1,18 @@
+/* Assess page: sample cards, then the "Enter your own details" section. */
+.assess-samples,
+.assess-own { display: grid; gap: var(--ds-space-4); min-width: 0; }
+.assess-heading { margin: 0; font-size: var(--ds-text-20); font-weight: var(--ds-weight-semibold); letter-spacing: var(--ds-tracking-heading); scroll-margin-top: var(--ds-space-16); }
+.assess-lead { margin: var(--ds-space-1) 0 0; font-size: var(--ds-text-16); color: var(--ds-text-2); }
+.assess-samples__grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ds-space-4); }
+.assess-sample { display: flex; flex-direction: column; }
+.assess-sample .ds-card__body { flex: 1; display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; gap: var(--ds-space-4); }
+.assess-sample__line { margin: 0; font-size: var(--ds-text-16); line-height: var(--ds-leading-body); color: var(--ds-text-2); }
+.assess-status { margin: 0; font-size: var(--ds-text-16); color: var(--ds-text-2); }
+/* The live region stays mounted so it is announced; empty, it takes no grid gap. */
+.assess-status:empty { position: absolute; }
+.assess-own { margin-top: var(--ds-space-4); }
+.assess-own__header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--ds-space-4); }
+
+@media (max-width: 860px) {
+  .assess-samples__grid { grid-template-columns: minmax(0, 1fr); }
+}

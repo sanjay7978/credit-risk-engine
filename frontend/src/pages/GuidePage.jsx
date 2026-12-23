@@ -171,7 +171,7 @@ export default function GuidePage() {
     <div className="page guide-page">
       <header className="guide-top">
         <div>
-          <h1 className="guide-top__title">Project guide</h1>
+          <h1 className="guide-top__title">AI guide</h1>
           <p className="guide-top__sub">AI answers about how the credit risk engine works</p>
         </div>
         {turns.length > 0 && <Button size="sm" variant="secondary" icon="plus" onClick={reset}>New chat</Button>}

@@ -45,7 +45,7 @@ body {
 }
 
 .sg-topbar__subtitle {
-  font-size: var(--ds-text-12);
+  font-size: var(--ds-text-13);
   color: var(--ds-text-3);
 }
 
@@ -183,7 +183,7 @@ body {
 
 .sg-swatch__name {
   font-family: var(--ds-font-mono);
-  font-size: 11px;
+  font-size: var(--ds-text-13);
   color: var(--ds-text-2);
   overflow-wrap: anywhere;
 }
@@ -206,7 +206,7 @@ body {
 }
 
 .sg-type__meta {
-  font-size: var(--ds-text-12);
+  font-size: var(--ds-text-13);
   color: var(--ds-text-3);
 }
 
@@ -233,7 +233,7 @@ body {
   grid-template-columns: 44px 1fr;
   align-items: center;
   gap: var(--ds-space-3);
-  font-size: var(--ds-text-12);
+  font-size: var(--ds-text-13);
   color: var(--ds-text-3);
 }
 
@@ -257,7 +257,7 @@ body {
   border-radius: var(--ds-radius-md);
   background: var(--ds-surface-1);
   border: 1px solid var(--ds-border);
-  font-size: var(--ds-text-12);
+  font-size: var(--ds-text-13);
   color: var(--ds-text-3);
 }
 
@@ -267,14 +267,14 @@ body {
   display: grid;
   gap: 6px;
   color: var(--ds-text-2);
-  font-size: var(--ds-text-13);
+  font-size: var(--ds-text-16);
 }
 
 .sg-list code,
 .sg-spacing code,
 .sg-elevation code {
   font-family: var(--ds-font-mono);
-  font-size: 11px;
+  font-size: var(--ds-text-13);
 }
 
 @media (max-width: 640px) {

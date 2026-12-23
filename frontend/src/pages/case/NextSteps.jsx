@@ -1,16 +1,8 @@
 import Card from '../../design/components/Card';
-import { describeDriver } from '../../lib/featureLabels';
 import { formatThreshold } from '../../lib/format';
 import { flipInputs, reachableText } from '../../lib/uncertainty';
 import { onSectionLinkClick } from '../../lib/scroll';
-
-function adverseDrivers(reasonCodes, applicant, limit = 3) {
-  return reasonCodes
-    .map((code) => describeDriver(code, applicant))
-    .filter((driver) => driver.contribution > 0)
-    .sort((a, b) => b.contribution - a.contribution)
-    .slice(0, limit);
-}
+import { topDrivers } from './drivers';
 
 function DriverLine({ driver }) {
   let detail = null;
@@ -45,7 +37,7 @@ function AmbiguityNote({ uncertainty }) {
 }
 
 export default function NextSteps({ decision, reasonCodes, applicant, thresholds, uncertainty }) {
-  const drivers = adverseDrivers(reasonCodes, applicant);
+  const drivers = topDrivers(reasonCodes, applicant);
   const approve = thresholds ? formatThreshold(thresholds.approve_threshold) : null;
   const review = thresholds ? formatThreshold(thresholds.review_threshold) : null;
 

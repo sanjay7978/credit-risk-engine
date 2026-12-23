@@ -124,7 +124,7 @@ function Queue({ queue, page, onPage, ambiguousOnly }) {
                 </td>
                 <td><OodCell severity={item.ood_severity} /></td>
                 <td><StabilityCell ambiguous={item.ambiguous} /></td>
-                <td className="is-num"><Link to={`/cases/${item.assessment_id}`} className="link-button" onClick={(e) => e.stopPropagation()}>Review</Link></td>
+                <td className="is-num"><Link to={`/cases/${item.assessment_id}#review`} className="link-button" onClick={(e) => e.stopPropagation()}>Review</Link></td>
               </tr>
             ))}
         </tbody>

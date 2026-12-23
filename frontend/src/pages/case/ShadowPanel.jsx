@@ -38,7 +38,7 @@ export default function ShadowPanel({ shadow, record }) {
       </dl>
       <p className="card-note">
         Not used for this decision. The challenger scores every case in shadow so it can be compared with the serving model before any promotion.{' '}
-        <Link to="/challenger">Compare models</Link>
+        <Link to="/model/challenger">Compare models</Link>
       </p>
     </Card>
   );
