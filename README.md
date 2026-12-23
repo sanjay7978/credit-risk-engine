@@ -348,15 +348,15 @@ The repo deploys to [Render](https://render.com) from one blueprint, [`render.ya
 
 To deploy:
 1. In the Render dashboard, choose **New → Blueprint** and connect this GitHub repository.
-2. Apply the blueprint. Render creates the database and both services, and wires them together:
-   - `DATABASE_URL` comes from the database.
+2. Apply the blueprint. Render creates the database and both services. Three settings connect them:
+   - `DATABASE_URL` is set by hand: Render asks for it when you apply the blueprint. Use the connection string of `credit-risk-db` or of any other Postgres host.
    - `VITE_API_BASE_URL` points the site at the API.
    - `CORS_ORIGINS` lets only the site call the API from a browser.
 3. Open the `credit-risk-web` URL. Every push to `main` redeploys.
 
 The free plans are fine for trying it out, with two limits:
 - The API sleeps after about 15 minutes idle, so the first request then takes up to a minute.
-- A free database expires after 30 days.
+- A free Render database expires after 30 days. Pointing `DATABASE_URL` at a host whose free plan doesn't expire avoids that.
 
 Change `plan` in `render.yaml` to a paid plan to keep it always on.
 
