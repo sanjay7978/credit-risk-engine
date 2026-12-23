@@ -306,7 +306,8 @@
 .ds-tooltip {
   position: absolute;
   z-index: 20;
-  left: 50%;
+  /* --shift is set on open (Tooltip.jsx) to keep the bubble inside the viewport. */
+  left: calc(50% + var(--shift, 0px));
   bottom: calc(100% + 8px);
   width: max-content;
   max-width: 280px;
@@ -318,12 +319,12 @@
   line-height: var(--ds-leading-snug);
   box-shadow: var(--ds-shadow-3);
   pointer-events: none;
-  opacity: 0;
-  transform: translate(-50%, 4px);
-  transition: opacity var(--ds-duration-fast) var(--ds-ease-out), transform var(--ds-duration-fast) var(--ds-ease-out);
+  /* Closed tooltips leave the layout: an invisible box near the edge still widens a phone page. */
+  display: none;
+  transform: translateX(-50%);
 }
-.ds-tooltip--bottom { bottom: auto; top: calc(100% + 8px); transform: translate(-50%, -4px); }
-.ds-tooltip.is-open { opacity: 1; transform: translate(-50%, 0); }
+.ds-tooltip--bottom { bottom: auto; top: calc(100% + 8px); }
+.ds-tooltip.is-open { display: block; animation: ds-fade var(--ds-duration-fast) var(--ds-ease-out); }
 
 /* ============================================================ Dialog */
 .ds-dialog {
@@ -1013,8 +1014,11 @@
   border: 1px solid var(--ds-border);
   border-radius: var(--ds-radius-lg);
   box-shadow: var(--ds-shadow-1);
-  overflow: hidden;
+  /* Wide tables scroll inside the card. `relative` keeps visually hidden labels inside it too. */
+  position: relative;
+  overflow-x: auto;
 }
+.ds-table-scroll { position: relative; overflow-x: auto; }
 .ds-table-card .ds-table thead th { background: var(--ds-surface-2); }
 .ds-table-card .ds-table th:first-child,
 .ds-table-card .ds-table td:first-child { padding-left: var(--ds-space-6); }
