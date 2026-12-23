@@ -2,7 +2,6 @@ import SectionHeading from '../design/components/SectionHeading';
 import StatTile from '../design/components/StatTile';
 import { useSpotlight, useTilt } from '../design/hooks/usePointerEffects';
 import { formatPct } from '../lib/format';
-import Rise3D from './Rise3D';
 import { useSculpture } from './sculpture';
 
 function EncodingIcon({ kind }) {
@@ -42,26 +41,25 @@ export default function ReadTheSculpture() {
   const meta = data?.meta;
   const shares = meta?.decision_shares;
   return (
-    <section id="sculpture" className="landing-section read" aria-labelledby="read-title">
+    <section className="read" aria-labelledby="read-title">
       <SectionHeading
         id="read-title"
-        eyebrow="The sculpture"
         title="Every held-out application, in glass"
         description={meta
           ? `${meta.rows.toLocaleString('en-US')} applications from the public Home Credit Default Risk dataset that the model never saw in training, scored by ${meta.bundle_id}. Each crystal is a group of them.`
           : 'Applications from the public Home Credit Default Risk dataset that the model never saw in training, scored by the champion model. Each crystal is a group of them.'}
       />
       <ol className="read__encodings">
-        {ENCODINGS.map(([kind, title, text], i) => (
-          <Rise3D as="li" key={kind} index={i} className="read__item">
+        {ENCODINGS.map(([kind, title, text]) => (
+          <li key={kind} className="read__item">
             <EncodingCard kind={kind} title={title} text={text} />
-          </Rise3D>
+          </li>
         ))}
       </ol>
       <div className="read__shares">
-        <Rise3D index={0}><StatTile label="Approve" tone="approve" loading={!shares} value={shares && formatPct(shares.APPROVE, 1)} caption="inside the 10% ring" /></Rise3D>
-        <Rise3D index={1}><StatTile label="Manual review" tone="review" loading={!shares} value={shares && formatPct(shares.MANUAL_REVIEW, 1)} caption="between the rings" /></Rise3D>
-        <Rise3D index={2}><StatTile label="Reject" tone="reject" loading={!shares} value={shares && formatPct(shares.REJECT, 1)} caption="beyond the 20% ring" /></Rise3D>
+        <div><StatTile label="Approve" tone="approve" loading={!shares} value={shares && formatPct(shares.APPROVE, 1)} caption="inside the 10% ring" /></div>
+        <div><StatTile label="Manual review" tone="review" loading={!shares} value={shares && formatPct(shares.MANUAL_REVIEW, 1)} caption="between the rings" /></div>
+        <div><StatTile label="Reject" tone="reject" loading={!shares} value={shares && formatPct(shares.REJECT, 1)} caption="beyond the 20% ring" /></div>
       </div>
       <p className="landing-caption">Shares of the held-out set under {meta?.policy_version ?? 'the served policy'}. Thresholds are illustrative project settings.</p>
     </section>

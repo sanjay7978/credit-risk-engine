@@ -8,6 +8,7 @@ import InlineAlert from '../design/components/InlineAlert';
 import SegmentedControl from '../design/components/SegmentedControl';
 import Skeleton from '../design/components/Skeleton';
 import StatTile from '../design/components/StatTile';
+import TermNote from '../design/components/TermNote';
 import StatusBadge from '../design/components/StatusBadge';
 import BinCompare from '../design/viz/BinCompare';
 import DecisionMixBar from '../design/viz/DecisionMixBar';
@@ -189,6 +190,7 @@ export default function MonitoringPage() {
         </InlineAlert>
       ) : (
         <>
+          <TermNote terms={['PSI', 'PD']} />
           <Tiles data={data} />
           {data && <SampleNotice data={data} />}
           <div className="model-grid">

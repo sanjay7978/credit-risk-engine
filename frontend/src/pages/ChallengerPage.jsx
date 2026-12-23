@@ -11,6 +11,7 @@ import SegmentedControl from '../design/components/SegmentedControl';
 import Skeleton from '../design/components/Skeleton';
 import StatTile from '../design/components/StatTile';
 import StatusBadge from '../design/components/StatusBadge';
+import TermNote from '../design/components/TermNote';
 import { formatPct, formatPpDelta, shortHash } from '../lib/format';
 import { decisionMeta } from '../lib/policy';
 import { formatDateTimeCompact, shortId } from '../lib/time';
@@ -51,6 +52,22 @@ function useShadowSummary(size, reloadKey) {
     return () => controller.abort();
   }, [size, key]);
   return state.key === key ? state : { status: 'loading' };
+}
+
+/** Why the better-scoring model isn't deciding: the README's stated condition, with the served metrics. */
+function WhyNotServing({ metrics }) {
+  const [champion, challenger, noHistory] = COLUMNS.map(([key]) => metrics?.[key]?.roc_auc);
+  if ([champion, challenger, noHistory].some((v) => v == null)) return null;
+  return (
+    <Card as="section" aria-label="Why the challenger is not serving" eyebrow="In plain words" title="Why the challenger isn’t making decisions yet">
+      <p className="plain-text">
+        On past applications neither model had seen, the challenger ranked risk better: AUC {challenger.toFixed(3)}, against {champion.toFixed(3)} for the champion.
+        It stays in shadow, scoring every case without deciding any, until its agreement on live cases and real repayment outcomes support a switch.
+        Its lead also depends on having the applicant’s credit history: without it, its AUC is {noHistory.toFixed(3)}, about the same as the champion.
+      </p>
+      <TermNote terms={['AUC']} />
+    </Card>
+  );
 }
 
 function Tiles({ data }) {
@@ -354,6 +371,7 @@ export default function ChallengerPage() {
         </InlineAlert>
       ) : (
         <>
+          <WhyNotServing metrics={data?.offline?.metrics} />
           <Tiles data={data} />
           {data?.status === 'no_scores' && (
             <InlineAlert tone="info" title="No shadow scores yet">

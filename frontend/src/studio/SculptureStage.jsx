@@ -15,7 +15,7 @@ const smoothstep = (from, to, v) => {
   return t * t * (3 - 2 * t);
 };
 // Eased stages of the zoom, written as CSS variables: [name, from, to] in hero progress.
-const STAGES = [['--hero-copy', 0, 0.18], ['--hero-fade', 0.82, 1], ['--hero-emerge', 0.78, 0.98]];
+const STAGES = [['--hero-copy', 0, 0.28], ['--hero-fade', 0.82, 1], ['--hero-emerge', 0.78, 0.98]];
 // How quickly the smoothed progress catches up with the scroll position (seconds).
 const GLIDE = 0.16;
 
@@ -69,7 +69,7 @@ export default function SculptureStage({ track, onZoomChange }) {
       scroll.current = progress;
       page.style.setProperty('--hero-progress', progress.toFixed(4));
       if (zoom) for (const [name, from, to] of STAGES) page.style.setProperty(name, smoothstep(from, to, progress).toFixed(4));
-      host.toggleAttribute('data-zoomed', zoom && progress > 0.18);
+      host.toggleAttribute('data-zoomed', zoom && progress > STAGES[0][2]);
     };
     let frame = 0;
     let last = 0;

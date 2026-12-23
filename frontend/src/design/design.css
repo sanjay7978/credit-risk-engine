@@ -1545,3 +1545,8 @@
   .ds-riskmap__path { animation: none; stroke-dashoffset: 0; }
   .ds-riskmap__dot::after { animation: none; opacity: 0; }
 }
+
+/* Plain-English meaning of a technical term (TermNote) */
+.ds-term-note { margin: 0; max-width: 76ch; font-size: var(--ds-text-16); line-height: 1.5; color: var(--ds-text-2); }
+.ds-term-note strong { color: var(--ds-text-1); font-weight: var(--ds-weight-semibold); }
+.plain-text { margin: 0 0 var(--ds-space-3); max-width: 76ch; font-size: var(--ds-text-16); line-height: 1.6; color: var(--ds-text-1); }

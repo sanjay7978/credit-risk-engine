@@ -9,6 +9,7 @@ import CopyButton from '../design/components/CopyButton';
 import { useToast } from '../design/components/toastContext';
 import InlineAlert from '../design/components/InlineAlert';
 import SegmentedControl from '../design/components/SegmentedControl';
+import TermNote from '../design/components/TermNote';
 import Skeleton from '../design/components/Skeleton';
 import DecisionHero from '../design/viz/DecisionHero';
 import DriverChart from '../design/viz/DriverChart';
@@ -24,6 +25,9 @@ import PrincipalReasons from './case/PrincipalReasons';
 import ReviewPanel from './case/ReviewPanel';
 import { ApplicantRecord, RecordDetails } from './case/RecordPanels';
 import CaseBar from './case/CaseBar';
+import CaseTabs from './case/CaseTabs';
+import NoLetter from './case/NoLetter';
+import TopReasons from './case/TopReasons';
 import CounterofferPanel from './case/CounterofferPanel';
 import DemoTour from './case/DemoTour';
 import { letterKind } from '../lib/letters';
@@ -32,6 +36,7 @@ import RiskMapPanel from './case/RiskMapPanel';
 import ScenarioLab from './case/ScenarioLab';
 import ShadowPanel from './case/ShadowPanel';
 import './demo.css';
+import './case.css';
 
 const NO_OFFERS = [];
 
@@ -162,6 +167,24 @@ export default function CasePage() {
   const tourSections = ['decision', 'policy', 'counteroffer', 'drivers', ...(declined ? ['reasons'] : []), 'scenario-lab',
     ...(data && letterKind({ decision: data.decision, review, counteroffer, principal: data.principal_reasons }) ? ['letter'] : [])];
 
+  // The open tab belongs to its case: the next case opened starts on the explanation.
+  const [picked, setPicked] = useState({ id: null, tab: 'explanation' });
+  const tab = picked.id === id ? picked.tab : 'explanation';
+  const openTab = useCallback((next) => setPicked({ id, tab: next }), [id]);
+
+  // A #section in the address opens its tab, once the case is on screen.
+  const readyId = data?.assessment_id;
+  useEffect(() => {
+    if (!readyId) return undefined;
+    const follow = (hash) => {
+      if (hash.length > 1) scrollToId(hash.slice(1), { updateHash: false });
+    };
+    if (!touring) follow(location.hash);
+    const onHashChange = () => follow(window.location.hash);
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, [readyId, location.hash, touring]);
+
   const justAssessed = location.state?.result?.assessment_id === id;
 
   const recalled = data ? recallPolicy(data.policy_version) : null;
@@ -177,6 +200,7 @@ export default function CasePage() {
     ? plainDecision({ decision: data.decision, pd: data.calibrated_pd, thresholds, policyRules: data.policy_rules })
     : null;
 
+  const hasLetter = Boolean(data && letterKind({ decision: data.decision, review, counteroffer, principal: data.principal_reasons }));
   const crumb = <Link to="/cases" className="crumb-link">Cases</Link>;
 
   if (record.status === 'loading') {
@@ -237,116 +261,127 @@ export default function CasePage() {
 
       <PolicyRuleNotice rules={data.policy_rules} decision={data.decision} pd={data.calibrated_pd} thresholds={thresholds} />
 
-      <CaseBar record={data} />
+      <CaseBar record={data} tab={tab} onSelect={openTab} />
 
-      <div className="case case-layout">
-        <div className="case-layout__main">
-          <div id="decision" className="case-area case-area--hero">
-            {plain && <p className="plain-decision">{plain}</p>}
-            <DecisionHero
-              decision={data.decision}
-              riskCategory={data.risk_category}
-              pd={data.calibrated_pd}
-              thresholds={thresholds}
-              policyVersion={data.policy_version}
-              actions={<a href="#scenario-lab" onClick={onSectionLinkClick} className="ds-button ds-button--secondary ds-button--sm hero-link"><span className="ds-button__content">Try scenarios</span></a>}
-            />
-          </div>
-
-          <Card as="section" id="policy" className="case-area case-area--policy" eyebrow="Calibrated PD" title="Where the estimate sits in the policy" subtitle="Bands and labels come from the policy thresholds returned by the API.">
-            {thresholds ? (
-              <PdBandBar pd={data.calibrated_pd} thresholds={thresholds} policyVersion={data.policy_version} range={data.uncertainty?.status === 'ok' ? data.uncertainty.range : null} />
-            ) : policyRetired ? (
-              <InlineAlert tone="info" title="Policy thresholds unavailable">
-                This case was decided under <code>{data.policy_version}</code>, but the API now serves <code>{served.policy_version}</code>. Thresholds are not stored with audit records, so the bands are not drawn.
-              </InlineAlert>
-            ) : recompute.status === 'error' ? (
-              <InlineAlert tone="info" title="Policy thresholds unavailable">The engine could not be reached to read the policy thresholds. The recorded decision above is unaffected.</InlineAlert>
-            ) : (
-              <Skeleton height={88} radius={10} />
-            )}
-          </Card>
-
-          <div className="case-area case-area--offer">
-            <CounterofferPanel record={data} offer={counteroffer} onIssued={setIssuedOffer} onOffers={setFoundOffers} />
-          </div>
-
-          <Card
-            as="section"
-            id="drivers"
-            className="case-area case-area--drivers"
-            eyebrow="Explanation"
-            title="Why the model assessed this risk"
-            subtitle="Factors that moved the model’s score for this applicant. They describe the model’s behavior, not causes."
-            actions={<SegmentedControl size="sm" label="Detail level" value={detail} onChange={setDetail} options={[{ value: 'plain', label: 'Plain' }, { value: 'technical', label: 'Technical' }]} />}
-            footer="TreeSHAP attributions on the uncalibrated model’s log-odds, as recorded. Bar length is relative to the largest factor shown."
-          >
-            <DriverChart codes={data.reason_codes} applicant={data.applicant_data} showTechnical={detail === 'technical'} />
-          </Card>
-
-          {declined && (
-            <div className="case-area case-area--reasons">
-              <PrincipalReasons principal={data.principal_reasons} decision={review?.final_decision === 'REJECT' ? 'REJECT' : data.decision} />
-            </div>
-          )}
-
-          <div className="case-area case-area--letter">
-            <LetterPanel record={data} review={review} counteroffer={counteroffer} letter={data.letter} />
-          </div>
-
-          <div className="case-area case-area--map">
-            <RiskMapPanel applicant={data.applicant_data} offers={mapOffers} onTry={tryTerms} />
-          </div>
-
-          <div className="case-area case-area--lab">
-            {recompute.status === 'ready' && thresholds ? (
-              <ScenarioLab
-                applicant={data.applicant_data}
-                baseline={{ pd: recompute.data.original.pd, decision: recompute.data.original.decision }}
+      <div className="case">
+        <div id="decision" className="case-first">
+          {plain && <p className="plain-decision">{plain}</p>}
+          <div className="case-first__grid">
+            <div className="case-area case-area--hero">
+              <DecisionHero
+                decision={data.decision}
+                riskCategory={data.risk_category}
+                pd={data.calibrated_pd}
                 thresholds={thresholds}
                 policyVersion={data.policy_version}
-                demoSignal={labDemo}
-                loadTerms={labTerms}
+                actions={<a href="#scenario-lab" onClick={onSectionLinkClick} className="ds-button ds-button--secondary ds-button--sm hero-link"><span className="ds-button__content">What if</span></a>}
               />
-            ) : recompute.status === 'error' ? (
-              <Card as="section" id="scenario-lab" eyebrow="Scenario lab" title="Scenarios unavailable">
-                <InlineAlert tone="info">Scenarios need the decision engine, which could not be reached: {recompute.message}</InlineAlert>
-              </Card>
-            ) : (
-              <Card as="section" id="scenario-lab" eyebrow="Scenario lab" title="Preparing scenarios">
-                <Skeleton lines={3} height={10} />
-              </Card>
-            )}
+            </div>
+            <TopReasons decision={data.decision} reasonCodes={data.reason_codes} applicant={data.applicant_data} />
           </div>
         </div>
 
-        <aside className="case-layout__rail" aria-label="Next step and provenance">
-          {!review && (
-            <div className="case-area case-area--next">
-              <NextSteps decision={data.decision} reasonCodes={data.reason_codes} applicant={data.applicant_data} thresholds={thresholds} uncertainty={data.uncertainty} />
-            </div>
-          )}
-          <div className="case-area case-area--review">
-            <ReviewPanel record={data} review={review} onRecorded={setRecordedReview} />
-          </div>
-          <div className="case-area case-area--range">
-            <UncertaintyPanel uncertainty={data.uncertainty} />
-          </div>
-          <div className="case-area case-area--ood">
-            <OodPanel ood={data.ood_assessment} />
-          </div>
-          <div className="case-area case-area--shadow">
-            <ShadowPanel shadow={data.shadow} record={data} />
-          </div>
-          <div className="case-area case-area--prov">
-            <RecordDetails record={data} recompute={recompute} />
-          </div>
-        </aside>
-      </div>
+        <CaseTabs
+          tab={tab}
+          onSelect={openTab}
+          badges={data.decision === 'MANUAL_REVIEW' && !review ? { audit: 'Review needed' } : {}}
+          panels={{
+            explanation: (
+              <>
+                {!review && (
+                  <NextSteps decision={data.decision} reasonCodes={data.reason_codes} applicant={data.applicant_data} thresholds={thresholds} uncertainty={data.uncertainty} />
+                )}
+                <div className="case-cols">
+                  <div className="case-col">
+                    <Card as="section" id="policy" eyebrow="Calibrated PD" title="Where the estimate sits in the policy" subtitle="Bands and labels come from the policy thresholds returned by the API.">
+                      <TermNote terms={['PD']} className="case-term" />
+                      {thresholds ? (
+                        <PdBandBar pd={data.calibrated_pd} thresholds={thresholds} policyVersion={data.policy_version} range={data.uncertainty?.status === 'ok' ? data.uncertainty.range : null} />
+                      ) : policyRetired ? (
+                        <InlineAlert tone="info" title="Policy thresholds unavailable">
+                          This case was decided under <code>{data.policy_version}</code>, but the API now serves <code>{served.policy_version}</code>. Thresholds are not stored with audit records, so the bands are not drawn.
+                        </InlineAlert>
+                      ) : recompute.status === 'error' ? (
+                        <InlineAlert tone="info" title="Policy thresholds unavailable">The engine could not be reached to read the policy thresholds. The recorded decision above is unaffected.</InlineAlert>
+                      ) : (
+                        <Skeleton height={88} radius={10} />
+                      )}
+                    </Card>
 
-      <section id="record" className="case-record" aria-label="Submitted application">
-        <ApplicantRecord applicant={data.applicant_data} />
-      </section>
+                    <Card
+                      as="section"
+                      id="drivers"
+                      eyebrow="Explanation"
+                      title="Why the model assessed this risk"
+                      subtitle="Factors that moved the model’s score for this applicant. They describe the model’s behavior, not causes."
+                      actions={<SegmentedControl size="sm" label="Detail level" value={detail} onChange={setDetail} options={[{ value: 'plain', label: 'Plain' }, { value: 'technical', label: 'Technical' }]} />}
+                      footer="TreeSHAP attributions on the uncalibrated model’s log-odds, as recorded. Bar length is relative to the largest factor shown."
+                    >
+                      <TermNote terms={['SHAP']} className="case-term" />
+                      <DriverChart codes={data.reason_codes} applicant={data.applicant_data} showTechnical={detail === 'technical'} />
+                    </Card>
+
+                    {declined && (
+                      <PrincipalReasons principal={data.principal_reasons} decision={review?.final_decision === 'REJECT' ? 'REJECT' : data.decision} />
+                    )}
+                  </div>
+                  <div className="case-col">
+                    <UncertaintyPanel uncertainty={data.uncertainty} />
+                    <OodPanel ood={data.ood_assessment} />
+                  </div>
+                </div>
+              </>
+            ),
+            counteroffer: (
+              <>
+                <CounterofferPanel record={data} offer={counteroffer} onIssued={setIssuedOffer} onOffers={setFoundOffers} />
+                {recompute.status === 'ready' && thresholds ? (
+                  <ScenarioLab
+                    applicant={data.applicant_data}
+                    baseline={{ pd: recompute.data.original.pd, decision: recompute.data.original.decision }}
+                    thresholds={thresholds}
+                    policyVersion={data.policy_version}
+                    demoSignal={labDemo}
+                    loadTerms={labTerms}
+                  />
+                ) : recompute.status === 'error' ? (
+                  <Card as="section" id="scenario-lab" eyebrow="Scenario lab" title="Scenarios unavailable">
+                    <InlineAlert tone="info">Scenarios need the decision engine, which could not be reached: {recompute.message}</InlineAlert>
+                  </Card>
+                ) : (
+                  <Card as="section" id="scenario-lab" eyebrow="Scenario lab" title="Preparing scenarios">
+                    <Skeleton lines={3} height={10} />
+                  </Card>
+                )}
+                <RiskMapPanel applicant={data.applicant_data} offers={mapOffers} onTry={tryTerms} />
+              </>
+            ),
+            letter: (
+              <div className="case-letter">
+                {hasLetter
+                  ? <LetterPanel record={data} review={review} counteroffer={counteroffer} letter={data.letter} />
+                  : <NoLetter decision={review?.final_decision ?? data.decision} />}
+              </div>
+            ),
+            audit: (
+              <>
+                <div className="case-cols">
+                  <div className="case-col">
+                    <ReviewPanel record={data} review={review} onRecorded={setRecordedReview} />
+                    <RecordDetails record={data} recompute={recompute} />
+                  </div>
+                  <div className="case-col">
+                    <ShadowPanel shadow={data.shadow} record={data} />
+                  </div>
+                </div>
+                <section id="record" className="case-record" aria-label="Submitted application">
+                  <ApplicantRecord applicant={data.applicant_data} />
+                </section>
+              </>
+            ),
+          }}
+        />
+      </div>
 
       {touring && <DemoTour sections={tourSections} onClose={closeTour} onDemo={runTourDemo} />}
     </div>

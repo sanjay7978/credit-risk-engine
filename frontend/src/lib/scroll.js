@@ -20,13 +20,77 @@ function focusWithoutScroll(el) {
   el.focus({ preventScroll: true });
 }
 
-/** Scroll to the element with this id (CSS scroll-margin-top clears sticky bars). */
-export function scrollToId(id, { updateHash = true } = {}) {
+/** Sent from a section inside a closed tab, so the tabs can open the one that holds it. */
+export const REVEAL_EVENT = 'section:reveal';
+const HIDDEN_PANEL = '[role="tabpanel"][hidden]';
+const REVEAL_TRIES = 30;
+let pending = 0;
+
+const HOLD_MS = 10000;
+const USER_INPUT = ['wheel', 'touchstart', 'pointerdown', 'keydown'];
+let release = () => {};
+
+/**
+ * Tab panels grow while their cards load, which would push the section just scrolled to away (and
+ * drop its focus if a loading card is replaced). Keep it in place until the reader takes over.
+ */
+function holdInPlace(id, focus) {
+  release();
+  const panel = document.getElementById(id)?.closest('[role="tabpanel"]');
+  if (!panel || typeof ResizeObserver === 'undefined') return;
+  let first = true; // observing reports the current size once
+  const observer = new ResizeObserver(() => {
+    if (first) {
+      first = false;
+      return;
+    }
+    const el = document.getElementById(id);
+    if (!el || el.closest(HIDDEN_PANEL)) return;
+    el.scrollIntoView({ behavior: 'auto', block: 'start' });
+    if (focus && document.activeElement === document.body) focusWithoutScroll(el);
+  });
+  const stop = () => {
+    observer.disconnect();
+    clearTimeout(timer);
+    USER_INPUT.forEach((type) => window.removeEventListener(type, stop, true));
+    release = () => {};
+  };
+  const timer = setTimeout(stop, HOLD_MS);
+  USER_INPUT.forEach((type) => window.addEventListener(type, stop, { capture: true, passive: true }));
+  observer.observe(panel);
+  release = stop;
+}
+
+/**
+ * Scroll to the element with this id (CSS scroll-margin-top clears sticky bars). A section in a
+ * closed tab is opened first, and scrolled to once it is on screen.
+ */
+export function scrollToId(id, { updateHash = true, focus = true } = {}) {
   const el = document.getElementById(id);
   if (!el) return false;
-  el.scrollIntoView({ behavior: behavior(), block: 'start' });
+  cancelAnimationFrame(pending);
+  release();
   if (updateHash) window.history.replaceState(window.history.state, '', `#${id}`);
-  focusWithoutScroll(el);
+  const go = () => {
+    // Look again: a loading card may have been replaced, or the page left, while a tab opened.
+    const target = document.getElementById(id);
+    if (!target) return;
+    target.scrollIntoView({ behavior: behavior(), block: 'start' });
+    if (focus) focusWithoutScroll(target);
+    holdInPlace(id, focus);
+  };
+  if (!el.closest(HIDDEN_PANEL)) {
+    go();
+    return true;
+  }
+  el.dispatchEvent(new CustomEvent(REVEAL_EVENT, { bubbles: true }));
+  const wait = (tries) => {
+    pending = requestAnimationFrame(() => {
+      if (!document.getElementById(id)?.closest(HIDDEN_PANEL)) go();
+      else if (tries > 1) wait(tries - 1);
+    });
+  };
+  wait(REVEAL_TRIES);
   return true;
 }
 

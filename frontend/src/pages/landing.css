@@ -1,0 +1,24 @@
+/* "How it works": the technical detail as closed cards. */
+.how { gap: var(--ds-space-4); }
+.how__more { justify-self: start; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: var(--ds-text-16); color: var(--ds-text-1); }
+.how__list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.how__item { border-radius: var(--ds-radius-lg); scroll-margin-top: 88px; min-width: 0; }
+.how__summary { position: relative; display: grid; gap: 4px; min-height: 44px; padding: 18px 60px 18px 24px; border-radius: inherit; cursor: pointer; list-style: none; }
+.how__summary::-webkit-details-marker { display: none; }
+.how__summary::after { content: '+'; position: absolute; right: 24px; top: 50%; translate: 0 -50%; font-size: 1.75rem; line-height: 1; color: var(--ds-text-2); }
+.how__item[open] > .how__summary::after { content: '\2212'; }
+.how__summary:hover { background: rgba(255, 255, 255, 0.04); }
+.how__summary:focus-visible { outline: 2px solid var(--ds-text-1); outline-offset: 2px; }
+.how__title { margin: 0; font-size: 1.25rem; font-weight: var(--ds-weight-semibold); letter-spacing: -0.01em; }
+.how__teaser { font-size: var(--ds-text-16); color: var(--ds-text-2); }
+.how__body { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ds-space-6); padding: 8px 24px 24px; }
+.how__intro { margin: 0; font-size: var(--ds-text-16); color: var(--ds-text-2); }
+.how__body .ds-section-heading__title { font-size: 1.5rem; }
+.how__body .capabilities { gap: 48px; }
+.how__body .provenance-example { font-size: var(--ds-text-16); }
+
+@media (max-width: 640px) {
+  .how__summary { padding: 16px 48px 16px 16px; }
+  .how__summary::after { right: 18px; }
+  .how__body { padding: 8px 12px 16px; }
+}

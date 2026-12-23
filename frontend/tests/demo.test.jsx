@@ -99,7 +99,7 @@ describe('Landing page', () => {
     const api = mockApi({ 'GET /health': () => { throw new TypeError('asleep'); } });
     renderAt('/');
     expect(screen.getByRole('link', { name: 'See a real decision' })).toHaveAttribute('href', '/demo');
-    expect(screen.getByRole('link', { name: 'Try your own application' })).toHaveAttribute('href', '/assess');
+    expect(screen.getByRole('link', { name: 'Try your own application' })).toHaveAttribute('href', '/assess#own-details');
     await waitFor(() => expect(api.mock.calls.some(([url]) => new URL(url).pathname === '/health')).toBe(true));
     expect(screen.queryByRole('alert')).toBeNull();
   });

@@ -7,6 +7,7 @@ import InlineAlert from '../design/components/InlineAlert';
 import SegmentedControl from '../design/components/SegmentedControl';
 import Slider from '../design/components/Slider';
 import StatTile from '../design/components/StatTile';
+import TermNote from '../design/components/TermNote';
 import { formatAmount, formatPct } from '../lib/format';
 import { backtestCutoff, formatApr, loanEconomics, lowestRate, profitCurve } from '../lib/pricing';
 import backtest from '../pricing/backtest.json';
@@ -131,6 +132,7 @@ export default function PricingPage() {
         title="Business impact"
         description="What each approval cutoff would have earned on past applications, and what interest rate each risk level needs."
       />
+      <TermNote terms={['PD']} />
       {served.status === 'error' && (
         <InlineAlert tone="info" title="Using illustrative defaults">The engine couldn’t be reached for the served pricing assumptions, so the page starts from the illustrative defaults. The backtest still works.</InlineAlert>
       )}

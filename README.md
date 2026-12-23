@@ -74,7 +74,7 @@ $$\text{Prediction} \;\neq\; \text{Calibration} \;\neq\; \text{Explanation} \;\n
 A React interface for analysts: Assess, Cases, Model and Business impact, with Tour and AI guide in the header. Screenshots predate this layout.
 
 ### Case view
-Each case answers four questions in order: the decision, the calibrated PD and where it sits in the policy bands, why the model scored it that way, and the reviewer's next step. A provenance panel records the exact bundle, hash, and versions that produced the decision. A plain sentence compares the estimate with the policy threshold, unless thresholds are unknown or a hard rule decided.
+Each case opens on the decision and its top 3 reasons. Tabs hold the rest: the calibrated PD and where it sits in the policy bands, why the model scored it that way, the counteroffer, the letter and the audit record. A provenance panel records the exact bundle, hash, and versions that produced the decision. A plain sentence compares the estimate with the policy threshold, unless thresholds are unknown or a hard rule decided.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/case-dark.png" />

@@ -64,7 +64,7 @@
 }
 .public-footer { background: transparent; }
 
-.landing { gap: 150px; }
+.landing { --landing-gap: 96px; gap: var(--landing-gap); }
 .landing-section .ds-section-heading__title {
   font-family: var(--ds-font-display);
   font-weight: var(--ds-weight-display);
@@ -112,7 +112,7 @@
 /* Scroll zoom (wide screens, live scene): the hero becomes a tall track and its stage pins
    while the scroll drives the camera into the sculpture and down onto its core. The copy lifts
    and fades away first, then leaves the tab order. */
-.studio-hero[data-zoom='on'] { height: calc(max(720px, 100svh) + 200vh); }
+.studio-hero[data-zoom='on'] { height: calc(max(720px, 100svh) + 90vh); }
 .studio-hero[data-zoom='on'] .studio-hero__stage { position: sticky; top: 0; }
 /* The stages (--hero-copy, --hero-fade, --hero-emerge, each 0 to 1) are eased in JS from a
    progress that glides with the scroll (SculptureStage), so these follow smoothly. */
@@ -123,9 +123,9 @@
 }
 /* The next section is pulled up under the end of the track and follows the hero's progress: it
    fades in and grows out of the depth in the middle of the screen while the crystals dissolve
-   behind it, a cross-fade from inside the sculpture into the page (150px is the landing gap). */
+   behind it, a cross-fade from inside the sculpture into the page. */
 .studio-hero[data-zoom='on'] + .landing-section {
-  margin-top: calc(-75vh - 150px);
+  margin-top: calc(-75vh - var(--landing-gap));
   opacity: var(--hero-emerge, 0);
   transform: scale(calc(0.9 + var(--hero-emerge, 0) * 0.1));
   will-change: opacity, transform;
@@ -252,6 +252,7 @@
 
 
 /* ---- Read the sculpture ---- */
+.read { display: grid; gap: var(--ds-space-6); }
 .read__encodings { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--ds-space-4); }
 .read__item, .read__shares > * { display: grid; }
 .read__encoding { display: grid; gap: var(--ds-space-2); align-content: start; padding: 24px; border-radius: var(--ds-radius-lg); }
@@ -268,7 +269,9 @@
 .read__shares .ds-stat-tile__value { font-size: clamp(2.2rem, 4vw, 3.2rem); }
 
 /* ---- One application, layer by layer ---- */
-.layered__figure { position: relative; margin: 0; display: grid; gap: var(--ds-space-6); }
+.layered { gap: var(--ds-space-4); }
+.layered__notes { display: grid; gap: 4px; }
+.layered__figure { position: relative; margin: 0; display: grid; gap: var(--ds-space-4); }
 /* A soft pool of light on the floor beneath the stack. */
 .layered__figure::before {
   content: '';
@@ -284,7 +287,13 @@
   pointer-events: none;
 }
 .layered__stage { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ds-space-4); width: 100%; max-width: 820px; margin: 0 auto; }
-.layered__stage.is-3d { transform-style: preserve-3d; padding: 48px 0; }
+.layered__stage.is-3d { transform-style: preserve-3d; padding: 32px 0; }
+/* Wide screens: decision and policy on the left, the explanation beside them. */
+@media (min-width: 1024px) {
+  .layered__stage { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 48px; max-width: none; }
+  .layered__layer:nth-child(-n + 2) { grid-column: 1; }
+  .layered__layer:nth-child(3) { grid-column: 2; grid-row: 1 / span 2; align-self: center; }
+}
 .layered__layer { position: relative; transform-style: preserve-3d; }
 .layered__card { padding: 22px 24px; border-radius: var(--ds-radius-lg); }
 /* Obsidian slabs floating apart: deep shadows, and a spotlight that travels across them with
@@ -317,51 +326,6 @@
   box-shadow: inset 0 1px 0 var(--ds-highlight), 0 6px 16px -8px rgba(0, 0, 0, 0.9);
 }
 
-/* ---- Light rail ---- */
-.rail { align-content: start; }
-.rail__sticky {
-  position: sticky;
-  top: 80px;
-  height: calc(100vh - 80px);
-  display: grid;
-  grid-template-rows: auto minmax(0, 1fr);
-  gap: var(--ds-space-8);
-  padding: var(--ds-space-8) 0;
-}
-.rail__stage { display: grid; align-content: center; gap: 36px; min-height: 0; }
-.rail__viewport { overflow: hidden; margin: 0 calc(50% - 50vw); padding: 12px calc(50vw - 50%) 24px; perspective: 1600px; }
-.rail__track { margin: 0; padding: 0; list-style: none; display: flex; gap: 22px; will-change: transform; transform-style: preserve-3d; }
-.rail__tile {
-  flex: none;
-  width: 340px;
-  display: grid;
-  gap: var(--ds-space-3);
-  align-content: start;
-  padding: 26px 24px 22px;
-  border-radius: var(--ds-radius-xl);
-  opacity: 0.55;
-  /* Cover flow: --d is this tile's distance from the active step (scroll-linked, fractional). */
-  --d: calc(var(--p, 0) - var(--i, 0));
-  transform: rotateY(clamp(-22deg, calc(var(--d) * -16deg), 22deg)) translateZ(max(-140px, calc(max(var(--d), var(--d) * -1) * -70px)));
-  transition: opacity 500ms var(--ds-ease-out), box-shadow 500ms var(--ds-ease-out);
-}
-.rail__tile.is-done { opacity: 0.8; }
-.rail__tile.is-active { opacity: 1; box-shadow: inset 0 1px 0 var(--ds-highlight), 0 0 0 1px rgba(255, 255, 255, 0.08), 0 30px 80px -30px rgba(160, 180, 220, 0.35); }
-.rail__head { display: flex; align-items: center; justify-content: space-between; }
-.rail__icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; color: #0a0b0d; background: linear-gradient(180deg, var(--ds-metal-hi), var(--ds-metal-lo)); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.6), 0 6px 16px -8px rgba(0, 0, 0, 0.9); }
-.rail__index { font-family: var(--ds-font-mono); font-size: var(--ds-text-13); color: var(--ds-text-3); }
-.rail__title { margin: 0; font-size: 1.375rem; font-weight: var(--ds-weight-display); letter-spacing: -0.025em; }
-.rail__text { margin: 0; color: var(--ds-text-2); font-size: var(--ds-text-16); line-height: 1.55; }
-.rail__line { position: relative; height: 2px; border-radius: 2px; background: rgba(255, 255, 255, 0.08); }
-.rail__beam { position: absolute; inset: 0; transform-origin: left; border-radius: 2px; background: linear-gradient(90deg, rgba(255, 255, 255, 0.1), #45e0a0 30%, #ffc45c 65%, #ff6b8f); }
-.rail__spark { position: absolute; top: 50%; width: 10px; height: 10px; margin: -5px 0 0 -5px; border-radius: 50%; background: #ffffff; box-shadow: 0 0 6px 2px #ffffff, 0 0 26px 8px rgba(190, 210, 255, 0.55); }
-
-/* ---- Lit capability panels ---- */
-.lit { position: relative; isolation: isolate; }
-.lit__shade { position: absolute; inset: -1px; border-radius: var(--ds-radius-xl); background: radial-gradient(120% 100% at 50% 0%, rgba(6, 7, 9, 0.55), rgba(6, 7, 9, 0.98)); pointer-events: none; }
-.capability__panel { border-radius: var(--ds-radius-xl); }
-.capability__panel.ds-spotlight[data-spotlight='on']::after { background: radial-gradient(420px circle at var(--spot-x, 50%) var(--spot-y, 50%), rgba(255, 255, 255, 0.09), transparent 70%); }
-
 /* ---- Limits & closing ---- */
 .limits { gap: var(--ds-space-4); border: 0; background: transparent; overflow: visible; }
 .limits__item {
@@ -372,7 +336,7 @@
   box-shadow: inset 0 1px 0 var(--ds-highlight), var(--ds-shadow-1);
 }
 .limits__item:hover { background: linear-gradient(var(--ds-surface-2), var(--ds-surface-2)) padding-box, linear-gradient(175deg, var(--ds-edge-top), var(--ds-edge-mid) 32%, var(--ds-edge-bottom)) border-box; }
-.landing-closing { position: relative; overflow: hidden; border-radius: var(--ds-radius-xl); padding: 88px 24px; transform-origin: 50% 100%; }
+.landing-closing { position: relative; overflow: hidden; border-radius: var(--ds-radius-xl); padding: 40px 24px; transform-origin: 50% 100%; }
 /* A slow studio light passes over the closing panel. */
 .landing-closing::before {
   content: '';
@@ -402,7 +366,7 @@
   .public-bar__inner { padding: 6px 6px 6px 16px; }
 }
 @media (max-width: 640px) {
-  .landing { gap: 100px; }
+  .landing { --landing-gap: 64px; }
 }
 
 /* Gradient text falls back to the system text color in forced-colors mode. */

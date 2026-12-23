@@ -7,7 +7,7 @@ import { scrollToId } from '../../lib/scroll';
 import { availableSteps } from '../../lib/tour';
 
 const PAD = 10; // spotlight padding around the section, in px
-const TYPING = 'input, textarea, select, [contenteditable="true"], [role="slider"]';
+const TYPING = 'input, textarea, select, [contenteditable="true"], [role="slider"], [role="tab"]';
 
 /**
  * Keeps two fixed boxes (the spotlight and an optional inner ring) on their elements. It reads
@@ -34,7 +34,9 @@ function useSpotlight(step, spotRef, subRef) {
       box.style.height = `${Math.round(r.height + 2 * pad)}px`;
     };
     const tick = () => {
-      const target = step?.id ? document.getElementById(step.id) : null;
+      const found = step?.id ? document.getElementById(step.id) : null;
+      // A section in a closed tab has no box to outline: hide the spotlight until it is shown.
+      const target = found && !found.closest('[hidden]') ? found : null;
       const inner = target && step.sub ? target.querySelector(step.sub) : null;
       place(spot, target, PAD);
       place(sub, inner, 4);
@@ -82,7 +84,7 @@ export default function DemoTour({ sections, onClose, onDemo }) {
     const target = step?.id ? document.getElementById(step.id) : null;
     if (!target) return undefined;
     target.setAttribute('data-tour-active', '');
-    scrollToId(step.id, { updateHash: false });
+    scrollToId(step.id, { updateHash: false, focus: false }); // focus goes to Next
     nextRef.current?.focus({ preventScroll: true });
     if (step.demo) onDemoRef.current?.(step.demo);
     return () => target.removeAttribute('data-tour-active');

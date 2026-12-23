@@ -1,0 +1,61 @@
+/* Case page: the first screen (decision and top reasons), then the detail tabs. */
+.case-first { display: grid; gap: var(--ds-space-4); }
+.case-first .plain-decision { margin: 0; }
+.case-first__grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ds-space-6); }
+.top-reasons__list { margin: 0; padding-left: 1.3em; display: grid; gap: var(--ds-space-3); font-size: var(--ds-text-16); }
+.top-reasons__label { display: block; font-weight: var(--ds-weight-medium); color: var(--ds-text-1); }
+.top-reasons__value { display: block; color: var(--ds-text-2); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.top-reasons__note { margin: var(--ds-space-4) 0 0; font-size: var(--ds-text-16); line-height: var(--ds-leading-snug); color: var(--ds-text-3); }
+
+.case-tabs { min-width: 0; }
+.case-tabs__list { position: relative; display: flex; gap: var(--ds-space-1); overflow-x: auto; border-bottom: 1px solid var(--ds-border); }
+.case-tabs__tab {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--ds-space-2);
+  min-height: 40px;
+  padding: 0 var(--ds-space-3);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  color: var(--ds-text-2);
+  font: inherit;
+  font-size: var(--ds-text-16);
+  font-weight: var(--ds-weight-medium);
+  cursor: pointer;
+}
+.case-tabs__tab:hover { color: var(--ds-text-1); background: var(--ds-surface-3); }
+.case-tabs__tab[aria-selected='true'] { border-bottom-color: var(--ds-text-1); color: var(--ds-text-1); font-weight: var(--ds-weight-semibold); }
+/* Inset, so the scrolling strip does not clip the ring. */
+.case-tabs__tab:focus-visible { outline: 2px solid var(--ds-focus-ring); outline-offset: -2px; }
+.case-tabs__badge { padding: 2px 8px; border: 1px solid var(--ds-review); border-radius: var(--ds-radius-pill); font-size: var(--ds-text-13); color: var(--ds-text-1); white-space: nowrap; }
+
+.case-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ds-space-6); padding-top: var(--ds-space-6); }
+.case-panel[hidden] { display: none; }
+.case-cols { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ds-space-6); align-items: start; }
+.case-col { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ds-space-6); align-content: start; min-width: 0; }
+.case-term { margin-bottom: var(--ds-space-3); }
+.case-letter { width: 100%; max-width: 860px; }
+.case-letter__why { margin: 0; font-size: var(--ds-text-16); color: var(--ds-text-2); }
+
+.case-first, .case-tabs__list, #policy, #drivers, #decision-stability, #record { scroll-margin-top: 88px; }
+
+/* Phones and tablets keep the whole header on screen, so sections stop below it. */
+@media (max-width: 960px) {
+  .case-first, .case-tabs__list, #policy, #drivers, #reasons, #decision-stability, #counteroffer, #scenario-lab, #risk-map, #letter, #review, #record { scroll-margin-top: 140px; }
+}
+
+/* The case bar's tab buttons, styled like the links they replace. */
+button.case-bar__link { border: 0; background: none; font-family: inherit; line-height: inherit; cursor: pointer; }
+
+@media (min-width: 1280px) {
+  .case-first__grid:has(> .top-reasons) { grid-template-columns: minmax(0, 1fr) 360px; align-items: stretch; }
+  .case-cols { grid-template-columns: minmax(0, 1fr) 360px; }
+}
+
+/* On paper every tab prints, one after another. */
+@media print {
+  .case-tabs__list { display: none; }
+  .case-panel[hidden] { display: grid; }
+}

@@ -116,6 +116,7 @@ describe('Counteroffers on the case page', () => {
     });
     renderAt(`/cases/${CASE_ID}`);
 
+    await userEvent.click(await screen.findByRole('tab', { name: /^Counteroffer/ }));
     const card = await screen.findByRole('region', { name: 'Counteroffers' });
     const options = within(within(card).getByRole('list', { name: 'Counteroffer options' })).getAllByRole('listitem');
     expect(options).toHaveLength(2);
@@ -144,6 +145,7 @@ describe('Counteroffers on the case page', () => {
       'POST /assess/price': () => json({ amount: 675000, months: 24, break_even: { ...quote, apr: 0.13 }, suggested: quote, break_even_within_max_apr: true, suggested_within_max_apr: true, pricing: PRICING, notes: [] }),
     });
     renderAt(`/cases/${CASE_ID}`);
+    await userEvent.click(await screen.findByRole('tab', { name: /^Counteroffer/ }));
     const card = await screen.findByRole('region', { name: 'Risk-based price' });
     expect(within(card).getByRole('heading', { name: 'Suggested rate 16.5% APR' })).toBeInTheDocument();
     expect(within(card).getByText(/Break-even at 13.0%/)).toBeInTheDocument();

@@ -95,7 +95,7 @@ describe('New assessment', () => {
     const user = userEvent.setup();
     await renderAt('/assess');
 
-    expect(screen.getByRole('heading', { level: 1, name: 'New assessment' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Assess an applicant' })).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Continue' }));
 
     // Step 2: an invalid income blocks progress and is announced on the field.
@@ -409,7 +409,7 @@ describe('Landing page', () => {
     expect(screen.getByRole('heading', { level: 1, name: /Should this loan be approved/ })).toBeInTheDocument();
     const main = screen.getByRole('main');
     expect(within(main).getAllByRole('link', { name: /See a real decision/ })[0]).toHaveAttribute('href', '/demo');
-    expect(within(main).getAllByRole('link', { name: /Try your own application/ })[0]).toHaveAttribute('href', '/assess');
+    expect(within(main).getAllByRole('link', { name: /Try your own application/ })[0]).toHaveAttribute('href', '/assess#own-details');
     expect(screen.getByText(/Example output for a synthetic sample \(Sample B\)/)).toBeInTheDocument();
     // The real pipeline, in order.
     const steps = within(screen.getByRole('list', { name: 'Assessment workflow steps' })).getAllByRole('heading', { level: 3 }).map((h) => h.textContent);
@@ -523,6 +523,7 @@ describe('Review workflow', () => {
     const user = userEvent.setup();
     await renderAt(`/cases/${CASE_ID}`);
 
+    await userEvent.click(await screen.findByRole('tab', { name: /^Audit record/ }));
     const panel = await screen.findByRole('region', { name: 'Record the underwriter’s decision' });
     await user.click(within(panel).getByRole('button', { name: 'Record decision' }));
     expect(within(panel).getByText('Choose the final decision.')).toBeInTheDocument();
@@ -551,6 +552,7 @@ describe('Review workflow', () => {
     const user = userEvent.setup();
     await renderAt(`/cases/${CASE_ID}`);
 
+    await userEvent.click(await screen.findByRole('tab', { name: /^Audit record/ }));
     const panel = await screen.findByRole('region', { name: 'Reviewer decision' });
     expect(within(panel).queryByRole('button', { name: 'Record decision' })).toBeNull();
     await user.click(within(panel).getByRole('button', { name: 'Confirm or override' }));
@@ -562,11 +564,13 @@ describe('Review workflow', () => {
   it('shows a recorded review instead of the form, and explains a conflicting one', async () => {
     mockApi({ [`GET /history/${CASE_ID}`]: () => json({ ...RECORD, review: { ...REVIEW, final_decision: 'REJECT', reason_category: 'AFFORDABILITY' } }), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
     await renderAt(`/cases/${CASE_ID}`);
+    await userEvent.click(await screen.findByRole('tab', { name: /^Audit record/ }));
     const panel = await screen.findByRole('region', { name: 'Reviewer decision' });
     expect(within(panel).getByText('Affordability concern')).toBeInTheDocument();
     expect(within(panel).getByText('a.underwriter')).toBeInTheDocument();
     expect(within(panel).queryByRole('button', { name: 'Record decision' })).toBeNull();
     // A decline by the underwriter shows the reasons the applicant would be given.
+    await userEvent.click(await screen.findByRole('tab', { name: /^Explanation/ }));
     expect(screen.getByRole('region', { name: 'Principal reasons' })).toBeInTheDocument();
   });
 
@@ -578,6 +582,7 @@ describe('Review workflow', () => {
     });
     const user = userEvent.setup();
     await renderAt(`/cases/${CASE_ID}`);
+    await userEvent.click(await screen.findByRole('tab', { name: /^Audit record/ }));
     const panel = await screen.findByRole('region', { name: 'Record the underwriter’s decision' });
     await user.click(within(panel).getByRole('radio', { name: 'Reject' }));
     await user.selectOptions(within(panel).getByLabelText('Main reason'), 'AFFORDABILITY');
@@ -721,6 +726,7 @@ describe('Champion vs challenger', () => {
   it('shows the shadow score on the case without changing the recorded decision', async () => {
     mockApi({ [`GET /history/${CASE_ID}`]: () => json({ ...RECORD, shadow: SHADOW }), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
     await renderAt(`/cases/${CASE_ID}`);
+    await userEvent.click(await screen.findByRole('tab', { name: /^Audit record/ }));
     const panel = await screen.findByRole('region', { name: 'Challenger (shadow)' });
     expect(within(panel).getByText('Differs')).toBeInTheDocument();
     expect(within(panel).getByText('23.18%')).toBeInTheDocument();
@@ -733,6 +739,7 @@ describe('Champion vs challenger', () => {
   it('says so when a case was not shadow-scored', async () => {
     mockApi({ [`GET /history/${CASE_ID}`]: () => json({ ...RECORD, shadow: null }), 'POST /assess/simulate': () => json(SIMULATE_SAME) });
     await renderAt(`/cases/${CASE_ID}`);
+    await userEvent.click(await screen.findByRole('tab', { name: /^Audit record/ }));
     const panel = await screen.findByRole('region', { name: 'Challenger (shadow)' });
     expect(within(panel).getByText('Not shadow-scored')).toBeInTheDocument();
   });

@@ -651,9 +651,6 @@ a:hover { text-decoration-color: currentColor; }
 .landing-closing__title { margin: 0; font-family: var(--ds-font-display); font-size: 2.25rem; font-weight: var(--ds-weight-medium); letter-spacing: -0.02em; }
 .landing-closing__text { margin: 0; color: var(--ds-text-2); max-width: 52ch; }
 
-/* Reveal: one short fade, only when the reveal hook is active. */
-.reveal { opacity: 0; transform: translateY(12px); transition: opacity 500ms var(--ds-ease-out), transform 500ms var(--ds-ease-out); }
-.reveal.is-visible { opacity: 1; transform: none; }
 
 /* ============================================================ Overview */
 .overview-section { display: grid; gap: var(--ds-space-4); min-width: 0; }
@@ -675,7 +672,6 @@ a:hover { text-decoration-color: currentColor; }
   .public-footer__nav { margin-left: 0; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .reveal { opacity: 1; transform: none; transition: none; }
 }
 
 /* ============================================================ Intake v2 */
@@ -721,24 +717,8 @@ a:hover { text-decoration-color: currentColor; }
   .ledger-tiles { grid-template-columns: minmax(0, 1fr); }
 }
 
-/* ============================================================ Case v2 layout */
-.case-layout { display: grid; gap: var(--ds-space-6); }
-.case-layout__main, .case-layout__rail { display: contents; }
-.case-area--hero { order: 1; }
-.case-area--next { order: 2; }
-.case-area--review { order: 3; }
-.case-area--ood { order: 4; }
-.case-area--range { order: 4; }
-.case-area--policy { order: 5; }
-.case-area--offer { order: 6; }
-.case-area--drivers { order: 7; }
-.case-area--reasons { order: 8; }
-.case-area--letter { order: 8; }
-.case-area--map { order: 9; }
-.case-area--lab { order: 9; }
-.case-area--shadow { order: 10; }
-.case-area--prov { order: 11; }
-.case-area, .case-record, #scenario-lab, #reasons, #review, #counteroffer, #letter, #risk-map { scroll-margin-top: 88px; }
+/* ============================================================ Case sections */
+.case-record, #scenario-lab, #reasons, #review, #counteroffer, #letter, #risk-map { scroll-margin-top: 88px; }
 
 /* Counteroffers and risk-based price */
 .offer-list { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--ds-space-3); }
@@ -766,13 +746,6 @@ a:hover { text-decoration-color: currentColor; }
 .case-area--hero { display: flex; flex-direction: column; }
 .case-area--hero .ds-hero { flex: 1; }
 .hero-link { text-decoration: none; }
-
-@media (min-width: 1280px) {
-  .case-layout { grid-template-columns: minmax(0, 1fr) 360px; align-items: start; }
-  .case-layout__main, .case-layout__rail { display: grid; gap: var(--ds-space-6); align-content: start; min-width: 0; }
-  .case-layout__rail { position: sticky; top: 76px; max-height: calc(100vh - 92px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; padding-bottom: 2px; }
-  .case-area { order: 0; }
-}
 
 .case-bar { position: sticky; top: 0; z-index: 15; height: 0; margin: 0 calc(var(--ds-space-8) * -1); }
 .case-bar__inner {
@@ -982,11 +955,6 @@ a:hover { text-decoration-color: currentColor; }
 .workflow__link:hover span { text-decoration: underline; text-underline-offset: 3px; }
 .workflow__step:hover .workflow__link .ds-icon { transform: translateX(3px); }
 
-/* Entrance: cards rise in order and connectors draw after them (only with the reveal hook). */
-.reveal .workflow__step { transition-delay: calc(var(--i, 0) * 70ms); }
-.reveal:not(.is-visible) .workflow__step { opacity: 0; transform: translateY(12px); }
-.reveal:not(.is-visible) .workflow__step::before { transform: scaleX(0); }
-.reveal.is-visible .workflow__step:hover { transition-delay: 0s; }
 
 @media (max-width: 1100px) {
   .workflow { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -1008,7 +976,6 @@ a:hover { text-decoration-color: currentColor; }
     background: repeating-linear-gradient(180deg, var(--ds-border-strong) 0 6px, transparent 6px 10px);
     transform-origin: top center;
   }
-  .reveal:not(.is-visible) .workflow__step::before { transform: scaleY(0); }
 }
 @media (prefers-reduced-motion: reduce) {
   .workflow__step:hover,
@@ -1438,11 +1405,8 @@ a:hover { text-decoration-color: currentColor; }
 /* ============================================================ Reduced motion: safety net */
 /* Several transitions use fixed durations rather than the duration tokens. Under
    prefers-reduced-motion every transition completes at once (animations are handled per
-   component above). Content never waits on a transition or a scroll reveal. */
+   component above). Content never waits on a transition. */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0.01ms !important; transition-delay: 0s !important; }
   html { scroll-behavior: auto; }
-}
-@media print {
-  .reveal, .reveal .workflow__step { opacity: 1 !important; transform: none !important; }
 }

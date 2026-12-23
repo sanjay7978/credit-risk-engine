@@ -35,6 +35,12 @@ export default function PublicLayout() {
     event.preventDefault();
     scrollToTop();
   };
+  // A section link opens its closed disclosure first, so the page is tall enough to scroll to it.
+  const onSectionClick = (event) => {
+    const target = document.getElementById(event.currentTarget.getAttribute('href').slice(1));
+    if (target instanceof HTMLDetailsElement) target.open = true;
+    onSectionLinkClick(event);
+  };
   return (
     <div className="public">
       <AmbientBackdrop intensity="full" />
@@ -46,7 +52,7 @@ export default function PublicLayout() {
             <span className="app-brand__name">Credit Risk Workbench</span>
           </Link>
           <nav className="public-bar__nav" aria-label="Page sections">
-            {SECTIONS.map(([href, label]) => <a key={href} href={href} onClick={onSectionLinkClick}>{label}</a>)}
+            {SECTIONS.map(([href, label]) => <a key={href} href={href} onClick={onSectionClick}>{label}</a>)}
           </nav>
           <div className="public-bar__actions">
             <Link to="/tour" className="public-bar__help">Tour</Link>

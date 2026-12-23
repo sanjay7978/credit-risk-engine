@@ -147,6 +147,7 @@ describe('Applicant letter', () => {
     const user = userEvent.setup();
     renderAt(`/cases/${CASE_ID}`);
 
+    await userEvent.click(await screen.findByRole('tab', { name: /^Letter/ }));
     const panel = await screen.findByRole('region', { name: 'Letter to the applicant' });
     expect(within(panel).getByText('Decline letter')).toBeInTheDocument();
     await user.click(within(panel).getByRole('button', { name: 'Draft letter' }));
@@ -162,6 +163,7 @@ describe('Applicant letter', () => {
   it('shows a recorded template letter and why the AI wording was not used', async () => {
     mockApi(caseRoutes({ ...RECORD, letter: LETTER_RECORD({ generated_by: 'template', model: null, fallback_reason: 'the draft contained numbers, which only the system may insert' }) }));
     renderAt(`/cases/${CASE_ID}`);
+    await userEvent.click(await screen.findByRole('tab', { name: /^Letter/ }));
     const panel = await screen.findByRole('region', { name: 'Letter to the applicant' });
     expect(within(panel).getByText('Template')).toBeInTheDocument();
     expect(within(panel).getByText('Template used')).toBeInTheDocument();
